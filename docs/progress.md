@@ -215,3 +215,16 @@ assumes); `OTHER` has no COMPUTED_FROM; `DRIVEN_BY.rank` 1–5, OTHER rank 6, OT
 - `explain/change.cypher` comment: deltas sum to Δlog(value) − Δbase_value (body unchanged).
 
 `make check`: 178 passed.
+
+## 2026-12-04 (Fri): parallel tracks started
+
+- SEAM committed (3dfe760) after FAIL → fix → fresh re-review PASS; two reviewer notes closed by
+  the orchestrator (`--force` refuses `stores/tmp` itself; `ft build --step X` no longer imports
+  other slot modules).
+- Worktrees from 3dfe760: `../ft-track-a` (WP3), `../ft-track-b` (WP6), `../ft-track-c` (WP7a),
+  each `uv sync`ed; A and B have base stores in their own `stores/tmp/track-<x>` (46 s each);
+  `make check` 171 passed + 8 skipped (built-store tests) in each worktree.
+- Track logs: `docs/progress-track-<x>.md`; ADR number ranges A 0007–0009, B 0010–0012,
+  C 0013–0015; new plan §3 rows reported in the track logs and added at merge time.
+- Pending owner decisions: IN_CYCLE rule for cold-start forecasts (applied, pending
+  confirmation); committed `.rl` without `desc_emb` vs `.npy` side file (needed by WP8).
