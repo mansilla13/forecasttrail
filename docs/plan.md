@@ -122,6 +122,14 @@ main after merge, entry in `docs/progress.md`, commit.
   Theme, Week, SOLD, BOUGHT, HAS_THEME; `Product.desc_emb` (384-d); golden counts.
 - **AC:** Store builds from scratch in < 10 min; node/rel counts match the parquet; `SEARCH`
   returns sensible analogs for 5 hand-picked SKUs
+- **AC (owner, 2026-12-04): dates are DATE.** Every date property in the graph is stored as Cypher
+  `DATE`, not `LOCAL DATETIME` (`Product.first_sale`, `Product.curve_complete`, `Week.start`,
+  and any other). Tests: one queries the built store for each date property's stored type
+  (fails on any non-DATE value), so WP3/WP6 can't reintroduce the mismatch; one checks that
+  real launch SKUs get non-empty day-0 analogs (`analog/day0` with `$launch` as `datetime.date`).
+- **AC (owner, 2026-12-04): idempotent writers.** Load queries use `MERGE` on unique ids (not
+  `CREATE`) for nodes and relationships, so a retried transaction can't create duplicates. Test:
+  loading the same batch twice leaves node and relationship counts unchanged.
 - **AC (orchestrator):** L-a and L-b properties present and tested; report build time,
   node/rel counts per label/type vs parquet, size of a test `.rl` exported from the store
   (limit 50 MB, target < 25 MB), and the 5-SKU spot check with descriptions.
