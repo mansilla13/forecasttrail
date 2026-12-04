@@ -53,8 +53,8 @@ init-store: ## Create the working store and apply the schema
 	$(RUN) ft init-store
 
 .PHONY: build
-build: init-store ## WP2-WP4, WP6: base graph, 12 cycles, analogs -> stores/planning/
-	$(RUN) ft build
+build: ## WP2-WP4, WP6: base graph, 12 cycles, analogs -> stores/planning/ (FORCE=1 rebuilds)
+	$(RUN) ft build --step base $(if $(FORCE),--force,)
 
 .PHONY: export
 export: ## WP8: working directory store -> single committed file

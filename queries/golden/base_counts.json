@@ -1,0 +1,13 @@
+{
+  "nodes": {
+    "Customer": 5852,
+    "Product": 4707,
+    "Theme": 42,
+    "Week": 106
+  },
+  "relationships": {
+    "BOUGHT": 480971,
+    "HAS_THEME": 6338,
+    "SOLD": 196144
+  }
+}

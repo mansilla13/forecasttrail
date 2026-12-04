@@ -22,6 +22,9 @@ class Paths(BaseModel):
     working_store: Path
     committed_store: Path
     queries_dir: Path
+    themes_file: Path
+    tmp_stores: Path
+    fastembed_cache: Path
     replay_dir: Path
     eval_dir: Path
 
@@ -71,6 +74,13 @@ class EmbeddingsCfg(BaseModel):
     dimensions: int
 
 
+class BuildCfg(BaseModel):
+    """Base-graph load (WP2): UNWIND batch size and embedding batch size."""
+
+    batch_size: int = Field(ge=1)
+    embed_batch_size: int = Field(ge=1)
+
+
 class AnalogCfg(BaseModel):
     k: int
     w_theme: float
@@ -105,6 +115,7 @@ class ProjectConfig(BaseModel):
     cycles: CyclesCfg
     model: ModelCfg
     embeddings: EmbeddingsCfg
+    build: BuildCfg
     analog: AnalogCfg
     simulation: SimulationCfg
     agent: AgentCfg
@@ -139,6 +150,13 @@ def _read_toml(path: Path) -> dict[str, Any]:
 def get_config(path: Path = SETTINGS_FILE) -> ProjectConfig:
     cfg = ProjectConfig.model_validate(_read_toml(path))
     return cfg.model_copy(update={"paths": cfg.paths.resolved()})
+
+
+@lru_cache(maxsize=1)
+def get_themes(path: Path | None = None) -> dict[str, list[str]]:
+    """Curated themes: theme name -> whole-word keywords (upper case), from paths.themes_file."""
+    raw = _read_toml(path or get_config().paths.themes_file)["themes"]
+    return {str(name).upper(): [str(w).upper() for w in words] for name, words in raw.items()}
 
 
 @lru_cache(maxsize=1)
