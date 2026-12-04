@@ -1,0 +1,32 @@
+DATA LICENSE AND ATTRIBUTION
+
+Source dataset
+  Online Retail II
+  Creator: Daqing Chen
+  Publisher: UCI Machine Learning Repository
+  URL: https://archive.ics.uci.edu/dataset/502/online+retail+ii
+  DOI: <copy the DOI shown on the UCI page>
+  License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+           https://creativecommons.org/licenses/by/4.0/
+
+Changes made by this project (CC BY 4.0 requires indicating changes)
+  - Removed cancelled invoices (Invoice starting with "C").
+  - Removed non-product stock codes (postage, fees, adjustments, tests).
+  - Removed rows with non-positive quantity or price.
+  - Normalized one description per stock code.
+  - Aggregated transactions to weekly sales per product and to customer-product purchase summaries.
+  - Built a graph store (stores/forecasttrail.rl) from the cleaned data.
+
+Simulated data (created by this project, not from the source)
+  - Data revisions, price changes and model changes injected into planning cycles
+    (data/ground_truth/, Change.injected = true in the graph).
+  - Planner personas and their forecast overrides.
+  These do not describe the behavior of the original company.
+
+The original author and UCI do not endorse this project.
+Customer IDs in the source are anonymized numbers; no personal data is included.
+
+Synthetic data and derived files produced by this project's code are released under the
+same terms as the source data (CC BY 4.0) where they derive from it.
+
+Embedding model: BAAI/bge-small-en-v1.5 via fastembed. <confirm and record its license here>

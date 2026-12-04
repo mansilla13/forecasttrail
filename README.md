@@ -1,0 +1,91 @@
+# ForecastTrail
+
+A planning graph where every forecast explains itself, built on Relate by Neo4j.
+
+> Status: scaffold (WP0). Sections marked _TODO_ are filled as work packages land.
+> Numbers in this README are produced by `make eval` and must never be typed by hand.
+
+## Use case
+
+Demand planners at a B2B distributor re-forecast every week and spend much of the cycle
+explaining why numbers moved. ForecastTrail answers three questions with paths in a graph:
+
+1. **Why did this forecast change since last week?** Forecast → drivers (SHAP) → data source →
+   logged change (a late wholesale order, a price change, a planner override).
+2. **Which overrides actually helped?** Forecast value added (FVA) per planner and reason.
+3. **What will this new product sell in its first 8 weeks, and based on which products?**
+   Analogs found by description similarity (vector search) and early-customer overlap (graph).
+
+Relationships that matter: `Forecast-[:REVISES]->Forecast` (across cycles),
+`Forecast-[:DRIVEN_BY]->Driver-[:COMPUTED_FROM]->Source<-[:IN_SOURCE]-Change`,
+`Planner-[:MADE]->Override-[:ADJUSTS]->Forecast`, `Customer-[:BOUGHT]->Product`,
+`Forecast {kind:'cold_start'}-[:BASED_ON]->Product`.
+
+## How it uses Relate
+
+- **Mode:** directory while working (`stores/planning/`), single file as the shipped artifact
+  (`stores/forecasttrail.rl`), served (`relate serve`, Bolt + MCP) when several agents write at once.
+- **Why this mode:** the directory store has a write-ahead log, can be followed live and served;
+  a single file is one portable artifact judges can open; a store allows one writer process,
+  so concurrent agents share it through `relate serve`.
+- **What the graph models:** three layers in one graph — business (products, customers, weekly
+  sales), forecast (cycles, forecasts, drivers, revisions) and cause (sources, changes, overrides,
+  analogs). Explanations are paths across the layers.
+
+Relate capabilities used: embedded Python library, directory and `.rl` stores, Cypher with
+quantified path patterns, vector index + `SEARCH` with filters, Arrow export, transactions,
+`relate serve` (Bolt, MCP), WebAssembly viewer. _TODO: confirm each after WP7/WP8._
+
+## Setup and run
+
+Prerequisites: [uv](https://docs.astral.sh/uv/), `make`, and the Relate CLI
+(`curl -sSfL https://relatedb.ai/install.sh | bash`; only needed for `serve`/`clone`).
+
+```bash
+git clone <this repo> && cd forecasttrail
+make setup     # installs Python 3.12 + dependencies, checks the environment
+make demo      # no API key needed: queries the committed store, replays a recorded agent session
+```
+
+Full rebuild and evaluation:
+
+```bash
+make data      # download + clean Online Retail II
+make build     # base graph, 12 planning cycles, analogs -> stores/planning/
+make export    # -> stores/forecasttrail.rl
+make eval      # writes eval/report.md
+```
+
+LLM features (`make agent`, `make eval-llm`) use **Anthropic `claude-sonnet-5-5`** by default.
+Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` (or set `FT_LLM_PROVIDER=openai` and
+`OPENAI_API_KEY`). No keys are committed.
+
+## Where the data lives
+
+- Persistent store: `stores/forecasttrail.rl` (single file, committed). _TODO: WP8._
+- Processed data: `data/processed/*.parquet`; injected ground truth: `data/ground_truth/`.
+- Source: Online Retail II, Daqing Chen, UCI Machine Learning Repository, licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `data/LICENSE` for the changes made.
+  Planning events (data revisions, price changes, planner overrides) are **simulated** by this
+  project and labeled as such.
+
+---
+
+## Results
+
+_TODO: tables from `eval/report.md` (E1 model accuracy, E2 graph-feature ablation,
+E3 explanation accuracy, E4 cold-start accuracy, FVA)._
+
+## Project layout
+
+See `CLAUDE.md` for conventions and the work-package map. Decisions are recorded in `docs/adr/`.
+
+## Tools and AI use (rules §3, §4)
+
+Third-party: pandas, pyarrow, LightGBM, mlforecast, statsforecast, SHAP, fastembed
+(`BAAI/bge-small-en-v1.5`), PydanticAI, MCP SDK, neo4j Python driver.
+AI tools: built with Claude Code from a written design; _TODO: describe significant AI use._
+
+## License
+
+Code: MIT (see `LICENSE`). Data: CC BY 4.0 (see `data/LICENSE`).

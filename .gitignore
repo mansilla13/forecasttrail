@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Secrets
+.env
+
+# Data: raw downloads are never committed (rebuild with `make data`)
+data/raw/*
+!data/raw/.gitkeep
+
+# Relate working stores (the committed artifact is stores/forecasttrail.rl)
+stores/planning/
+stores/tmp/
+*.relate.lock
+
+# Caches
+.cache/
+.fastembed_cache/
+eval/results/tmp/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Windows download metadata
+*:Zone.Identifier

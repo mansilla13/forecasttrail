@@ -1,0 +1,231 @@
+# ForecastTrail execution plan
+
+Source of truth for scope and acceptance criteria: `docs/design.md` (section "Build plan and
+Claude Code work packages"). This file says **who does what, in which order, on which branch and
+store**. If the two disagree, the design doc wins and this file is fixed.
+
+Each **AC** line is copied verbatim from the design doc's "Done when" column. "Known
+invariants" come from the stubs' docstrings in `src/forecasttrail/` and the design doc's
+"Statistical care" section; they are binding too.
+
+## 1. Dependency graph
+
+```text
+WP0 scaffold (done)
+  │
+WP1 ingest + clean ──► data/processed/*.parquet (committed)
+  │
+WP2 base graph + embeddings ──► stores/planning/ (base) + load queries + golden counts
+  │
+SEAM  (orchestrator, ~1 h): freeze schema, query column contracts, CLI/eval registration,
+  │    store-path override, fixture store.  Merged to main before any track branches.
+  │
+  ├── Track A ─ WP3 cycles/LightGBM/SHAP ─► WP4 simulation ─► WP5 explain + FVA queries, E1–E3a
+  │             (WP4 pure functions plan_changes/apply_changes can start alongside WP3)
+  │
+  ├── Track B ─ WP6 analogs (day0/week1) + cold-start curve + E4
+  │
+  └── Track C ─ WP7a tool layer, replay format, MCP server, run_cypher guard (fixture store)
+                │
+  merge A, B, C ┘
+  │
+WP7b integration: tools on the real store, planner + override agents, recorded replay,
+  │                two-writer demo via `relate serve`
+  │
+WP8 export (.rl) + viewer + LLM evals (E3b/c, needs key)
+  │
+WP9 README (numbers from `make eval`), video script, Devpost
+```
+
+Corrections to the initial view:
+
+1. **A seam step is needed between WP2 and the tracks.** All three tracks would otherwise edit
+   `cli.py` (`ft build`, `ft eval`), the Makefile, `schema.cypher` and `config.py` and conflict at
+   merge. The seam commits, on main: `ft build`/`ft eval` as registries that each package adds a
+   step to; a store-path override (`FT_STORE` env var or `--store` option) so tracks build into
+   `stores/tmp/<track>/`; the `Forecast` node contract shared by WP3 (`kind:'model'`) and WP6
+   (`kind:'cold_start'`); the return-column contracts in §3; a small fixture store for Track C.
+2. **WP4 is not strictly after WP3.** `plan_changes`/`apply_changes` are pure DataFrame functions
+   and feed the cycle inputs; only `persona_overrides` needs WP3's forecasts. The track stays
+   sequential (one subagent at a time), but WP3 must call `apply_changes` from the start so
+   cycles are not rebuilt twice.
+3. **WP6 depends on WP2 only** (products, embeddings, `BOUGHT.first_week`), not on WP3. Its only
+   coupling with Track A is the shared `Forecast`/`Cycle` contract, fixed in the seam.
+4. **Track C depends on query contracts, not on query results.** It codes against the frozen
+   columns in §3; WP5 may change a query's body but not its columns without telling the
+   orchestrator.
+5. **E3 splits:** E3a (Cypher-only) needs WP4 ground truth + WP5 queries (Track A). E3b/E3c
+   need the agent (WP7b) and an API key, so they move to WP8.
+6. **FVA** needs WP4 personas and WP5's `fva/by_planner` query: Track A, WP5.
+
+## 2. Work packages
+
+Owner = subagent in `.claude/agents/`. Every WP ends with: reviewer PASS, `make check` green on
+main after merge, entry in `docs/progress.md`, commit.
+
+### WP1: Ingest and clean
+- **Owner:** data-engineer · **Branch:** main (sequential)
+- **Inputs:** `data/raw/online_retail_II.xlsx` (already present, 45.6 MB), `[data]` and `[scope]`
+  in settings.toml.
+- **Scope (design doc):** Ingest: download, clean, weekly aggregation, scopes.
+- **Outputs:** cleaning rules in `ingest/clean.py` (design doc location; re-exported from
+  `ingest/__init__.py`); `ft data` / `make data` (skipped if processed files exist);
+  `data/processed/{weekly_sales,products,customer_product}.parquet` plus the scopes (forecast
+  set, launch set with validation/test split, `is_launch`); `data.raw_sha256` filled;
+  provenance table in `data/README.md`.
+- **Known invariants:** cleaning rules 1–6, each with its own unit test; `clean_transactions`
+  is pure.
+- **AC:** Cleaning rules each have a unit test; processed parquet committed; row counts logged in
+  `data/README.md`
+- **Proving test:** `tests/test_ingest.py` (one test per rule on hand-made frames, purity,
+  schema of each output) + `make data` run log with row counts per rule.
+
+### WP2: Base graph and embeddings
+- **Owner:** data-engineer (+ graph-engineer review of load queries) · **Branch:** main
+- **Inputs:** WP1 parquet, `schema.cypher`, `[embeddings]`.
+- **Outputs:** `queries/load/*.cypher`; `ft build --step base`; store with Product, Customer,
+  Theme, Week, SOLD, BOUGHT, HAS_THEME; `Product.desc_emb` (384-d); golden counts.
+- **AC:** Store builds from scratch in < 10 min; node/rel counts match the parquet; `SEARCH`
+  returns sensible analogs for 5 hand-picked SKUs
+- **Proving test:** timed `ft build --step base` log; `tests/test_load.py` (load a fixture parquet into `:memory:`, counts, every
+  Product has `first_sale`, `price_band`, `desc_emb`; idempotent re-run); `queries/golden/`
+  counts for the full store, compared with parquet row counts; analog spot check for 5 SKUs
+  recorded in `docs/progress.md`. Measure `SOLD`/`BOUGHT` sizes (design doc "Size budget").
+
+### SEAM: Integration seams (orchestrator, before branching)
+- **Outputs:** step registry in `cli.py` for `build`/`eval`; store override; `docs/plan.md` §3
+  contracts; `tests/fixtures/` fixture store builder; ADR for the store override.
+- **Proving test:** `make check`; `ft build --store stores/tmp/x --step base` works.
+
+### WP3: Planning cycles, model, SHAP (Track A)
+- **Owner:** forecasting-scientist · **Branch:** `track-a` · **Store:** `stores/tmp/track-a/`
+- **Inputs:** base store copy, WP1 parquet, `[cycles]`, `[model]`, `features/theme_momentum`.
+- **Outputs:** `forecast/` implemented; 12 Cycle nodes; Forecast nodes (h=1–4, p10/p50/p90)
+  linked by `REVISES`, `FOR`; `DRIVEN_BY` top-5 + OTHER; Driver→Source edges.
+- **Known invariants:** no feature after `as_of`; base_value + Σshap (incl. OTHER) == log
+  prediction (1e-6); same seed → identical forecasts.
+- **AC:** 12 cycles written; for every forecast, base + Σ SHAP equals the prediction within
+  1e-6 (test); leakage test passes
+- **Day-2 decisions to record (ADR):** direct strategy (one model per horizon vs horizon as a
+  feature); quantiles (two quantile models vs conformal residuals).
+- **Proving test:** `tests/test_forecast.py`: leakage (perturb post-as_of data, assert no
+  change), additivity on every written forecast, determinism (two runs, equal).
+
+### WP4: Simulation (Track A)
+- **Owner:** forecasting-scientist · **Branch:** `track-a`
+- **Inputs:** WP3, `[simulation]`.
+- **Outputs:** `sim/` implemented; `data/ground_truth/changes.csv`, `overrides.csv`;
+  Change (`injected=true`), Planner (`persona`), Override nodes with `AFFECTS`, `IN_SOURCE`,
+  `MADE`, `ADJUSTS`.
+- **AC:** Every injected change is in the graph and in `changes.csv`; seeded rerun gives
+  identical output
+- **Proving test:** `tests/test_sim.py`: seeded determinism, counts per cycle match config,
+  every simulated node labeled, `apply_changes` only touches its cycle.
+
+### WP5: Explain and FVA queries, E1–E3a (Track A)
+- **Owners:** graph-engineer (queries, goldens, PROFILE) then forecasting-scientist (E1, E2,
+  E3a, FVA scripts) · **Branch:** `track-a`
+- **Outputs:** `explain/change`, `explain/history`, `fva/by_planner` final (DRAFT removed) with
+  goldens; `eval/e1_backtest.py`, `e2_ablation.py`, `e3_explain.py --cypher-only`, `fva.py`;
+  `ft eval` writes `eval/results/*.csv` and `eval/report.md`.
+- **AC:** Golden tests in CI; `eval/report.md` has E1, E2, E3(a) with CIs
+- **Proving test:** golden tests; E3a scored against `data/ground_truth/changes.csv`;
+  bootstrap CIs present in report.
+
+### WP6: Analogs and E4 (Track B)
+- **Owner:** forecasting-scientist (method, E4) + graph-engineer (analog queries, PROFILE)
+  · **Branch:** `track-b` · **Store:** `stores/tmp/track-b/`
+- **Inputs:** base store copy, `[analog]`, validation/test launch windows.
+- **Outputs:** `analog/` implemented; `Forecast {kind:'cold_start'}-[:BASED_ON]->Product`;
+  `eval/e4_analog.py` (day0 vs week1 vs simpler baselines, bootstrap CI).
+- **Known invariants:** tune on validation launches only, report on test only; every candidate
+  has `first_sale < launch`.
+- **AC:** E4 table for day 0 and week 1 vs both baselines; tuning used 2010 launches only (test)
+- **Proving test:** `tests/test_analog.py`: leakage test on candidates, curve sums/shape,
+  tuning never reads test launches.
+
+### WP7a: Agent groundwork (Track C)
+- **Owner:** agent-engineer · **Branch:** `track-c` · **Store:** fixture only
+- **Outputs:** `agent/tools.py` (all read tools + `record_override`) against §3 contracts;
+  `run_cypher` guard (read-only connection, row cap, timeout, rejects writes); replay format +
+  player; MCP server skeleton.
+- **Proving test:** `tests/test_agent_tools.py` on the fixture store; replay round-trip test;
+  `run_cypher` rejects `CREATE`/`MERGE`/`DELETE`/`SET`, honors cap and timeout.
+
+### WP7b: Agent integration
+- **Owner:** agent-engineer · **Branch:** main (after A, B, C merged)
+- **Outputs:** PydanticAI planner + override agent; recorded sessions in `runs/replay/`;
+  `make demo` (no key); `make writers` two-writer demo through `relate serve`.
+- **AC (WP7, covers 7a + 7b):** `make demo` works with no key; two-writer invariant test passes;
+  MCP config snippet tested in Claude Desktop or Claude Code
+- **Proving test:** `make demo` exits 0 without key; `@cli` test for two writers via Bolt;
+  `@llm` smoke test (run only with my OK).
+
+### WP8: Export, viewer, LLM evals
+- **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b/c) · **Branch:** main
+- **Outputs:** `stores/forecasttrail.rl` (< 50 MB, counts match); `viewer/`; E3b/E3c in report;
+  `store`-marked tests enabled in CI.
+- **AC:** Viewer opens the committed store (or JSON fallback); E3 table complete
+- **Proving test:** `pytest -m store` against the `.rl`; size check; viewer smoke test.
+
+### WP9: README, video script, Devpost
+- **Owner:** orchestrator (me), reviewer checks every number traces to `eval/report.md`.
+- **AC:** A fresh clone on a clean machine reaches `make demo` output in < 10 min following only
+  the README
+- **Proving test:** fresh-clone run timed; a script that checks every number in the README Results section appears in
+  `eval/report.md`.
+
+## 3. Contracts frozen at the seam (columns)
+
+| Query | Params | Returns |
+| --- | --- | --- |
+| `explain/history` | sku, week | cycle, value, p10, p90 |
+| `explain/change` | sku, week, c1, c2 | driver, factor, source, changes, overrides |
+| `fva/by_planner` | none | planner, reason, n, mae_model, mae_final, fva |
+| `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, score |
+| `analog/week1` | new, launch, launch_week, launch_week_plus_1, k | sku, shared_customers, overlap |
+
+New queries add a row here in the same commit.
+
+## 4. Parallel mechanics (awaiting approval)
+
+- One git worktree and branch per track: `../ft-track-a`, `../ft-track-b`, `../ft-track-c`
+  on branches `track-a`, `track-b`, `track-c`, all from main after the seam commit.
+- **Stores:** each track writes only to `stores/tmp/<track>/` inside its own worktree (git-ignored),
+  seeded by copying the closed base store built in WP2. Only WP7b and later write
+  `stores/planning/` on main. No two processes ever open the same store for writing.
+- **Raw data:** `data/raw/` is git-ignored, so worktrees do not get it. It is shared read-only by
+  setting `paths.raw_dir` via an absolute override (env var added in the seam) pointing to the main
+  checkout. `data/processed/` is committed before branching, so every worktree has it.
+- Each worktree runs `uv sync` once (own `.venv`).
+- **Merge rule:** reviewer PASS on the branch → rebase on main → `make check` green on the branch →
+  merge to main → `make check` green on main → commit. Merge order: C, B, A (smallest blast radius
+  first; A carries the most schema writes).
+- Within a track, one subagent run per WP. Tracks run concurrently as background agents.
+
+## 5. Schedule (design doc target: must-haves WP0–WP7 done by Tue 8 Dec)
+
+| Day | Main | Track A | Track B | Track C |
+| --- | --- | --- | --- | --- |
+| Fri 4 | WP0 commit, WP1 (+ review) | | | |
+| Sat 5 | WP2 (+ review), SEAM; branch tracks | WP3 starts | WP6 starts | WP7a |
+| Sun 6 | merge C | WP3 → WP4 | WP6 | WP7a review/merge |
+| Mon 7 | merge B | WP5 (queries, E1, E2, E3a, FVA) | WP6 review/merge | |
+| Tue 8 | merge A; WP7b (planner, override agent, replay, two writers, MCP) | | | |
+| Wed 9 | WP8 (export, viewer, E3b/c) | | | |
+| Thu 10 | WP9, fresh-clone test, **submit** | | | |
+
+Design doc days for comparison: WP1+WP2 Fri 4, WP3+WP4 Sat 5, WP5 Sun 6, WP6 Mon 7, WP7 Tue 8,
+WP8 Wed 9, WP9 Wed–Thu. We are about half a day behind on WP2; the parallel tracks absorb it.
+Stretch items dropped in this order if late (design doc): E3(c) log baseline, WASM viewer (keep
+JSON fallback), quantile models (keep point forecasts), live-follow terminal in the video.
+
+## 6. Leftover WP0 risk checks (design doc "Open risks", not yet run)
+
+| Risk | Status | Where it gets checked |
+| --- | --- | --- |
+| CLI install | done: `relate --version` = v1.5.0 | — |
+| Two Bolt writers through `relate serve` | open | Track C (WP7a) spike, first task |
+| WASM opening a committed `.rl` from a URL | open | Track C spike, small; result decides WP8 viewer path |
+| Store size | open | WP2 (measure `SOLD`/`BOUGHT`), again at WP8 |
+| Explain query speed | open | WP5 `PROFILE` |

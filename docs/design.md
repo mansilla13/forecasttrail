@@ -1,0 +1,483 @@
+# ForecastTrail + Analog — Design & Build Plan
+
+Dec 3, 2026 · @Jorge
+
+## Summary
+
+We build one entry: **ForecastTrail**, a planning graph where every forecast explains itself. Each number traces back to its drivers, data sources, planner overrides and analog products, and new products get a forecast from a hybrid vector + graph analog search.
+
+- **User:** demand planners and planning managers at retailers and wholesalers. They spend each cycle explaining why numbers moved, and they forecast new products with almost no history.
+- **Questions it answers:** "Why did this forecast change since last week?", "Which overrides actually helped?", "What will this new product sell in its first 8 weeks, and based on which products?"
+- **Data:** Online Retail II (UCI, CC BY 4.0): real transactions from a UK gift-ware wholesaler, Dec 2009 to Dec 2011, with product descriptions and anonymized customers.
+- **Scope:** one submission (the rules allow one entry per person). The Beer Game and SupplyGraph benchmark are out of scope; SupplyGraph can stay as an optional, uncommitted benchmark.
+- **Deadline:** Fri 11 Dec, 6 PM PST = Sat 12 Dec, 03:00 Madrid. Target submission: Thu 10 Dec.
+- **What a judge experiences:** `git clone` → `make demo` → in under 5 minutes they see an explained forecast change, an FVA table and a cold-start forecast, with no API key (recorded agent replay). The committed `stores/forecasttrail.rl` can be opened directly or in the browser viewer.
+
+**Build split:** this doc is the design. Implementation is done in Claude Code, one work package at a time (see the plan section); each package has acceptance criteria Claude Code can test against.
+
+## Architecture
+
+Five Python components write to and read from one Relate graph; the graph is the only shared state.
+
+```mermaid
+flowchart LR
+  subgraph Inputs
+    A1["Online Retail II<br/>UCI xlsx, CC BY 4.0"] --> A2["Ingest<br/>weekly parquet"]
+    A3["Seeded simulator<br/>changes, personas"]
+  end
+  subgraph Writers
+    B1["Base graph builder<br/>products, embeddings"]
+    B2["Cycle runner<br/>LightGBM + SHAP"]
+    B3["Analog module<br/>cold-start curves"]
+    B4["Override agent<br/>second writer"]
+  end
+  S[("Relate store<br/>stores/planning/<br/>directory + WAL<br/>served over Bolt + MCP")]
+  subgraph Readers
+    D1["Planner agent<br/>Cypher tools"]
+    D2["MCP clients<br/>Claude Desktop / Code"]
+    D3["forecasttrail.rl<br/>committed to git"]
+    D4["Browser viewer<br/>WASM or JSON"]
+  end
+  A2 --> B1
+  A2 --> B2
+  A3 --> B2
+  A3 --> B4
+  B1 --> S
+  B2 --> S
+  B3 --> S
+  B4 -- Bolt --> S
+  S --> D1
+  S --> D2
+  S -- clone --> D3
+  D3 --> D4
+```
+
+One Relate store is the only shared state: writers on the left, readers on the right. The override agent is the second writer and reaches the store through `relate serve` over Bolt.
+
+1. **Ingest** — reads the UCI xlsx, cleans it and writes `data/processed/*.parquet` (weekly sales, prices, customer–product purchases).
+2. **Base graph builder** — loads products, themes, customers, weeks and sales into the store; computes description embeddings and creates the vector index.
+3. **Cycle runner** — for each weekly planning cycle: computes graph features in Cypher, trains LightGBM on data as known at that date, forecasts 1–4 weeks ahead, computes SHAP, applies the injected changes and writes forecasts, drivers and revisions to the graph.
+4. **Analog module** — for each new product: hybrid vector + graph search for analogs, builds the cold-start curve and writes it as a forecast linked to its analogs.
+5. **Planner agent** — an LLM agent whose tools are Cypher queries (explain a change, FVA, analogs). A second "override agent" writes planner overrides into the same graph while the cycle runner works.
+
+**How Relate runs in each mode**
+
+| Mode | Where | Why |
+| --- | --- | --- |
+| Directory (`stores/planning/`) | Build, cycles, live demo | Write-ahead log, crash-safe, can be followed live (`--read-only=live`) and served |
+| `relate serve` (Bolt + MCP) on the directory | Concurrent-writer demo, Claude Desktop/Code access | A store allows one writer process; the server lets two agents write in transactions |
+| Single file (`stores/forecasttrail.rl`) | Committed to git | One portable file judges inspect or open in the browser viewer |
+| In memory | Unit tests only | Fast, disposable |
+
+The README's "Mode" answer: *directory while working, single file as the shipped artifact, served when several agents share it.*
+
+## Graph schema
+
+The schema has three layers in one graph: the **business layer** (products, customers, sales), the **forecast layer** (cycles, forecasts, drivers, revisions) and the **cause layer** (sources, changes, overrides, analogs). Explanations are paths that cross the layers.
+
+**Nodes**
+
+| Label | Key | Main properties | Est. count |
+| --- | --- | --- | --- |
+| `Product` | `sku` | `description`, `price_band` (1–5), `first_sale` (date), `is_launch` (bool), `desc_emb` (VECTOR 384, FLOAT32) | \~3,500 |
+| `Theme` | `name` | e.g. CHRISTMAS, HEART, BAG, CANDLE, VINTAGE (curated keyword list, \~40) | \~40 |
+| `Customer` | `id` | `country` (anonymized numeric IDs from the source) | \~5,000 |
+| `Week` | `iso` (`2011-W30`) | `start` (date) | \~105 |
+| `Cycle` | `id` (`2011-W30`) | `as_of` (date), `model_version`, `base_value` (SHAP base, log scale) | 12 |
+| `Forecast` | `id` (\`sku | cycle | target\_week\`) |
+| `Driver` | `name` | `lag_1`, `rolling_4`, `price`, `week_of_year`, `theme_momentum`, … plus `OTHER` | \~20 |
+| `Source` | `name` | `sales_history`, `price_list`, `product_graph`, `calendar`, `model` | 5 |
+| `Change` | `id` | `kind` (`data_revision`\|`price_change`\|`model_bump`), `cycle`, `description`, `injected` (bool) | \~60 |
+| `Override` | `id` | `delta_pct`, `reason`, `cycle` | \~150 |
+| `Planner` | `name` | `persona` (synthetic) | 3 |
+
+**Relationships**
+
+| Pattern | Properties | Meaning |
+| --- | --- | --- |
+| `(Product)-[:HAS_THEME]->(Theme)` | — | Description keywords |
+| `(Customer)-[:BOUGHT]->(Product)` | `first_week`, `qty`, `n_orders` | Aggregated purchases (not per invoice) |
+| `(Product)-[:SOLD]->(Week)` | `qty`, `revenue`, `price` | Actuals, the ground truth for errors and FVA |
+| `(Forecast)-[:FOR]->(Product)`, `-[:IN_CYCLE]->(Cycle)`, `-[:TARGETS]->(Week)` | — | Forecast identity |
+| `(Forecast)-[:REVISES]->(Forecast)` | `delta` | Same SKU and target week, previous cycle |
+| `(Forecast)-[:DRIVEN_BY]->(Driver)` | `shap`, `feature_value`, `rank` | Top 5 SHAP contributions + `OTHER` residual |
+| `(Driver)-[:COMPUTED_FROM]->(Source)` | — | Static lineage of each feature |
+| `(Change)-[:IN_SOURCE]->(Source)`, `-[:AFFECTS]->(Product)` | — | What changed, where, for whom |
+| `(Planner)-[:MADE]->(Override)-[:ADJUSTS]->(Forecast)` | — | Manual adjustments |
+| `(Forecast {kind:'cold_start'})-[:BASED_ON]->(Product)` | `weight`, `method`, `rank` | A launch forecast and its analogs |
+
+**Constraints and indexes:** unique `Product.sku`, `Forecast.id`, `Cycle.id`, `Week.iso`; vector index `product_desc` on `Product.desc_emb` (384 dims, cosine); range indexes on `Forecast.sku`, `Forecast.cycle`, `Product.first_sale`.
+
+**Size budget:** \~25k non-sale nodes; relationships dominated by `SOLD` (\~3,500 products × their active weeks, up to \~200k) and `BOUGHT` (customer–product pairs, possibly 300k+). Measure both on day 1. The committed `.rl` must stay under 50 MB (GitHub's hard limit is 100 MB per file). If it doesn't fit, keep `BOUGHT` only for launch products and their candidate analogs, and `SOLD` only for in-scope products.
+
+## Key Cypher queries
+
+Five queries carry the product; each ships as `queries/*.cypher` with a golden expected output that CI checks against the committed store. The `SEARCH` and quantified-path syntax below was confirmed on Relate 1.5.0; the rest is a sketch to verify with `EXPLAIN`.
+
+**1. Explain a change (ForecastTrail).** Compare the SHAP contributions of the same forecast in two cycles, then follow the biggest-moving driver to its data source and to the changes logged there.
+
+```cypher
+MATCH (f2:Forecast {sku:$sku, target_week:$week, cycle:$c2})-[:REVISES]->+(f1:Forecast {cycle:$c1})
+MATCH (f2)-[d2:DRIVEN_BY]->(drv:Driver)
+OPTIONAL MATCH (f1)-[d1:DRIVEN_BY]->(drv)
+WITH f1, f2, drv, d2.shap - coalesce(d1.shap, 0.0) AS delta
+ORDER BY abs(delta) DESC LIMIT 3
+OPTIONAL MATCH (drv)-[:COMPUTED_FROM]->(src:Source)<-[:IN_SOURCE]-(ch:Change)-[:AFFECTS]->(:Product {sku:$sku})
+  WHERE ch.cycle > $c1 AND ch.cycle <= $c2
+OPTIONAL MATCH (pl:Planner)-[:MADE]->(o:Override)-[:ADJUSTS]->(f2)
+RETURN drv.name AS driver, exp(delta) AS factor, src.name AS source,
+       collect(DISTINCT ch.description) AS changes, collect(DISTINCT pl.name + ': ' + o.reason) AS overrides
+```
+
+Because each forecast stores its top 5 drivers plus an `OTHER` residual, the deltas add up exactly to the change in the forecast (on the log scale; `exp(delta)` turns each into a multiplicative factor, e.g. ×0.82).
+
+**2. Forecast value added (FVA) by planner and reason.**
+
+```cypher
+MATCH (pl:Planner)-[:MADE]->(o:Override)-[:ADJUSTS]->(f:Forecast)-[:FOR]->(p:Product)-[s:SOLD]->(w:Week)
+WHERE w.iso = f.target_week
+WITH pl.name AS planner, o.reason AS reason,
+     abs(f.value - s.qty) AS err_model, abs(f.value * (1 + o.delta_pct) - s.qty) AS err_final
+RETURN planner, reason, count(*) AS n, avg(err_model) AS mae_model, avg(err_final) AS mae_final,
+       avg(err_model) - avg(err_final) AS fva
+ORDER BY fva
+```
+
+**3. Analog search, day 0 (hybrid vector + graph).** Vector search over descriptions, restricted to products already launched, then re-ranked by shared themes and price band.
+
+```cypher
+MATCH (n:Product {sku:$new})
+MATCH (p:Product)
+SEARCH p IN (VECTOR INDEX product_desc FOR n.desc_emb WHERE p.first_sale < $launch LIMIT 50) SCORE AS sim
+OPTIONAL MATCH (p)-[:HAS_THEME]->(t:Theme)<-[:HAS_THEME]-(n)
+WITH p, n, sim, count(t) AS shared_themes
+RETURN p.sku, sim, shared_themes,
+       sim + $w_theme * shared_themes - $w_price * abs(p.price_band - n.price_band) AS score
+ORDER BY score DESC LIMIT 10
+```
+
+The vector filter only accepts equality or range predicates (confirmed), so "launched before" is a range on `first_sale`, which also excludes the new product itself.
+
+**4. Analog search, week 1 (customer graph).** After the first week, products bought by the same early customers are the strongest analogs.
+
+```cypher
+MATCH (n:Product {sku:$new})<-[b:BOUGHT]-(c:Customer)-[b2:BOUGHT]->(p:Product)
+WHERE b.first_week <= $launch_week_plus_1 AND p.first_sale < $launch AND b2.first_week < $launch_week
+WITH p, count(DISTINCT c) AS shared_customers
+MATCH (p)<-[:BOUGHT]-(buyer:Customer)
+WITH p, shared_customers, count(buyer) AS p_customers
+RETURN p.sku, shared_customers, toFloat(shared_customers) / p_customers AS overlap
+ORDER BY overlap DESC LIMIT 20
+```
+
+**5. Graph feature for the model (`theme_momentum`).** Recent sales of sibling products sharing a theme, computed in Cypher and exported with `execute_arrow()` into the training frame. This is how the graph feeds the model, not only explains it.
+
+```cypher
+MATCH (p:Product)-[:HAS_THEME]->(:Theme)<-[:HAS_THEME]-(q:Product)-[s:SOLD]->(w:Week)
+WHERE w.start >= $from AND w.start < $as_of AND q <> p
+RETURN p.sku AS sku, sum(s.qty) / 4.0 AS theme_momentum
+```
+
+## Data
+
+One real dataset carries both modules; only the planning events (data revisions, price changes, overrides) are synthetic, so we can measure whether explanations are right.
+
+**Source:** [Online Retail II, UCI ML Repository](https://archive.ics.uci.edu/dataset/502/online+retail+ii) — 1,067,371 transaction lines from a UK online gift-ware retailer, 01/12/2009 to 09/12/2011; many customers are wholesalers. License CC BY 4.0, so cleaned derivatives can be committed with attribution. Download with `ucimlrepo` (`fetch_ucirepo(id=502)`) or the xlsx (43.5 MB); pin its SHA-256 in `data/README.md`.
+
+**Cleaning rules** (each a tested function in `ingest/clean.py`)
+
+1. Drop cancellations: `Invoice` starting with `C`.
+2. Keep only real products: `StockCode` matching `^\d{5}[A-Z]*$` (drops POST, DOT, M, BANK CHARGES, AMAZONFEE, ADJUST, TEST…).
+3. Drop rows with `Quantity <= 0` or `Price <= 0`.
+4. One description per SKU: the most frequent, upper-cased and trimmed.
+5. Rows with no `Customer ID` count toward sales but not toward the customer graph.
+6. Aggregate to ISO weeks (Monday start); weekly price = quantity-weighted median unit price, forward-filled in weeks without sales.
+
+**Scopes**
+
+| Scope | Rule | Used by |
+| --- | --- | --- |
+| Forecast set | Top 300 SKUs by revenue with ≥ 80 weeks of sales history | ForecastTrail cycles |
+| Launch set | First sale ≥ 16 weeks after data start (avoids treating old products as new) and ≥ 8 weeks of data after launch | Analog backtest |
+| Validation launches | First sale Apr–Dec 2010 | Tuning analog weights |
+| Test launches | First sale Jan–Sep 2011 | Reported results |
+| Planning cycles | 12 weekly cycles, 2011-W30 to 2011-W41 (the run-up to Christmas) | ForecastTrail |
+
+**Injected changes (ground truth for explanations).** A seeded generator (`sim/inject.py`, seed in config) writes `data/ground_truth/changes.csv`, one row per change: cycle, SKU, kind, magnitude, expected driver.
+
+| Kind | What it does | Expected top driver | Per cycle |
+| --- | --- | --- | --- |
+| `data_revision` | Late-booked wholesale order: +30–60% on the last 1–3 weeks of history | `lag_1` / `rolling_4` | 2 SKUs |
+| `price_change` | List price −15% or +10% from this cycle on | `price` | 2 SKUs |
+| `model_bump` | New hyperparameters or feature set in one cycle (all SKUs) | `OTHER` / many small moves | 1 cycle in 12 |
+| Organic | No injection: just one more week of real data | none — the agent must not invent a cause | all other SKUs |
+
+**Synthetic planners (for FVA).** Three personas with known behavior: one adds +20% to Christmas-themed lines (hurts accuracy), one corrects SKUs with a recent stockout-like drop (helps), one makes random ±10% tweaks (neutral). Clearly labeled as simulated in the README.
+
+**Licenses to state in `data/LICENSE` and the README:** Online Retail II CC BY 4.0 (Chen, D., 2019, UCI, with the DOI shown on the UCI page); embedding model license (see Tooling); all synthetic data MIT with the code.
+
+## Modeling and evaluation
+
+Every claim in the README is backed by one of four experiments, each with a baseline and a confidence interval; this is what turns the demo into evidence.
+
+**Forecast model (ForecastTrail)**
+
+- One global LightGBM model over all 300 SKUs via `mlforecast`, retrained each cycle on data *as known at that cycle* (injected revisions included). Weekly target, horizons 1–4 (direct strategy: one model per horizon, or horizon as a feature — pick one on day 2 and record it).
+- Objective `tweedie` (non-negative, intermittent demand). Features: lags 1, 2, 4, 52; rolling means 4 and 12; week of year; Christmas-season flag; weekly price; SKU age; `theme_momentum` from the graph.
+- Quantiles p10/p90 from two extra quantile models (or conformal residuals — cheaper; decide day 2).
+- SHAP with `TreeExplainer` on the raw (log) scale. Store the top 5 by absolute value + `OTHER` = sum of the rest, so contributions add up exactly. Store the base value on the `Cycle` node.
+
+**Experiments**
+
+| # | Question | Method | Baselines | Metric | Reported as |
+| --- | --- | --- | --- | --- | --- |
+| E1 | Is the model sound? | Rolling-origin backtest over the 12 cycles | Seasonal naive, ETS / Croston (`statsforecast`) | WAPE, MASE, bias per horizon | Table |
+| E2 | Does the graph improve the forecast? | Ablation: with vs without `theme_momentum` | Same model without it | ΔWAPE with block-bootstrap 95% CI | One number + CI |
+| E3 | Are explanations right? | For each injected change, is it the top-1 / top-3 cause? For organic changes, does the explainer stay silent? | (a) Cypher-only explainer, (b) LLM + graph tools, (c) LLM reading raw pipeline logs | Top-1, top-3 accuracy; false-attribution rate | Table, (a) runs with no key |
+| E4 | Do analogs beat simpler cold-start methods? | Pseudo-launch backtest on test launches, first 8 weeks | Theme-average curve; vector-only kNN | WAPE on weekly curve, error on 8-week total, bootstrap CI over launches | Table: day-0 vs week-1 |
+| — | Do overrides help? | FVA per planner and reason | Model forecast without override | ΔMAE | Table (simulated personas, known by design) |
+
+**Analog forecast construction (E4)**
+
+1. Normalize each analog's first 8 weeks into a shape (share of the 8-week total) and a level (8-week total).
+2. Day 0: shape and level = similarity-weighted means over the top-k analogs (k tuned on validation launches, start with 10).
+3. Week 1: same shape; rescale the level so the curve matches the observed week-1 sales.
+4. Tune the weights (`w_theme`, `w_price`, the vector/customer mix) on 2010 launches only; report on 2011 launches only. No tuning on the test set.
+
+**Statistical care**
+
+- Bootstrap over SKUs/launches (resample units, not weeks) for CIs; with \~12 cycles, report the CI, not just a point estimate.
+- The LLM in E3 runs each case once at temperature 0, on a fixed sample of ≤ 100 cases to cap cost; store prompts and outputs in `runs/` for replay.
+- Leakage checks as unit tests: no feature uses data after `as_of`; analog candidates all have `first_sale` before the launch date.
+
+## Agent design
+
+The agent is thin on purpose: the reasoning lives in the graph queries, and the LLM chooses which query to run and writes the planner-facing answer. That keeps answers checkable and lets E3 compare the agent with a no-LLM Cypher explainer.
+
+**Planner agent tools** (typed Python functions, each wrapping one query file; read-only)
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `list_cycles` | — | Cycle ids, dates, model versions |
+| `forecast_history` | `sku`, `target_week` | The `REVISES` chain: value per cycle |
+| `explain_change` | `sku`, `target_week`, `cycle_from`, `cycle_to` | Top drivers with factors, sources, logged changes, overrides |
+| `fva_report` | `group_by` (`planner`\|`reason`) | FVA table |
+| `find_analogs` | `sku` or free-text `description`, `mode` (`day0`\|`week1`) | Ranked analogs with similarity, shared themes or customers |
+| `cold_start_forecast` | `sku` | 8-week curve + the analogs and weights behind it |
+| `run_cypher` | `query` | Escape hatch: read-only, 100-row cap, 5 s statement timeout |
+
+**Override agent** (the second writer): reads the latest cycle, applies its persona's rule and calls one write tool, `record_override(sku, target_week, delta_pct, reason, planner)`, inside a transaction.
+
+**Concurrent writers (covers "transactions let multiple agents share a graph").** A store allows only one writer process (spike: the second `connect()` fails with *storage locked*). So the demo runs `relate serve --database stores/planning --bolt 7687 --mcp 7475`, and both the cycle runner and the override agent connect through the official `neo4j` Python driver over Bolt. Writes run in explicit transactions; on an error with `retryable = true`, retry with backoff (max 3). A test checks the invariants after both finish: every override has exactly one `ADJUSTS` edge, no duplicate `Forecast.id`, every forecast has one `IN_CYCLE`. A third terminal follows the store with `--read-only=live` to show the graph growing.
+
+**MCP.** Two servers, both documented in the README with a Claude Desktop / Claude Code config snippet: `relate serve --mcp` (Relate's built-in schema and query tools) and `forecasttrail-mcp` (a small FastMCP server exposing the planner tools above). The domain server is what a planner would actually use; the raw one shows Relate's native agent support.
+
+**LLM provider and keys (rules §4).**
+
+- Default: Anthropic, `claude-sonnet-5-5` for the demo and `claude-haiku-5-5` for E3 batch runs. Framework: PydanticAI (typed tools, provider-agnostic, so a judge with an OpenAI key can switch with one setting).
+- Key goes in `.env` (`ANTHROPIC_API_KEY=`), with a committed `.env.example`; no keys in the repo.
+- `make demo` runs in **replay mode**: recorded agent transcripts in `runs/replay/` are played back, while every Cypher query still runs live against the committed store. `make agent` runs live with the judge's key.
+- If you already work in LangGraph, it is a fine substitute: the tool layer is plain functions, so the framework choice doesn't touch the graph code.
+
+**Thread affinity.** Relate connections only work on the thread that opened them. The MCP server and the agent each own one connection on one worker thread; no connection pool.
+
+## Tooling and repo layout
+
+Python 3.12 with `uv`, every dependency pinned in `uv.lock`; Relate pinned to the version the spikes ran on.
+
+**Stack**
+
+| Need | Tool | Note |
+| --- | --- | --- |
+| Graph store | `relate-db[arrow,pandas]==1.5.0` + Relate CLI (same release) | CLI is not in the pip package: install from relatedb.ai or GitHub releases; needed for `serve` and `clone` |
+| Bolt client | `neo4j` (official driver) | For the two-writer demo through `relate serve` |
+| Data | `pandas`, `pyarrow`, `openpyxl`, `ucimlrepo` | Parquet for processed data |
+| Forecasting | `mlforecast`, `lightgbm`, `statsforecast` | Baselines from `statsforecast` |
+| Explanations | `shap` | `TreeExplainer` |
+| Embeddings | `fastembed` with `BAAI/bge-small-en-v1.5` (384-d) | ONNX, no PyTorch (\~10× smaller install); check the model license (MIT at last check) and record it |
+| Agent | `pydantic-ai`, `anthropic` | Provider-agnostic |
+| MCP | `mcp` (FastMCP) | Domain tool server |
+| CLI | `typer`, `rich` | `ft build`, `ft explain`, `ft analogs` |
+| Quality | `ruff`, `pyright`, `pytest`, `hypothesis`, `pre-commit` | CI runs all of them |
+| Viewer | `@relate/relate-wasm` + Cytoscape.js | Static page on GitHub Pages; fallback = JSON export + Cytoscape |
+
+**Repo layout**
+
+```text
+forecasttrail/
+├── README.md                 # exact hackathon template first, then details
+├── CLAUDE.md                 # conventions for Claude Code (see plan section)
+├── Makefile
+├── pyproject.toml / uv.lock
+├── .env.example
+├── config/settings.toml      # seeds, scopes, cycles, model params
+├── data/
+│   ├── README.md, LICENSE    # source, SHA-256, CC BY 4.0 attribution
+│   ├── raw/                  # git-ignored
+│   ├── processed/            # committed parquet (small)
+│   └── ground_truth/         # injected changes, personas
+├── stores/
+│   ├── forecasttrail.rl      # committed single-file store
+│   └── planning/             # git-ignored working directory store
+├── queries/                  # *.cypher + golden/*.json expected outputs
+├── src/forecasttrail/
+│   ├── graph/                # connection, schema DDL, writers, exporter
+│   ├── ingest/               # download, clean, aggregate
+│   ├── forecast/             # features, cycles, shap
+│   ├── sim/                  # injected changes, planner personas
+│   ├── analog/               # embeddings, search, curves
+│   ├── agent/                # tools, planner agent, override agent, replay
+│   ├── mcp_server.py
+│   └── cli.py
+├── eval/                     # E1–E4 scripts, results/*.csv, report.md
+├── runs/replay/              # recorded agent transcripts
+├── viewer/                   # static WASM viewer
+├── docs/adr/                 # one file per decision
+└── tests/
+```
+
+**Makefile targets**
+
+| Target | Does | Needs key? |
+| --- | --- | --- |
+| `make setup` | `uv sync`, installs pre-commit, checks the Relate CLI is on PATH | No |
+| `make demo` | Opens the committed `.rl`, runs the explain / FVA / analog queries, plays the recorded agent session | No |
+| `make data` | Downloads and cleans the dataset (skipped if processed files exist) | No |
+| `make build` | Base graph + 12 cycles + analogs into `stores/planning/` | No |
+| `make export` | `relate clone` directory → `stores/forecasttrail.rl` (Python exporter as fallback) | No |
+| `make eval` | E1, E2, E4 and the Cypher-only part of E3; writes `eval/report.md` | No |
+| `make eval-llm` | LLM parts of E3 | Yes |
+| `make agent` | Interactive planner agent | Yes |
+| `make serve` / `make writers` | `relate serve`; then cycle runner + override agent concurrently | Agent: yes, or replay |
+| `make viewer` | Serves `viewer/` locally | No |
+| `make check` | ruff, pyright, pytest, golden Cypher tests | No |
+
+**CI (GitHub Actions):** `make check` on every push, against the committed `.rl` and a tiny fixture store built in memory. A badge in the README shows the golden queries pass.
+
+## Trade-offs and decisions
+
+Each row becomes a short ADR in `docs/adr/` (context, options, decision, consequences); judges read the first three most closely.
+
+| # | Decision | Options considered | Choice | Why | Cost we accept |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Storage mode | In memory; directory; single file | Directory while working, `.rl` committed, `serve` for shared writes | Directory gives WAL, live follow and serving; the file is the portable artifact judges inspect | An export step; two copies to keep in sync |
+| 2 | One graph for all cycles vs one file per cycle | Per-cycle `.rl`; one graph | One graph, cycles as `Cycle` nodes | "What changed between cycles" is one `MATCH` across `REVISES`; per-cycle files would need joins in Python | No physical isolation between cycles (an optional per-cycle `.rl` snapshot can still be exported) |
+| 3 | How much SHAP to store | All \~20 features; top-k; top-k + residual | Top 5 + `OTHER` | 4× fewer edges and still exactly additive, so deltas reconcile | Small drivers merge into `OTHER` |
+| 4 | Explanation scale | Units; log scale | Log scale, shown as × factors | Tweedie SHAP is additive on the log scale; factors are what planners understand ("price change: ×0.85") | Factors don't add up in units; the README explains it once |
+| 5 | Feature values | `FeatureValue` nodes; properties on `DRIVEN_BY` | Edge properties | Nodes would add \~300×4×12×20 ≈ 290k nodes for little gain | Can't attach other facts to a single feature value |
+| 6 | Dataset | M5; SupplyGraph; Online Retail II | Online Retail II | CC BY 4.0, real text descriptions (for analogs), real customers (for the graph) | Gift-ware, noisy and intermittent; no promotions |
+| 7 | Ground truth for explanations | Real changes only; injected changes | Injected, seeded, logged | Without known causes, "explanations are correct" can't be measured | Must be labeled synthetic; risk of looking staged — keep organic changes in the evaluation |
+| 8 | Customer purchases | Per invoice line; aggregated per customer–product | Aggregated `BOUGHT` | \~10× fewer edges; analog queries only need who bought what and when first | No basket-level analysis |
+| 9 | Embeddings | API model; local model | Local `fastembed` (bge-small) | Runs offline with no key; embeddings are precomputed in the store | Lower quality than a large API model |
+| 10 | Concurrent writes | One process with interleaved transactions; `relate serve` + Bolt | `relate serve` + Bolt | Real multi-agent writes, the feature the judges list | Depends on the CLI; fallback is the single-process version, stated honestly |
+| 11 | Agent framework | PydanticAI; LangGraph; raw SDK | PydanticAI | Typed tools, provider switch for judges' own keys | Swap to LangGraph if you prefer; tools are framework-free |
+| 12 | Viewer | WASM loading the `.rl`; JSON export + Cytoscape | Try WASM first, JSON fallback | WASM is a listed Relate feature and needs no install | WASM durable storage is OPFS in a worker; loading a committed file needs a day-1 spike |
+
+## Spike findings and open risks
+
+The core features the design depends on already work on Relate 1.5.0 (`pip install relate-db`, tested 3 Dec); the open risks are all CLI and browser pieces.
+
+**Confirmed working**
+
+| Feature | Syntax that worked |
+| --- | --- |
+| Directory store, single-file store | `relate.connect("./dir")`, `relate.connect("./x.rl")` |
+| Vector values | `vector($list, 384, FLOAT32)` (no Python constructor) |
+| Vector index | `CREATE VECTOR INDEX name IF NOT EXISTS FOR (p:Product) ON (p.emb) OPTIONS {indexConfig: {\`vector.dimensions\`: 384, \`vector.similarity\_function\`: 'cosine'}}\` |
+| Top-k search | `MATCH (p:Product) SEARCH p IN (VECTOR INDEX name FOR <vector> LIMIT k) SCORE AS s` — the query vector can be another node's property |
+| Similarity function | `vector.similarity.cosine(a.emb, b.emb)` |
+| Quantified paths | `-[:R]->{1,3}`, `-[:R]->+`, `((x)-[r:R]->(y)){2,3}`, `reduce()` over `nodes(p)` |
+| Arrow | `relate.Database(path).execute_arrow(q)` → IPC bytes → `pyarrow` |
+| Agent-ready errors | Exceptions carry `kind`, `gql_status`, `retryable` |
+
+**Constraints found**
+
+- A vector `SEARCH` filter takes only equality or range predicates joined by `AND` (`<>` is refused).
+- One writer per store: a second `connect()` to the same directory fails with `storage locked`. Readers can use `read_only=True`.
+- Connections are thread-affine: use each only on the thread that opened it.
+- `serve`, `clone` and live follow are CLI features, not in the Python package.
+
+**Update 3 Dec (WP0 scaffold, tests in `tests/test_relate_capabilities.py`):**
+
+- Date-range filters in vector search **work**, but only on properties declared in the index: `CREATE VECTOR INDEX product_desc ... ON (p.desc_emb) WITH [p.first_sale, p.price_band] OPTIONS {...}`. Without `WITH [...]` Relate raises `WrongPropertyForVectorSearchFilter`. The "date range inside SEARCH" risk below is resolved.
+- Uniqueness constraints, composite range indexes (`ON (f.sku, f.cycle)`) and the single-writer lock behave as expected.
+- `all` is a reserved word and can't be a variable name; the week-1 analog query now uses `buyer`.
+
+**Open risks — check on day 1, in this order**
+
+| Risk | Check | Fallback |
+| --- | --- | --- |
+| CLI install on your machine | `relate --version`, `relate serve` on a test dir | Single-process writers; Python exporter instead of `clone` |
+| Two Bolt writers through `relate serve` | Two scripts writing 1,000 transactions each; invariants hold | Interleaved transactions in one process |
+| Date range inside a `SEARCH` filter | `WHERE p.first_sale < date($d)` | Store `first_sale` as an integer week index |
+| WASM opening a committed `.rl` from a URL | Minimal page with `@relate/relate-wasm` | Export JSON subgraph + Cytoscape |
+| Store size | Build the full graph, check the `.rl` size | Trim `BOUGHT`/`SOLD` scopes (schema section) |
+| Explain query speed | `PROFILE` the explain query on the full graph | Add range indexes; precompute `REVISES` deltas |
+| Relate changes during judging (rules §3: experimental product) | Pin versions; CI runs against the pinned version | Note the exact version in the README |
+
+## Build plan and Claude Code work packages
+
+Ten work packages over seven days, must-haves done by Tue 8 Dec, so Wed–Thu go to evidence, docs and the video; give Claude Code one package per session, with this doc and `CLAUDE.md` as context.
+
+**Work packages**
+
+| WP | Day | Scope | Done when (acceptance criteria) |
+| --- | --- | --- | --- |
+| WP0 | Thu 3 | Repo skeleton, `uv`, ruff/pyright/pytest, Makefile stubs, CI, `CLAUDE.md`; install Relate CLI; run the day-1 risk checks | `make check` green in CI; risk table updated with results |
+| WP1 | Fri 4 | Ingest: download, clean, weekly aggregation, scopes | Cleaning rules each have a unit test; processed parquet committed; row counts logged in `data/README.md` |
+| WP2 | Fri 4 | Base graph: schema DDL, products, themes, customers, weeks, `SOLD`, `BOUGHT`; embeddings + vector index | Store builds from scratch in < 10 min; node/rel counts match the parquet; `SEARCH` returns sensible analogs for 5 hand-picked SKUs |
+| WP3 | Sat 5 | Cycle runner: features (incl. `theme_momentum` via Cypher), LightGBM, quantiles, SHAP top-5 + `OTHER`, `REVISES` | 12 cycles written; for every forecast, base + Σ SHAP equals the prediction within 1e-6 (test); leakage test passes |
+| WP4 | Sat 5 | Injection + personas: `changes.csv`, `Change`/`Source` nodes, overrides | Every injected change is in the graph and in `changes.csv`; seeded rerun gives identical output |
+| WP5 | Sun 6 | Queries 1, 2, 5 as `.cypher` files + golden outputs; Cypher-only explainer; E1, E2, E3(a) | Golden tests in CI; `eval/report.md` has E1, E2, E3(a) with CIs |
+| WP6 | Mon 7 | Analog: queries 3–4, curve construction, cold-start `Forecast` + `BASED_ON`, E4 | E4 table for day 0 and week 1 vs both baselines; tuning used 2010 launches only (test) |
+| WP7 | Tue 8 | Agent: tools, PydanticAI planner, replay recorder/player, `forecasttrail-mcp`, override agent, `relate serve` two-writer run | `make demo` works with no key; two-writer invariant test passes; MCP config snippet tested in Claude Desktop or Claude Code |
+| WP8 | Wed 9 | Viewer, `make export` to `.rl`, E3(b,c) LLM runs | Viewer opens the committed store (or JSON fallback); E3 table complete |
+| WP9 | Wed 9 – Thu 10 | README (template first), ADRs, schema diagram, Devpost text, video, fresh-clone test | A fresh clone on a clean machine reaches `make demo` output in < 10 min following only the README |
+
+**Must-have vs stretch.** Must-have: WP0–WP7 and the README. Stretch, dropped in this order if late: E3(c) log baseline, WASM viewer (keep JSON fallback), quantile models (keep point forecasts), the live-follow terminal in the video.
+
+**What to put in `CLAUDE.md`**
+
+- Project purpose in three lines, and a link to this design doc.
+- Commands: `make setup`, `make check`, `make build`, `make demo`.
+- Conventions: typed functions, no notebook-only logic, one Cypher query per `.cypher` file with parameters (never string-formatted Cypher), every new query gets a golden test.
+- Relate rules: one writer per store; connection per thread; vector filter predicates are equality/range only; build vectors with `vector($list, 384, FLOAT32)`.
+- Never commit `data/raw/`, `.env` or `stores/planning/`; always commit `stores/forecasttrail.rl` after `make export`.
+- Definition of done for any task: tests added, `make check` green, README or ADR updated if behavior changed.
+
+**Per-session prompt pattern for Claude Code:** "Implement WP\<n> from the design doc. Read CLAUDE.md first. Stop when the acceptance criteria pass, show me the test output, and list anything you had to decide that the doc didn't cover."
+
+## Submission checklist
+
+Every item below maps to a rule or a scoring criterion; tick them off on Thu 10 Dec before submitting.
+
+**Required by the rules**
+
+- [ ] Public GitHub repo, tagged `relate` and `relate-neo4j-hackathon`, public until 17 Dec (§3)
+- [ ] MIT license for code; `data/LICENSE` with CC BY 4.0 attribution (§3, §8)
+- [ ] Project started after 11 Nov; any reused code disclosed (§3)
+- [ ] README answers "how are you using Relate, and why" in the exact template: one-line pitch, use case, mode + why, what the graph models, setup and run, where the data lives (overview page)
+- [ ] Persistent store committed: `stores/forecasttrail.rl` (overview page)
+- [ ] Setup instructions name the LLM provider and model, and where the judge enters their key; `.env.example`, no real keys (§4)
+- [ ] Statement of Relate capabilities, third-party tools and AI tools used, including how Claude Code was used to build it (§3, §4)
+- [ ] Demo video ≤ 2 minutes, own work, no unlicensed music, viewable without login; shows the key-dependent agent features working (§4)
+- [ ] Relate logo unmodified, used only to name the product; no implied endorsement (§8)
+- [ ] Submitted on Devpost before Fri 11 Dec 6 PM PST (Sat 03:00 Madrid) (§1)
+
+**Scoring — where each point comes from**
+
+| Criterion (points) | What earns it here | Evidence a judge sees |
+| --- | --- | --- |
+| Relate and connected context (30) | Explanations are multi-hop paths across layers; graph feature improves the model; hybrid vector + graph analogs; directory, file, serve, MCP, Arrow, WASM each have a job | Query files, E2 and E4 results, mode table in README, `make demo` |
+| Functionality (25) | Explain, FVA, cold start and two-writer run all work end to end on real data | `make demo` output, video, CI badge |
+| Usefulness (20) | A named user (demand planner) with three daily questions, answered with measured accuracy | README use case, E3 and E4 tables |
+| Documentation (15) | Template README, `make demo` with no key, ADRs, schema diagram, fresh-clone tested | README, `docs/adr/` |
+| Creativity (10) | Forecast provenance as a graph, a forecast that explains itself, rarely demoed | Pitch line, video opening |
+
+**Video outline (2:00)**
+
+1. 0:00–0:15 — The problem: a planner sees a forecast jump 40% and can't say why.
+2. 0:15–0:50 — Ask the agent; it returns drivers, the data revision behind it and an override; show the path in the viewer.
+3. 0:50–1:15 — FVA table: which planner's overrides helped.
+4. 1:15–1:40 — New product: analogs found by description, then by first-week customers; the curve vs actuals.
+5. 1:40–2:00 — Two agents writing at once through `relate serve`; then `git clone && make demo`.

@@ -1,0 +1,133 @@
+"""Typed settings: config/settings.toml for project values, .env for secrets."""
+
+from __future__ import annotations
+
+import tomllib
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[2]
+SETTINGS_FILE = ROOT / "config" / "settings.toml"
+
+
+class Paths(BaseModel):
+    raw_dir: Path
+    processed_dir: Path
+    ground_truth_dir: Path
+    working_store: Path
+    committed_store: Path
+    queries_dir: Path
+    replay_dir: Path
+    eval_dir: Path
+
+    def resolved(self) -> Paths:
+        """Return a copy with every path made absolute against the repo root."""
+        return Paths(**{k: ROOT / v for k, v in self.model_dump().items()})
+
+
+class DataCfg(BaseModel):
+    uci_id: int
+    raw_file: str
+    raw_sha256: str
+    stockcode_pattern: str
+    week_anchor: str
+
+
+class ScopeCfg(BaseModel):
+    forecast_top_n: int
+    forecast_min_weeks: int
+    launch_min_weeks_after_start: int
+    launch_min_weeks_after_launch: int
+    validation_launch_from: str
+    validation_launch_to: str
+    test_launch_from: str
+    test_launch_to: str
+
+
+class CyclesCfg(BaseModel):
+    first: str
+    count: int
+    horizons: list[int]
+
+
+class ModelCfg(BaseModel):
+    objective: str
+    lags: list[int]
+    rolling_windows: list[int]
+    shap_top_k: int
+    seed: int
+
+
+class EmbeddingsCfg(BaseModel):
+    model: str
+    dimensions: int
+
+
+class AnalogCfg(BaseModel):
+    k: int
+    w_theme: float
+    w_price: float
+    curve_weeks: int
+
+
+class SimulationCfg(BaseModel):
+    seed: int
+    data_revisions_per_cycle: int
+    price_changes_per_cycle: int
+    model_bump_cycle: int
+
+
+class AgentCfg(BaseModel):
+    row_cap: int
+    statement_timeout_s: float
+
+
+class ProjectConfig(BaseModel):
+    paths: Paths
+    data: DataCfg
+    scope: ScopeCfg
+    cycles: CyclesCfg
+    model: ModelCfg
+    embeddings: EmbeddingsCfg
+    analog: AnalogCfg
+    simulation: SimulationCfg
+    agent: AgentCfg
+
+
+class Secrets(BaseSettings):
+    """Values from the environment or .env. Never logged."""
+
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
+
+    ft_llm_provider: str = "anthropic"
+    ft_llm_model: str = "claude-sonnet-5-5"
+    ft_llm_batch_model: str = "claude-haiku-5-5"
+    anthropic_api_key: str | None = None
+    openai_api_key: str | None = None
+    ft_bolt_uri: str = "bolt://localhost:7687"
+    ft_bolt_token: str | None = None
+
+    @property
+    def has_llm_key(self) -> bool:
+        key = self.anthropic_api_key if self.ft_llm_provider == "anthropic" else self.openai_api_key
+        return bool(key)
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    with path.open("rb") as fh:
+        return tomllib.load(fh)
+
+
+@lru_cache(maxsize=1)
+def get_config(path: Path = SETTINGS_FILE) -> ProjectConfig:
+    cfg = ProjectConfig.model_validate(_read_toml(path))
+    return cfg.model_copy(update={"paths": cfg.paths.resolved()})
+
+
+@lru_cache(maxsize=1)
+def get_secrets() -> Secrets:
+    return Secrets()

@@ -1,0 +1,95 @@
+# ForecastTrail - every workflow is a make target. Run `make help`.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+UV ?= uv
+RUN := $(UV) run
+STORE_DIR := stores/planning
+STORE_RL := stores/forecasttrail.rl
+
+.PHONY: help
+help: ## List targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+
+# ---------------------------------------------------------------- setup
+.PHONY: setup
+setup: ## Install Python 3.12 + deps, git hooks, then check the environment
+	$(UV) sync
+	-$(RUN) pre-commit install
+	$(RUN) ft doctor
+
+.PHONY: doctor
+doctor: ## Check Python, Relate library/CLI, config, stores, keys
+	$(RUN) ft doctor
+
+# ---------------------------------------------------------------- quality
+.PHONY: lint
+lint: ## ruff lint + format check
+	$(RUN) ruff check .
+	$(RUN) ruff format --check .
+
+.PHONY: fmt
+fmt: ## Auto-format
+	$(RUN) ruff format .
+	$(RUN) ruff check . --fix
+
+.PHONY: typecheck
+typecheck: ## pyright
+	$(RUN) pyright
+
+.PHONY: test
+test: ## pytest (no key, no CLI needed)
+	$(RUN) pytest -m "not llm and not cli"
+
+.PHONY: check
+check: lint typecheck test ## Everything CI runs
+
+# ---------------------------------------------------------------- pipeline (filled by work packages)
+.PHONY: data
+data: ## WP1: download + clean Online Retail II -> data/processed/
+	$(RUN) ft data
+
+.PHONY: init-store
+init-store: ## Create the working store and apply the schema
+	$(RUN) ft init-store
+
+.PHONY: build
+build: init-store ## WP2-WP4, WP6: base graph, 12 cycles, analogs -> stores/planning/
+	$(RUN) ft build
+
+.PHONY: export
+export: ## WP8: working directory store -> single committed file
+	@if command -v relate >/dev/null; then relate clone $(STORE_DIR) $(STORE_RL); \
+	else $(RUN) ft export; fi
+
+.PHONY: eval
+eval: ## WP5-WP6: E1, E2, E3(a), E4, FVA -> eval/report.md (no key)
+	$(RUN) ft eval
+
+.PHONY: eval-llm
+eval-llm: ## WP8: LLM parts of E3 (needs a key in .env)
+	$(RUN) ft eval --llm
+
+# ---------------------------------------------------------------- demo and agents
+.PHONY: demo
+demo: ## Judges start here: committed store + recorded agent session, no key
+	$(RUN) ft demo
+
+.PHONY: agent
+agent: ## Interactive planner agent (needs a key in .env)
+	$(RUN) ft agent
+
+.PHONY: serve
+serve: ## relate serve: Bolt 7687, HTTP 7474, MCP 7475 on the working store
+	relate serve --database $(STORE_DIR) --bolt 7687 --http 7474 --mcp 7475
+
+.PHONY: writers
+writers: ## Two-writer demo: cycle runner + override agent through `relate serve`
+	$(RUN) ft writers
+
+.PHONY: viewer
+viewer: ## Serve the browser viewer on http://localhost:8000
+	$(RUN) python -m http.server 8000 --directory viewer
+
+.PHONY: clean
+clean: ## Remove caches and the working store (keeps the committed .rl)
+	rm -rf .pytest_cache .ruff_cache $(STORE_DIR) stores/tmp

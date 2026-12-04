@@ -1,0 +1,61 @@
+# Single source of truth for paths, scopes, seeds and model parameters.
+# Loaded by forecasttrail.config.Settings. Change values here, not in code.
+
+[paths]
+raw_dir = "data/raw"
+processed_dir = "data/processed"
+ground_truth_dir = "data/ground_truth"
+working_store = "stores/planning"          # directory store (WAL), git-ignored
+committed_store = "stores/forecasttrail.rl" # single-file store, committed
+queries_dir = "queries"
+replay_dir = "runs/replay"
+eval_dir = "eval/results"
+
+[data]
+uci_id = 502                               # Online Retail II
+raw_file = "online_retail_II.xlsx"
+raw_sha256 = ""                            # fill in WP1 after the first download
+stockcode_pattern = '^\d{5}[A-Z]*$'
+week_anchor = "W-MON"
+
+[scope]
+forecast_top_n = 300                       # top SKUs by revenue
+forecast_min_weeks = 80
+launch_min_weeks_after_start = 16
+launch_min_weeks_after_launch = 8
+validation_launch_from = "2010-04-01"
+validation_launch_to = "2010-12-31"
+test_launch_from = "2011-01-01"
+test_launch_to = "2011-09-30"
+
+[cycles]
+first = "2011-W30"
+count = 12
+horizons = [1, 2, 3, 4]
+
+[model]
+objective = "tweedie"
+lags = [1, 2, 4, 52]
+rolling_windows = [4, 12]
+shap_top_k = 5
+seed = 42
+
+[embeddings]
+model = "BAAI/bge-small-en-v1.5"
+dimensions = 384
+
+[analog]
+k = 10
+w_theme = 0.05
+w_price = 0.10
+curve_weeks = 8
+
+[simulation]
+seed = 7
+data_revisions_per_cycle = 2
+price_changes_per_cycle = 2
+model_bump_cycle = 6
+
+[agent]
+row_cap = 100
+statement_timeout_s = 5

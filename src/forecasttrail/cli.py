@@ -1,0 +1,107 @@
+"""`ft` command line. Real commands land here as work packages are implemented."""
+
+from __future__ import annotations
+
+import platform
+import shutil
+import subprocess
+from importlib.metadata import version
+from pathlib import Path
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from forecasttrail.config import get_config, get_secrets
+from forecasttrail.graph import apply_schema, open_store, run_query
+
+app = typer.Typer(help="ForecastTrail: forecasts that explain themselves (Relate by Neo4j).")
+console = Console()
+
+RELATE_PIN = "1.5.0"
+
+
+def _relate_cli_version() -> str | None:
+    exe = shutil.which("relate")
+    if exe is None:
+        return None
+    try:
+        out = subprocess.run(
+            [exe, "--version"], capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "found, but `relate --version` failed"
+    return (out.stdout or out.stderr).strip() or "found"
+
+
+@app.command()
+def doctor() -> None:
+    """Check the environment: Python, Relate library and CLI, config, stores, keys."""
+    cfg = get_config()
+    secrets = get_secrets()
+    table = Table(title="ForecastTrail environment", show_lines=False)
+    table.add_column("Check")
+    table.add_column("Status")
+    table.add_column("Detail")
+
+    py_ok = tuple(map(int, platform.python_version_tuple()[:2])) >= (3, 12)
+    table.add_row("Python >= 3.12", _mark(py_ok), platform.python_version())
+
+    lib = version("relate-db")
+    table.add_row("relate-db (Python)", _mark(lib == RELATE_PIN), f"{lib} (pinned {RELATE_PIN})")
+
+    cli = _relate_cli_version()
+    table.add_row(
+        "Relate CLI on PATH",
+        _mark(cli is not None, warn=True),
+        cli
+        or "missing: needed for `serve`/`clone` (curl -sSfL https://relatedb.ai/install.sh | bash)",
+    )
+
+    try:
+        conn = open_store()
+        n = apply_schema(conn)
+        conn.close()
+        table.add_row("Schema applies (in memory)", _mark(True), f"{n} statements")
+    except Exception as err:  # surface any engine error in the report
+        table.add_row("Schema applies (in memory)", _mark(False), str(err)[:80])
+
+    committed = cfg.paths.committed_store
+    table.add_row("Committed store", _mark(committed.exists(), warn=True), _rel(committed))
+    raw = cfg.paths.raw_dir / cfg.data.raw_file
+    table.add_row("Raw dataset", _mark(raw.exists(), warn=True), _rel(raw))
+    table.add_row(
+        f"LLM key ({secrets.ft_llm_provider})",
+        _mark(secrets.has_llm_key, warn=True),
+        "set" if secrets.has_llm_key else "not set: `make demo` still works (replay)",
+    )
+    console.print(table)
+
+
+@app.command("init-store")
+def init_store(path: Path | None = None) -> None:
+    """Create the working directory store and apply the schema."""
+    target = path or get_config().paths.working_store
+    conn = open_store(target)
+    n = apply_schema(conn)
+    counts = run_query(conn, "meta/counts")
+    conn.close()
+    console.print(f"[green]Store ready[/green] at {_rel(target)}")
+    console.print(f"{n} schema statements applied, {len(counts)} labels present.")
+
+
+def _mark(ok: bool, *, warn: bool = False) -> str:
+    if ok:
+        return "[green]ok[/green]"
+    return "[yellow]todo[/yellow]" if warn else "[red]fail[/red]"
+
+
+def _rel(path: Path) -> str:
+    try:
+        return str(path.relative_to(Path.cwd()))
+    except ValueError:
+        return str(path)
+
+
+if __name__ == "__main__":
+    app()

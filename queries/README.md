@@ -1,0 +1,22 @@
+# queries/
+
+One Cypher query per `.cypher` file, always parameterized (`$name`). Loaded by name with
+`forecasttrail.graph.run_query(conn, "explain/change", params)`.
+
+| Folder | Purpose | Work package |
+| --- | --- | --- |
+| `schema/` | Constraints and indexes (idempotent) | WP0/WP2 |
+| `meta/` | Counts and health checks | WP0 |
+| `features/` | Graph features fed to the model | WP3 |
+| `explain/` | Why a forecast changed; revision history | WP5 |
+| `fva/` | Forecast value added of overrides | WP5 |
+| `analog/` | Day-0 and week-1 analog search | WP6 |
+| `golden/` | Expected outputs (JSON) checked in CI against the committed store | WP5+ |
+
+Files marked `DRAFT` come from the design doc and must be verified with `EXPLAIN`/`PROFILE`
+on the real graph before they get a golden test.
+
+Relate notes (relate-db 1.5.0):
+- `SEARCH ... WHERE` filters only on properties declared in the vector index `WITH [...]`,
+  and only with equality or ranges joined by `AND`.
+- Build vectors in Cypher: `vector($list, 384, FLOAT32)`.
