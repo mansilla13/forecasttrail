@@ -80,20 +80,51 @@ main after merge, entry in `docs/progress.md`, commit.
 - **Proving test:** `tests/test_ingest.py` (one test per rule on hand-made frames, purity,
   schema of each output) + `make data` run log with row counts per rule.
 
+### WP1.1: Ingest amendments (decided 2026-12-04, before WP2)
+- **Owner:** data-engineer · **Branch:** main · reviewed by a fresh reviewer before WP2.
+- **Changes:**
+  - Cleaning rule 7: drop exact duplicate rows (all source columns equal). ADR-0004.
+  - `price_band` = band of the qty-weighted median unit price over the product's first
+    `data.price_band_weeks` (= 2) weeks with sales, i.e. known at launch; band edges over those
+    launch-window medians. Replaces the whole-period median (leakage rule 3c).
+  - `products.curve_complete` (date) = `first_sale` + `analog.curve_weeks` weeks: the date on
+    which the product's whole 8-week curve is known (feeds leakage rule 3b).
+  - Recompute forecast set and launch set; regenerate parquet, provenance, data/README.md.
+- **AC (orchestrator, from the decisions):** rule 7 has a unit test; ADR-0004 written;
+  `price_band` uses only the first 2 selling weeks (test: changing later prices does not change
+  the band); `curve_complete` tested; provenance and README regenerated; changes in forecast and
+  launch sets reported.
+
+### Leakage rules (decided 2026-12-04): binding acceptance criteria for WP2, WP3, WP6
+| # | Rule | WP | Proving test |
+| --- | --- | --- | --- |
+| L-a | Every `BOUGHT` edge carries `first_week`. Week-1 analog scoring counts only customers whose `BOUGHT.first_week` < the new product's launch week, both for shared customers and for the analog's customer total (`p_customers`) | WP2 (property on every edge), WP6 (query + test) | WP2: no `BOUGHT` without `first_week`. WP6: fixture where a late customer would change `shared_customers` or `p_customers`; assert it does not |
+| L-b | An analog is eligible only if `first_sale` + 8 weeks <= the new product's launch date (its whole curve was known at launch). Enforced in the `SEARCH` filter as a range on `Product.curve_complete`, declared in the vector index `WITH [...]`, and in a test | WP2 (property + index), WP6 (queries + test) | WP2: schema declares it; WP6: candidate with `curve_complete` one day after launch is excluded from day-0 and week-1 results |
+| L-c | `price_band` = band of the median unit price over the product's first 2 weeks of sales | WP1.1 | Changing prices after week 2 leaves the band unchanged |
+| L-d | The ingest pipeline passes the pre-cycle cutoff to the forecast-set selection | WP3 | `build_tables` on a frame crossing `cycles.first` asserts membership |
+
 ### WP2: Base graph and embeddings
 - **Owner:** data-engineer (+ graph-engineer review of load queries) · **Branch:** main
 - **Inputs:** WP1 parquet, `schema.cypher`, `[embeddings]`.
 - **From WP1:** `weekly_sales` is a dense grid (qty 0 rows): load `SOLD` only for `qty > 0`
   (196,144 edges). 4,707 products and 480,971 customer-product pairs exceed the doc's estimates:
   measure the `.rl` size against the 50 MB budget during WP2, before the tracks start.
-- **BOUGHT leakage (WP1 review):** `customer_product` totals (`qty`, `n_orders`) span the whole
-  period. `first_week` is safe for the week-1 query (it filters on it); totals are not. WP2 loads
-  them as given but documents it; WP6 must not use `qty`/`n_orders` (or any whole-period total)
-  for analogs of a launch, only `first_week`-filtered relationships.
+- **Leakage rules L-a, L-b apply** (see table above): every `BOUGHT` has `first_week`;
+  `Product.curve_complete` and `launch_price` (> 0) are loaded; the `product_desc` vector index
+  declares `WITH [p.first_sale, p.launch_price, p.curve_complete]` (done in schema.cypher, ADR-0005). `BOUGHT.qty`/`n_orders` are whole-period
+  totals: loaded, documented as such, never used for launch analogs.
+- **Dates must load as Cypher `DATE` (review finding, must do):** pandas Timestamps load as
+  `LOCAL DATETIME`, and comparing them with a `date` `$launch` inside `SEARCH` silently matches
+  nothing (day0 would return zero analogs, no error). Load `first_sale`, `curve_complete`,
+  `Week.start` as `DATE` (`.dt.date` or `date()` in the load query); pass `$launch` as
+  `datetime.date`; test the stored type and that day0 returns analogs for a real launch.
 - **Outputs:** `queries/load/*.cypher`; `ft build --step base`; store with Product, Customer,
   Theme, Week, SOLD, BOUGHT, HAS_THEME; `Product.desc_emb` (384-d); golden counts.
 - **AC:** Store builds from scratch in < 10 min; node/rel counts match the parquet; `SEARCH`
   returns sensible analogs for 5 hand-picked SKUs
+- **AC (orchestrator):** L-a and L-b properties present and tested; report build time,
+  node/rel counts per label/type vs parquet, size of a test `.rl` exported from the store
+  (limit 50 MB, target < 25 MB), and the 5-SKU spot check with descriptions.
 - **Proving test:** timed `ft build --step base` log; `tests/test_load.py` (load a fixture parquet into `:memory:`, counts, every
   Product has `first_sale`, `price_band`, `desc_emb`; idempotent re-run); `queries/golden/`
   counts for the full store, compared with parquet row counts; analog spot check for 5 SKUs
@@ -113,6 +144,7 @@ main after merge, entry in `docs/progress.md`, commit.
   prediction (1e-6); same seed → identical forecasts.
 - **AC:** 12 cycles written; for every forecast, base + Σ SHAP equals the prediction within
   1e-6 (test); leakage test passes
+- **AC (orchestrator):** L-d test added.
 - **Day-2 decisions to record (ADR):** direct strategy (one model per horizon vs horizon as a
   feature); quantiles (two quantile models vs conformal residuals).
 - **Proving test:** `tests/test_forecast.py`: leakage (perturb post-as_of data, assert no
@@ -147,11 +179,12 @@ main after merge, entry in `docs/progress.md`, commit.
   `eval/e4_analog.py` (day0 vs week1 vs simpler baselines, bootstrap CI).
 - **Known invariants:** tune on validation launches only, report on test only; every candidate
   has `first_sale < launch`.
-- **From WP1 review (must decide and record):** `price_band`/`median_price` are computed over
-  the whole data period, so a test launch's band reflects post-launch sales. Either accept it
-  (list price is known at launch; record in an ADR) or recompute from launch-week prices.
-  Analog curves used at a launch must be cut at that launch date (Dec 2010 validation launches
-  have curves running into Feb 2011, overlapping test-period calendar time).
+- **Leakage rules L-a and L-b are acceptance criteria** (table above). `analog/day0` already
+  filters `p.curve_complete <= $launch` inside `SEARCH`; WP6 brings `analog/week1` in line (L-a:
+  `first_week < launch week` for shared customers and `p_customers`; L-b: `curve_complete`).
+  Never use `BOUGHT.qty`/`n_orders`.
+- **Scoring (ADR-0005):** `sim + w_theme * shared_themes - w_price * |log(launch price ratio)|`;
+  `price_band` is display-only. Tune `w_theme`, `w_price` on 2010 launches only.
 - **AC:** E4 table for day 0 and week 1 vs both baselines; tuning used 2010 launches only (test)
 - **Proving test:** `tests/test_analog.py`: leakage test on candidates, curve sums/shape,
   tuning never reads test launches.

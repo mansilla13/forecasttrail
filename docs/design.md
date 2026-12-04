@@ -79,7 +79,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 
 | Label | Key | Main properties | Est. count |
 | --- | --- | --- | --- |
-| `Product` | `sku` | `description`, `price_band` (1–5), `first_sale` (date), `is_launch` (bool), `desc_emb` (VECTOR 384, FLOAT32) | \~3,500 |
+| `Product` | `sku` | `description`, `price_band` (1–5, from `launch_price`; display only, not used in ranking or filters), `launch_price` (qty-weighted median unit price over the first 2 selling weeks, known at launch), `first_sale` (date), `curve_complete` (date = `first_sale` + 8 weeks; analog eligibility), `is_launch` (bool), `desc_emb` (VECTOR 384, FLOAT32) | \~3,500 |
 | `Theme` | `name` | e.g. CHRISTMAS, HEART, BAG, CANDLE, VINTAGE (curated keyword list, \~40) | \~40 |
 | `Customer` | `id` | `country` (anonymized numeric IDs from the source) | \~5,000 |
 | `Week` | `iso` (`2011-W30`) | `start` (date) | \~105 |
@@ -106,7 +106,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | `(Planner)-[:MADE]->(Override)-[:ADJUSTS]->(Forecast)` | — | Manual adjustments |
 | `(Forecast {kind:'cold_start'})-[:BASED_ON]->(Product)` | `weight`, `method`, `rank` | A launch forecast and its analogs |
 
-**Constraints and indexes:** unique `Product.sku`, `Forecast.id`, `Cycle.id`, `Week.iso`; vector index `product_desc` on `Product.desc_emb` (384 dims, cosine); range indexes on `Forecast.sku`, `Forecast.cycle`, `Product.first_sale`.
+**Constraints and indexes:** unique `Product.sku`, `Forecast.id`, `Cycle.id`, `Week.iso`; vector index `product_desc` on `Product.desc_emb` (384 dims, cosine, filterable on `first_sale`, `launch_price`, `curve_complete`); range indexes on `Forecast.sku`, `Forecast.cycle`, `Product.first_sale`.
 
 **Size budget:** \~25k non-sale nodes; relationships dominated by `SOLD` (\~3,500 products × their active weeks, up to \~200k) and `BOUGHT` (customer–product pairs, possibly 300k+). Measure both on day 1. The committed `.rl` must stay under 50 MB (GitHub's hard limit is 100 MB per file). If it doesn't fit, keep `BOUGHT` only for launch products and their candidate analogs, and `SOLD` only for in-scope products.
 
@@ -143,20 +143,20 @@ RETURN planner, reason, count(*) AS n, avg(err_model) AS mae_model, avg(err_fina
 ORDER BY fva
 ```
 
-**3. Analog search, day 0 (hybrid vector + graph).** Vector search over descriptions, restricted to products already launched, then re-ranked by shared themes and price band.
+**3. Analog search, day 0 (hybrid vector + graph).** Vector search over descriptions, restricted to products whose whole 8-week curve was known at launch, then re-ranked by shared themes and log launch-price distance (ADR-0005).
 
 ```cypher
 MATCH (n:Product {sku:$new})
 MATCH (p:Product)
-SEARCH p IN (VECTOR INDEX product_desc FOR n.desc_emb WHERE p.first_sale < $launch LIMIT 50) SCORE AS sim
+SEARCH p IN (VECTOR INDEX product_desc FOR n.desc_emb WHERE p.curve_complete <= $launch LIMIT 50) SCORE AS sim
 OPTIONAL MATCH (p)-[:HAS_THEME]->(t:Theme)<-[:HAS_THEME]-(n)
 WITH p, n, sim, count(t) AS shared_themes
 RETURN p.sku, sim, shared_themes,
-       sim + $w_theme * shared_themes - $w_price * abs(p.price_band - n.price_band) AS score
-ORDER BY score DESC LIMIT 10
+       sim + $w_theme * shared_themes - $w_price * abs(log(p.launch_price / n.launch_price)) AS score
+ORDER BY score DESC LIMIT $k
 ```
 
-The vector filter only accepts equality or range predicates (confirmed), so "launched before" is a range on `first_sale`, which also excludes the new product itself.
+The vector filter only accepts equality or range predicates (confirmed), so "whole curve known at launch" is a range on `curve_complete` (= `first_sale` + 8 weeks, declared in the index `WITH [p.first_sale, p.launch_price, p.curve_complete]`), which also excludes the new product itself. Price similarity is `|log(launch price ratio)|`, a continuous distance with no band-edge effects; `price_band` is display-only and is not used in ranking or filters (ADR-0005).
 
 **4. Analog search, week 1 (customer graph).** After the first week, products bought by the same early customers are the strongest analogs.
 
@@ -192,6 +192,7 @@ One real dataset carries both modules; only the planning events (data revisions,
 4. One description per SKU: the most frequent, upper-cased and trimmed.
 5. Rows with no `Customer ID` count toward sales but not toward the customer graph.
 6. Aggregate to ISO weeks (Monday start); weekly price = quantity-weighted median unit price, forward-filled in weeks without sales.
+7. Drop exact duplicate rows (all source columns equal; 34,335 double-recorded lines). Runs first, on the raw rows. See ADR-0004.
 
 **Scopes**
 
@@ -268,7 +269,7 @@ The agent is thin on purpose: the reasoning lives in the graph queries, and the 
 
 **Override agent** (the second writer): reads the latest cycle, applies its persona's rule and calls one write tool, `record_override(sku, target_week, delta_pct, reason, planner)`, inside a transaction.
 
-**Concurrent writers (covers "transactions let multiple agents share a graph").** A store allows only one writer process (spike: the second `connect()` fails with *storage locked*). So the demo runs `relate serve --database stores/planning --bolt 7687 --mcp 7475`, and both the cycle runner and the override agent connect through the official `neo4j` Python driver over Bolt. Writes run in explicit transactions; on an error with `retryable = true`, retry with backoff (max 3). A test checks the invariants after both finish: every override has exactly one `ADJUSTS` edge, no duplicate `Forecast.id`, every forecast has one `IN_CYCLE`. A third terminal follows the store with `--read-only=live` to show the graph growing.
+**Concurrent writers (covers "transactions let multiple agents share a graph").** A store allows only one writer process (spike: the second `connect()` fails with *storage locked*). So the demo runs `relate serve --database stores/planning --bolt 7687 --mcp 7475`, and both the cycle runner and the override agent connect through the official `neo4j` Python driver over Bolt. Writes run in explicit transactions; on an error with `retryable = true`, retry with jittered exponential backoff (attempts, backoff and a total-wait cap in `settings.toml`, default 10 attempts; the 4 Dec spike showed that 3 attempts drop transactions under contention), and report the number of retried conflicts. A test checks the invariants after both finish: every override has exactly one `ADJUSTS` edge, no duplicate `Forecast.id`, every forecast has one `IN_CYCLE`. A third terminal follows the store with `--read-only=live` to show the graph growing.
 
 **MCP.** Two servers, both documented in the README with a Claude Desktop / Claude Code config snippet: `relate serve --mcp` (Relate's built-in schema and query tools) and `forecasttrail-mcp` (a small FastMCP server exposing the planner tools above). The domain server is what a planner would actually use; the raw one shows Relate's native agent support.
 
@@ -399,7 +400,7 @@ The core features the design depends on already work on Relate 1.5.0 (`pip insta
 
 **Update 3 Dec (WP0 scaffold, tests in `tests/test_relate_capabilities.py`):**
 
-- Date-range filters in vector search **work**, but only on properties declared in the index: `CREATE VECTOR INDEX product_desc ... ON (p.desc_emb) WITH [p.first_sale, p.price_band] OPTIONS {...}`. Without `WITH [...]` Relate raises `WrongPropertyForVectorSearchFilter`. The "date range inside SEARCH" risk below is resolved.
+- Date-range filters in vector search **work**, but only on properties declared in the index: `CREATE VECTOR INDEX product_desc ... ON (p.desc_emb) WITH [p.first_sale, p.price_band] OPTIONS {...}` (superseded 4 Dec by `WITH [p.first_sale, p.launch_price, p.curve_complete]`, ADR-0005). Without `WITH [...]` Relate raises `WrongPropertyForVectorSearchFilter`. The "date range inside SEARCH" risk below is resolved.
 - Uniqueness constraints, composite range indexes (`ON (f.sku, f.cycle)`) and the single-writer lock behave as expected.
 - `all` is a reserved word and can't be a variable name; the week-1 analog query now uses `buyer`.
 

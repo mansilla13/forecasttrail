@@ -1,12 +1,18 @@
 """WP1 - Download, clean and aggregate Online Retail II (UCI id 502, CC BY 4.0).
 
-Cleaning rules (each has its own unit test, see design doc "Data"; code in `clean.py`):
+Cleaning rules (each has its own unit test, see design doc "Data"; code in `clean.py`).
+Rule 7 runs first, on the rows as published, so later counts are net of duplicates:
+7. Drop exact duplicate rows (all source columns equal), keeping the first. ADR-0004.
 1. Drop cancellations: Invoice starting with "C".
 2. Keep real products only: StockCode matching settings.data.stockcode_pattern.
 3. Drop Quantity <= 0 or Price <= 0.
 4. One description per SKU: most frequent, upper-cased, trimmed.
 5. Missing Customer ID counts toward sales but not toward the customer graph.
 6. Weekly ISO aggregation (Monday start); weekly price = qty-weighted median, forward-filled.
+
+Products (`products`): `price_band` bands the launch price (qty-weighted median over the first
+`data.price_band_weeks` selling weeks, leakage rule L-c); `curve_complete` = first_sale +
+`analog.curve_weeks` weeks (L-b).
 
 Scopes (forecast set, launch set with validation/test split, is_launch) are in `scopes.py`;
 `pipeline.py` is the I/O layer behind `ft data`.

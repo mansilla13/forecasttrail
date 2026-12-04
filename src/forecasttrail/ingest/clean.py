@@ -1,7 +1,10 @@
-"""Cleaning rules 1-6 and aggregations for Online Retail II (design doc "Data").
+"""Cleaning rules 1-7 and aggregations for Online Retail II (design doc "Data", ADR-0004).
 
 Every function here is pure: it never mutates its input and does no I/O.
-Rules 1-5 work on transaction rows after `standardize_columns`; rule 6 is `weekly_sales`.
+Rule 7 (drop exact duplicate rows) runs first, on the rows in source layout, so every later
+count is net of duplicates and "exact" means the values as published (before any trimming or
+upper-casing). Rules 1-5 then work on transaction rows after `standardize_columns`; rule 6 is
+`weekly_sales`.
 """
 
 from __future__ import annotations
@@ -28,7 +31,11 @@ RAW_COLUMNS = {
 }
 
 CLEAN_COLUMNS = list(RAW_COLUMNS.values())
+PRODUCT_COLUMNS = [
+    "sku", "description", "price_band", "first_sale", "launch_price", "curve_complete",
+]  # fmt: skip
 RULE_STEPS = (
+    "rule7_no_exact_duplicates",
     "rule1_no_cancellations",
     "rule2_real_products",
     "rule3_positive_qty_price",
@@ -59,7 +66,16 @@ def standardize_columns(raw: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-# ---------------------------------------------------------------- rules 1-5
+# ---------------------------------------------------------------- rule 7, rules 1-5
+
+
+def drop_exact_duplicates(raw: pd.DataFrame) -> pd.DataFrame:
+    """Rule 7: drop exact duplicate rows (all source columns equal), keeping the first.
+
+    Works on the source layout (`RAW_COLUMNS` keys) and runs before every other rule, so
+    rows that only become equal after trimming or upper-casing are not duplicates. ADR-0004.
+    """
+    return raw.loc[~raw.duplicated(subset=list(RAW_COLUMNS), keep="first")].copy()
 
 
 def drop_cancellations(df: pd.DataFrame) -> pd.DataFrame:
@@ -120,25 +136,28 @@ def normalize_customer(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def clean_with_counts(raw: pd.DataFrame, stockcode_pattern: str) -> tuple[pd.DataFrame, dict]:
-    """Apply rules 1-5 in order; also return the row count after each rule."""
+    """Apply rule 7, then rules 1-5, in that order; also return the row count after each rule
+    (keys `raw` and `RULE_STEPS`, in application order)."""
     counts: dict[str, int] = {"raw": len(raw)}
-    df = standardize_columns(raw)
+    df = drop_exact_duplicates(raw)
+    counts["rule7_no_exact_duplicates"] = len(df)
+    df = standardize_columns(df)
     df = drop_cancellations(df)
-    counts[RULE_STEPS[0]] = len(df)
+    counts["rule1_no_cancellations"] = len(df)
     df = keep_real_products(df, stockcode_pattern)
-    counts[RULE_STEPS[1]] = len(df)
+    counts["rule2_real_products"] = len(df)
     df = drop_non_positive(df)
-    counts[RULE_STEPS[2]] = len(df)
+    counts["rule3_positive_qty_price"] = len(df)
     df = one_description_per_sku(df)
-    counts[RULE_STEPS[3]] = len(df)
+    counts["rule4_one_description"] = len(df)
     df = normalize_customer(df)
-    counts[RULE_STEPS[4]] = len(df)
+    counts["rule5_customer_optional"] = len(df)
     df = df.sort_values(["invoice_date", "invoice", "sku"], kind="stable").reset_index(drop=True)
     return cast(pd.DataFrame, df[CLEAN_COLUMNS]), counts
 
 
 def clean_transactions(raw: pd.DataFrame, stockcode_pattern: str | None = None) -> pd.DataFrame:
-    """Apply cleaning rules 1-5. Pure function: same input, same output."""
+    """Apply cleaning rule 7, then rules 1-5. Pure function: same input, same output."""
     if stockcode_pattern is None:
         stockcode_pattern = _data_cfg().stockcode_pattern
     return clean_with_counts(raw, stockcode_pattern)[0]
@@ -268,26 +287,54 @@ def price_bands(prices: pd.Series, n_bands: int) -> pd.Series:
     return pd.Series(band.astype("int64"), index=prices.index, name="price_band")
 
 
-def products(clean: pd.DataFrame, n_bands: int | None = None) -> pd.DataFrame:
-    """Columns: sku, description, price_band (1-5), first_sale (date), median_price.
+def launch_window(
+    clean: pd.DataFrame, n_weeks: int, week_anchor: str | None = None
+) -> pd.DataFrame:
+    """Clean rows that fall in each SKU's first `n_weeks` weeks with sales (its launch window).
 
-    `median_price` is the quantity-weighted median unit price over all clean rows;
-    `price_band` cuts it at its quantiles into `n_bands` bands (settings.data.price_bands).
-    `first_sale` is the (midnight) date of the SKU's first clean sale.
+    Weeks are ISO weeks (rule 6); a week counts when the SKU has a clean row in it (every clean
+    row has qty > 0). Data after the window never changes the result (leakage rule L-c).
     """
-    if n_bands is None:
-        n_bands = _data_cfg().price_bands
+    if n_weeks < 1:
+        raise ValueError(f"price_band_weeks must be >= 1, got {n_weeks}")
+    weeks = week_start(cast(pd.Series, clean["invoice_date"]), week_anchor)
+    rank = weeks.groupby(clean["sku"]).rank(method="dense")
+    return clean.loc[rank <= n_weeks]
+
+
+def products(
+    clean: pd.DataFrame,
+    n_bands: int | None = None,
+    band_weeks: int | None = None,
+    curve_weeks: int | None = None,
+    week_anchor: str | None = None,
+) -> pd.DataFrame:
+    """Columns: sku, description, price_band (1-5), first_sale, launch_price, curve_complete.
+
+    Everything here is known at launch or at a fixed date after it (leakage rules L-b, L-c):
+    - `launch_price`: quantity-weighted median unit price over the SKU's first `band_weeks`
+      weeks with sales (settings.data.price_band_weeks; see `launch_window`).
+    - `price_band`: `launch_price` cut into `n_bands` bands (settings.data.price_bands) at the
+      quantiles of all SKUs' launch prices.
+    - `first_sale`: (midnight) date of the SKU's first clean sale.
+    - `curve_complete`: `first_sale` + `curve_weeks` weeks (settings.analog.curve_weeks), the
+      date on which the SKU's whole launch curve is known.
+    """
+    cfg = get_config()
+    n_bands = n_bands if n_bands is not None else cfg.data.price_bands
+    band_weeks = band_weeks if band_weeks is not None else cfg.data.price_band_weeks
+    curve_weeks = curve_weeks if curve_weeks is not None else cfg.analog.curve_weeks
     out = pd.DataFrame(
         clean.groupby("sku", as_index=False).agg(
             description=("description", "first"), first_sale=("invoice_date", "min")
         )
     )
     out["first_sale"] = out["first_sale"].dt.normalize()
-    med = weighted_median(clean, ["sku"], "price", "qty")
-    out["median_price"] = cast(pd.Series, out["sku"]).map(med).astype("float64")
+    out["curve_complete"] = out["first_sale"] + np.timedelta64(7 * curve_weeks, "D")
+    window = launch_window(clean, band_weeks, week_anchor)
+    med = weighted_median(window, ["sku"], "price", "qty")
+    out["launch_price"] = cast(pd.Series, out["sku"]).map(med).astype("float64")
     out["price_band"] = cast(pd.Series, out["sku"]).map(price_bands(med, n_bands)).astype("int64")
     out["sku"] = out["sku"].astype("string")
     out = out.sort_values("sku", kind="stable").reset_index(drop=True)
-    return cast(
-        pd.DataFrame, out[["sku", "description", "price_band", "first_sale", "median_price"]]
-    )
+    return cast(pd.DataFrame, out[PRODUCT_COLUMNS])

@@ -139,6 +139,48 @@ transactions and fail if any are dropped silently.
 Spike script (throwaway, not in the repo): two-process writer + verifier with the neo4j driver;
 Track C turns it into the `@cli` two-writer invariant test.
 
+## 2026-12-04 (Fri): retry policy (graph-engineer)
+
+Implements the approved decision above (config section is `[graph]`, not `[agent]`).
+
+- `config/settings.toml` `[graph]`: `retry_attempts = 10`, `retry_backoff_s = 0.05`,
+  `retry_max_wait_s = 5.0`; typed as `GraphCfg` (`ProjectConfig.graph`).
+- `graph.with_retry(work, *, attempts=None, backoff_s=None, max_wait_s=None, stats=None,
+  rng=None, sleep=time.sleep) -> T`: unset arguments come from `[graph]`; full-jitter backoff
+  (sleep before retry n ~ U(0, base * 2**(n-1))), clipped so one call never sleeps more than
+  `retry_max_wait_s` in total. Jitter uses a private `random.Random` (or the injected one),
+  never the global state.
+- Give-up (owner follow-up): when a retryable error outlasts the attempt limit or the backoff
+  cap, `with_retry` raises `graph.RetryGaveUpError` (`attempts`, `backoff_s`,
+  `reason` = "attempts" | "wait_cap", `last_error`) `from` the last error, so `__cause__` keeps
+  the original relate/neo4j error. Messages with the defaults (`random.Random(44)` and `random.Random(1)`): "gave up after 10
+  attempts and 2.98 s of backoff (attempt limit 10 reached): write-write conflict" and "gave up
+  after 9 attempts and 5.00 s of backoff (backoff cap 5.00 s reached): write-write conflict". Non-retryable
+  errors are never wrapped.
+- Retries only when `graph.is_retryable(err)`: `relate.Error` with `retryable` true, or a neo4j
+  `Neo4jError`/`DriverError` with `is_retryable()` true (neo4j imported lazily). Everything else
+  propagates on the first try.
+- Observability: optional `graph.RetryStats(retries, gave_up, total_wait_s)` accumulates across
+  calls (WP7 prints "conflicts retried: N" from `stats.retries`); logger `forecasttrail.graph`
+  logs WARNING per retry and ERROR on give-up.
+- Cap choice: 5 s bounds a stalled writer to the same order as `agent.statement_timeout_s`.
+  The uncapped worst case of 10 attempts is 0.05 * 511 = 25.6 s (mean 12.8 s); the expected
+  sleep of the first 7 retries is 3.2 s, so the cap only binds on a transaction that already
+  failed ~7 times, which the spike never produced (49 retries over 2,000 hot-node tx, 0 dropped).
+- Cap in practice (1,000 seeds, defaults, always-failing work): 29% give up on the attempt
+  limit (10 attempts), 71% on the cap after 8-9 attempts. Owner kept 5 s.
+- Tests: `tests/test_retry.py` (38 cases, fake sleep + seeded RNG, no real sleeping): success
+  after k retryable failures counts k; non-retryable relate/neo4j/other errors raise at once,
+  unwrapped, with 0 retries; give-up after `attempts` raises `RetryGaveUpError` with the exact
+  message (attempt count, backoff from the fake sleep), `__cause__ is` the last error, records
+  `gave_up`, logs WARNING/WARNING/ERROR with the same message; wait-cap give-up: exact message,
+  reason "wait_cap", cause chained; neo4j `TransientError` give-up keeps the cause; total
+  wait <= cap over 20 seeds; jitter within the exponential window and
+  deterministic per seed; global `random` state untouched; stats accumulate across calls; neo4j
+  `TransientError`/`ServiceUnavailable` retried, `ClientError` not; defaults read from config
+  (monkeypatched `get_config`), explicit arguments override. Real two-writer concurrency stays
+  out of the default suite (WP7 `@cli` test).
+
 ## 2026-12-04 (Fri): WP1 review
 
 - Review 1: FAIL. Forecast set was selected with data after the first cycle (134/300 SKUs
@@ -154,3 +196,57 @@ Track C turns it into the `@cli` two-writer invariant test.
 - `raw.py` download timeout (120 s) is hard-coded; move to `[data]` when next touched.
 - `customer_product` (`first_week`, `qty`, `n_orders`) and the rule-4 description vote use the
   whole period. See plan WP2/WP6 notes on BOUGHT leakage.
+
+## 2026-12-04 (Fri): WP1.1 ingest amendments (data-engineer)
+
+**Done** (not committed; design.md rule 7 text left to the orchestrator)
+- Rule 7 `drop_exact_duplicates` (clean.py): drops rows equal on all 8 source columns, keeps the
+  first; runs first, on the raw rows. ADR-0004. Supersedes the WP1 decision to keep duplicates;
+  the "Exact duplicate raw rows" README row is replaced by "After rule 7" (34,335 dropped).
+- Leakage rule L-c: `launch_window` + `products`: `launch_price` (renamed from `median_price`) =
+  qty-weighted median unit price over the SKU's first `data.price_band_weeks = 2` ISO weeks with
+  sales (not calendar weeks: a gap week does not count); `price_band` = quintile band of
+  `launch_price`, edges over all SKUs' launch prices.
+- `products.curve_complete` = `first_sale` + 7 * `analog.curve_weeks` days (L-b input).
+- Provenance: new keys `price_band_weeks`, `price_band_counts`; `raw_exact_duplicate_rows` removed
+  (= raw - after rule 7). `ft data` summary table and data/README.md regenerated.
+- Row counts: raw 1,067,371 -> rule 7 1,033,036 -> rule 1 1,013,932 -> rule 2 1,009,142 ->
+  rule 3-5 1,003,214. Products/customers/weeks, `customer_product` pairs, SOLD rows unchanged.
+- Changes vs WP1 parquet: forecast set 299/300 overlap (`21329` out, `21507` in, both at rank
+  299-300; ranks move <= 9); launch set identical (1,164: 526/491/147, depends only on
+  `first_sale`); `price_band` changed for 1,853 of 4,707 SKUs (383 of 1,164 launches); bands now
+  986/994/1,103/709/915 (were 942/984/905/956/920; unequal because many launch prices tie at
+  the quintile edges 0.85/1.65/2.95/4.95 and ties go to the lower band).
+
+**Tests** (`tests/test_ingest.py`, 32 cases; `make check` 86 passed)
+- `test_rule7_drops_exact_duplicate_rows_only` (fails when the rule is a no-op: checked by
+  mutation, along with the rule-order count test and `build_tables` test).
+- `test_launch_window_is_first_selling_weeks_not_calendar_weeks`,
+  `test_price_band_ignores_prices_after_launch_window` (third-week prices x1000 leave products
+  identical; with a 3-week window the bands flip, so the test has teeth),
+  `test_curve_complete_is_first_sale_plus_curve_weeks`.
+
+**Decisions not in the design doc**
+- Rule 7 runs before rule 1 on source values (before trimming/upper-casing): later counts are
+  net of duplicates; rows equal only after normalization are kept.
+- `n_orders` was never inflated by duplicates (distinct invoices; duplicates share the invoice);
+  `qty` was +1.9% overall, per SKU median 0.7%, p90 4.3%, p99 14% (not uniform). ADR-0004.
+- "First N weeks with sales" = first N distinct ISO weeks with a clean row, not N calendar weeks
+  from `first_sale`.
+- `median_price` renamed `launch_price` (no other code used it). `curve_complete` is a midnight
+  timestamp like `first_sale`.
+
+## 2026-12-04 (Fri): analog price scoring and schema (orchestrator, owner decision)
+
+- ADR-0005: day-0 analog score uses `|log(p.launch_price / n.launch_price)|` instead of
+  price-band distance; `price_band` is display-only. `queries/schema/schema.cypher` vector
+  index now `WITH [p.first_sale, p.launch_price, p.curve_complete]`; `queries/analog/day0.cypher`
+  filters `p.curve_complete <= $launch` inside `SEARCH` (rule L-b) and uses the log distance.
+- Verified on relate-db 1.5.0 before editing: inclusive date range on `curve_complete` inside
+  `SEARCH` works; `log()` is the natural log. Pinned by two new tests in
+  `tests/test_relate_capabilities.py`; the `<>` rejection test now uses `launch_price`.
+- design.md updated (query 3, Product row, indexes, rule 7, retry wording); ADR-0004 states the
+  per-SKU skew (median 0.7%, 1% of SKUs at 14% or more) as the justification.
+- `analog/week1.cypher` still uses `first_sale < $launch` and unfiltered `p_customers`: WP6 fixes
+  it under rules L-a/L-b (out of scope today).
+- `make check`: 90 passed.

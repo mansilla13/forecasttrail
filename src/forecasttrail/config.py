@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,6 +38,7 @@ class DataCfg(BaseModel):
     stockcode_pattern: str
     week_anchor: str
     price_bands: int
+    price_band_weeks: int = Field(ge=1)
 
 
 class ScopeCfg(BaseModel):
@@ -89,6 +90,14 @@ class AgentCfg(BaseModel):
     statement_timeout_s: float
 
 
+class GraphCfg(BaseModel):
+    """Write-conflict retry policy used by graph.with_retry (embedded and Bolt writers)."""
+
+    retry_attempts: int = Field(ge=1)
+    retry_backoff_s: float = Field(ge=0)
+    retry_max_wait_s: float = Field(ge=0)
+
+
 class ProjectConfig(BaseModel):
     paths: Paths
     data: DataCfg
@@ -99,6 +108,7 @@ class ProjectConfig(BaseModel):
     analog: AnalogCfg
     simulation: SimulationCfg
     agent: AgentCfg
+    graph: GraphCfg
 
 
 class Secrets(BaseSettings):

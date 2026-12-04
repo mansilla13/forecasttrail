@@ -26,7 +26,9 @@ CREATE INDEX product_first_sale IF NOT EXISTS FOR (p:Product) ON (p.first_sale);
 // Properties used in a SEARCH ... WHERE filter MUST be listed in WITH [...]
 // (verified on relate-db 1.5.0: otherwise WrongPropertyForVectorSearchFilter).
 // Filters accept only equality or ranges joined by AND (no <>).
+// curve_complete = first_sale + 8 weeks: an analog is eligible only if curve_complete <= launch
+// (leakage rule L-b). price_band is display-only and not indexed (ADR-0005).
 CREATE VECTOR INDEX product_desc IF NOT EXISTS
 FOR (p:Product) ON (p.desc_emb)
-WITH [p.first_sale, p.price_band]
+WITH [p.first_sale, p.launch_price, p.curve_complete]
 OPTIONS {indexConfig: {`vector.dimensions`: {dims}, `vector.similarity_function`: 'cosine'}};

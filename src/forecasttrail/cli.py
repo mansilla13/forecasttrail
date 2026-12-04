@@ -119,13 +119,16 @@ def data(
     for step, n in record["rows"].items():
         table.add_row(f"rows: {step}", f"{n:,}")
     for key in (
-        "raw_exact_duplicate_rows", "rows_with_customer_id", "first_invoice", "last_invoice",
+        "rows_with_customer_id", "first_invoice", "last_invoice",
         "products", "customers", "weeks", "first_week", "last_week", "weekly_sales_rows",
         "weekly_sales_rows_with_sales", "customer_product_rows", "forecast_set",
         "forecast_set_before", "launch_set", "launch_validation", "launch_test", "launch_other",
+        "price_band_weeks",
     ):  # fmt: skip
         value = record[key]
         table.add_row(key, f"{value:,}" if isinstance(value, int) else str(value))
+    for band, n in record["price_band_counts"].items():
+        table.add_row(f"price_band {band}", f"{n:,}")
     paths = output_paths(cfg.paths.processed_dir)
     for name, size in record["files"].items():
         table.add_row(f"file: {_rel(paths[name])}", f"{size / 1e6:.2f} MB")

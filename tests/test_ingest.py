@@ -1,4 +1,4 @@
-"""WP1: one test per cleaning rule on hand-made frames, purity, scopes, raw file handling."""
+"""WP1/WP1.1: one test per cleaning rule on hand-made frames, purity, scopes, raw file handling."""
 
 from __future__ import annotations
 
@@ -24,12 +24,15 @@ from forecasttrail.ingest import (
     weekly_sales,
 )
 from forecasttrail.ingest.clean import (
+    PRODUCT_COLUMNS,
     RULE_STEPS,
     clean_with_counts,
     drop_cancellations,
+    drop_exact_duplicates,
     drop_non_positive,
     iso_week_monday,
     keep_real_products,
+    launch_window,
     normalize_customer,
     one_description_per_sku,
     price_bands,
@@ -90,7 +93,26 @@ def std(*rows: tuple) -> pd.DataFrame:
     return standardize_columns(raw_rows(*rows))
 
 
-# ---------------------------------------------------------------- rules 1-6
+# ---------------------------------------------------------------- rules 1-7
+
+
+def test_rule7_drops_exact_duplicate_rows_only() -> None:
+    raw = raw_rows(
+        row(invoice="500001", qty=2),
+        row(invoice="500001", qty=2),  # exact duplicate: dropped
+        row(invoice="500001", qty=3),  # differs in one column: kept
+        row(invoice="500001", qty=2, cust=None),  # differs in Customer ID: kept
+        row(invoice="500001", qty=2, cust=None),  # duplicate of the row above: dropped
+        row(invoice="500001 ", qty=2),  # differs before trimming: not an exact duplicate
+    )
+    out = drop_exact_duplicates(raw)
+    assert out.index.tolist() == [0, 2, 3, 5]  # first occurrence kept
+    # through the full cleaning: the duplicated line is counted once, not twice
+    clean = clean_transactions(raw, PATTERN)
+    assert len(clean) == 4
+    assert weekly_sales(clean, ANCHOR)["qty"].sum() == 2 + 3 + 2 + 2
+    cp = customer_product(clean, ANCHOR)
+    assert cp["qty"].tolist() == [2 + 3 + 2]
 
 
 def test_rule1_drops_cancellations() -> None:
@@ -189,6 +211,7 @@ def test_weighted_median_is_lower_median_by_weight() -> None:
 def sample_raw() -> pd.DataFrame:
     return raw_rows(
         row(invoice="500001", sku="85123a", desc="heart"),
+        row(invoice="500001", sku="85123a", desc="heart"),  # exact duplicate (rule 7)
         row(invoice="C500002", qty=-1),
         row(invoice="500003", sku="POST", price=18.0),
         row(invoice="500004", sku="21232", qty=0),
@@ -209,7 +232,9 @@ def test_clean_transactions_is_pure() -> None:
 def test_clean_counts_follow_rule_order() -> None:
     clean, counts = clean_with_counts(sample_raw(), PATTERN)
     assert list(counts) == ["raw", *RULE_STEPS]
-    assert list(counts.values()) == [6, 5, 4, 3, 3, 3]
+    # rule 7 runs first, on the source rows, so the rule 1-5 counts are net of duplicates
+    assert RULE_STEPS[0] == "rule7_no_exact_duplicates"
+    assert list(counts.values()) == [7, 6, 5, 4, 3, 3, 3]
     assert len(clean) == 3
     assert list(clean.columns) == [
         "invoice", "sku", "description", "qty", "invoice_date", "price", "customer_id", "country",
@@ -256,12 +281,78 @@ def test_products_schema() -> None:
             row(sku="22222", price=9.0),
         )
     )
-    p = products(clean, 5)
-    assert list(p.columns) == ["sku", "description", "price_band", "first_sale", "median_price"]
+    p = products(clean, 5, band_weeks=2, curve_weeks=8, week_anchor=ANCHOR)
+    assert list(p.columns) == PRODUCT_COLUMNS
+    assert PRODUCT_COLUMNS == [
+        "sku", "description", "price_band", "first_sale", "launch_price", "curve_complete",
+    ]  # fmt: skip
     first = p.set_index("sku")
     assert first.loc["11111", "first_sale"] == pd.Timestamp("2010-01-05")
-    assert first.loc["11111", "median_price"] == 1.0
+    # 2010-01-05 (W01) and 2010-02-02 (W05) are its first two selling weeks
+    assert first.loc["11111", "launch_price"] == 1.0
     assert set(p["price_band"]) <= set(range(1, 6))
+
+
+def launch_raw(late_price: float) -> pd.DataFrame:
+    """Five SKUs; each sells in ISO weeks 2010-W01, W03 (a gap) and W05. Only the W05 price
+    (the third selling week) depends on `late_price`."""
+    rows = []
+    for i, sku in enumerate(["11111", "22222", "33333", "44444", "55555"]):
+        base = float(i + 1)
+        rows += [
+            row(invoice=f"1{i}", sku=sku, qty=3, price=base, date="2010-01-05 10:00"),
+            row(invoice=f"2{i}", sku=sku, qty=1, price=base * 10, date="2010-01-19 10:00"),
+            row(
+                invoice=f"3{i}",
+                sku=sku,
+                qty=50,
+                price=late_price * (5 - i),
+                date="2010-02-02 10:00",
+            ),
+        ]
+    return raw_rows(*rows)
+
+
+def test_launch_window_is_first_selling_weeks_not_calendar_weeks() -> None:
+    clean = clean_transactions(launch_raw(1.0), PATTERN)
+    w = launch_window(clean, 2, ANCHOR)
+    # W01 and W03 are the first two selling weeks (W02 had no sales); W05 is outside
+    assert sorted(w["invoice_date"].dt.normalize().unique()) == [
+        pd.Timestamp("2010-01-05"), pd.Timestamp("2010-01-19"),
+    ]  # fmt: skip
+    with pytest.raises(ValueError, match=">= 1"):
+        launch_window(clean, 0, ANCHOR)
+
+
+def test_price_band_ignores_prices_after_launch_window() -> None:
+    """Leakage rule L-c: prices after the first 2 selling weeks never change band or price."""
+    base = products(clean_transactions(launch_raw(1.0), PATTERN), 5, 2, 8, ANCHOR)
+    later = products(clean_transactions(launch_raw(1000.0), PATTERN), 5, 2, 8, ANCHOR)
+    pd.testing.assert_frame_equal(base, later)
+    # launch price = qty-weighted median of {base x 3, 10 * base x 1} = base
+    assert base["launch_price"].tolist() == [1.0, 2.0, 3.0, 4.0, 5.0]
+    assert base["price_band"].tolist() == [1, 2, 3, 4, 5]
+    # the third selling week dominates by qty: with a whole-period median the bands would flip
+    leaky = products(clean_transactions(launch_raw(1.0), PATTERN), 5, 3, 8, ANCHOR)
+    assert leaky["price_band"].tolist() == [5, 4, 3, 2, 1]
+
+
+def test_curve_complete_is_first_sale_plus_curve_weeks() -> None:
+    clean = clean_transactions(
+        raw_rows(
+            row(sku="11111", date="2010-01-05 08:00"),
+            row(sku="11111", date="2010-06-01 08:00"),
+            row(sku="22222", date="2011-02-27 23:59"),
+        ),
+        PATTERN,
+    )
+    p = products(clean, 5, 2, curve_weeks=8, week_anchor=ANCHOR).set_index("sku")
+    assert p.loc["11111", "curve_complete"] == pd.Timestamp("2010-03-02")
+    assert p.loc["22222", "curve_complete"] == pd.Timestamp("2011-04-24")
+    days = (p["curve_complete"] - p["first_sale"]).dt.days
+    assert days.tolist() == [56, 56]
+    p3 = products(clean, 5, 2, curve_weeks=3, week_anchor=ANCHOR).set_index("sku")
+    assert p3.loc["11111", "curve_complete"] == pd.Timestamp("2010-01-26")
 
 
 # ---------------------------------------------------------------- scopes
@@ -428,7 +519,9 @@ def tmp_cfg(tmp_path: Path, raw_sha256: str = "") -> ProjectConfig:
 def test_build_tables_outputs() -> None:
     tables, stats = build_tables(sample_raw(), CFG)
     assert set(tables) == set(OUTPUTS)
-    assert stats["rows"]["raw"] == 6
+    assert stats["rows"]["raw"] == 7
+    assert stats["rows"]["rule7_no_exact_duplicates"] == 6
+    assert sum(stats["price_band_counts"].values()) == stats["products"]
     assert stats["products"] == 2 and stats["customers"] == 1
     assert tables["products"]["is_launch"].dtype == np.dtype(bool)
 
@@ -464,8 +557,8 @@ def test_run_ingest_force_writes_parquet_provenance_and_readme(tmp_path: Path) -
     for name in OUTPUTS:
         assert len(pd.read_parquet(proc / f"{name}.parquet").columns) > 0
     assert json.loads((proc / "provenance.json").read_text()) == record
-    assert record["rows"]["raw"] == 7
-    assert record["sheet_rows"] == {"Year 2009-2010": 6, "Year 2010-2011": 1}
+    assert record["rows"]["raw"] == 8
+    assert record["sheet_rows"] == {"Year 2009-2010": 7, "Year 2010-2011": 1}
     assert record["forecast_set_before"] == iso_week_monday(CFG.cycles.first).date().isoformat()
     text = readme.read_text()
     assert provenance_markdown(record) in text and "old table" not in text

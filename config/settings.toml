@@ -19,7 +19,8 @@ download_url = "https://archive.ics.uci.edu/static/public/502/online+retail+ii.z
 raw_sha256 = "bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980"
 stockcode_pattern = '^\d{5}[A-Z]*$'
 week_anchor = "W-MON"                      # weeks start on Monday (ISO); must anchor Monday
-price_bands = 5                            # Product.price_band = quantile of median unit price
+price_bands = 5                            # Product.price_band = quantile band of launch_price
+price_band_weeks = 2                       # launch_price = median price over first N selling weeks (L-c)
 
 [scope]
 forecast_top_n = 300                       # top SKUs by revenue
@@ -50,7 +51,7 @@ dimensions = 384
 [analog]
 k = 10
 w_theme = 0.05
-w_price = 0.10
+w_price = 0.10                             # per unit of |log(launch price ratio)| (ADR-0005)
 curve_weeks = 8
 
 [simulation]
@@ -62,3 +63,10 @@ model_bump_cycle = 6
 [agent]
 row_cap = 100
 statement_timeout_s = 5
+
+[graph]
+# Write-conflict retry (graph.with_retry; embedded and Bolt writers). 4 Dec spike: 3 attempts
+# dropped 26/2000 tx under a hot node, 10 jittered attempts dropped 0.
+retry_attempts = 10
+retry_backoff_s = 0.05                     # full jitter: sleep ~ U(0, base * 2**(n-1)) before retry n
+retry_max_wait_s = 5.0                     # cap on total sleep per call; then RetryGaveUpError is raised, chained to the last error

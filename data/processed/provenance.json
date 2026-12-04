@@ -8,17 +8,17 @@
     "Year 2009-2010": 525461,
     "Year 2010-2011": 541910
   },
-  "run_at": "2026-12-04T18:27:31+00:00",
+  "run_at": "2026-12-04T18:47:43+00:00",
   "rows": {
     "raw": 1067371,
-    "rule1_no_cancellations": 1047877,
-    "rule2_real_products": 1042993,
-    "rule3_positive_qty_price": 1036877,
-    "rule4_one_description": 1036877,
-    "rule5_customer_optional": 1036877
+    "rule7_no_exact_duplicates": 1033036,
+    "rule1_no_cancellations": 1013932,
+    "rule2_real_products": 1009142,
+    "rule3_positive_qty_price": 1003214,
+    "rule4_one_description": 1003214,
+    "rule5_customer_optional": 1003214
   },
-  "raw_exact_duplicate_rows": 34335,
-  "rows_with_customer_id": 802632,
+  "rows_with_customer_id": 776577,
   "first_invoice": "2009-12-01 07:45:00",
   "last_invoice": "2011-12-09 12:50:00",
   "products": 4707,
@@ -40,11 +40,19 @@
   "launch_validation": 526,
   "launch_test": 491,
   "launch_other": 147,
+  "price_band_weeks": 2,
+  "price_band_counts": {
+    "1": 986,
+    "2": 994,
+    "3": 1103,
+    "4": 709,
+    "5": 915
+  },
   "files": {
-    "weekly_sales": 1108765,
-    "products": 87063,
-    "customer_product": 1677537,
-    "forecast_set": 6954,
+    "weekly_sales": 1102847,
+    "products": 94514,
+    "customer_product": 1674121,
+    "forecast_set": 6924,
     "launch_set": 14990
   }
 }
