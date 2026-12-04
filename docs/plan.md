@@ -43,7 +43,7 @@ Corrections to the initial view:
    `cli.py` (`ft build`, `ft eval`), the Makefile, `schema.cypher` and `config.py` and conflict at
    merge. The seam commits, on main: `ft build`/`ft eval` as registries that each package adds a
    step to; a store-path override (`FT_STORE` env var or `--store` option) so tracks build into
-   `stores/tmp/<track>/`; the `Forecast` node contract shared by WP3 (`kind:'model'`) and WP6
+   `stores/tmp/<track>/`; the `Forecast` node contract shared by WP3 (`kind:'statistical'`) and WP6
    (`kind:'cold_start'`); the return-column contracts in §3; a small fixture store for Track C.
 2. **WP4 is not strictly after WP3.** `plan_changes`/`apply_changes` are pure DataFrame functions
    and feed the cycle inputs; only `persona_overrides` needs WP3's forecasts. The track stays
@@ -83,6 +83,13 @@ main after merge, entry in `docs/progress.md`, commit.
 ### WP2: Base graph and embeddings
 - **Owner:** data-engineer (+ graph-engineer review of load queries) · **Branch:** main
 - **Inputs:** WP1 parquet, `schema.cypher`, `[embeddings]`.
+- **From WP1:** `weekly_sales` is a dense grid (qty 0 rows): load `SOLD` only for `qty > 0`
+  (196,144 edges). 4,707 products and 480,971 customer-product pairs exceed the doc's estimates:
+  measure the `.rl` size against the 50 MB budget during WP2, before the tracks start.
+- **BOUGHT leakage (WP1 review):** `customer_product` totals (`qty`, `n_orders`) span the whole
+  period. `first_week` is safe for the week-1 query (it filters on it); totals are not. WP2 loads
+  them as given but documents it; WP6 must not use `qty`/`n_orders` (or any whole-period total)
+  for analogs of a launch, only `first_week`-filtered relationships.
 - **Outputs:** `queries/load/*.cypher`; `ft build --step base`; store with Product, Customer,
   Theme, Week, SOLD, BOUGHT, HAS_THEME; `Product.desc_emb` (384-d); golden counts.
 - **AC:** Store builds from scratch in < 10 min; node/rel counts match the parquet; `SEARCH`
@@ -140,6 +147,11 @@ main after merge, entry in `docs/progress.md`, commit.
   `eval/e4_analog.py` (day0 vs week1 vs simpler baselines, bootstrap CI).
 - **Known invariants:** tune on validation launches only, report on test only; every candidate
   has `first_sale < launch`.
+- **From WP1 review (must decide and record):** `price_band`/`median_price` are computed over
+  the whole data period, so a test launch's band reflects post-launch sales. Either accept it
+  (list price is known at launch; record in an ADR) or recompute from launch-week prices.
+  Analog curves used at a launch must be cut at that launch date (Dec 2010 validation launches
+  have curves running into Feb 2011, overlapping test-period calendar time).
 - **AC:** E4 table for day 0 and week 1 vs both baselines; tuning used 2010 launches only (test)
 - **Proving test:** `tests/test_analog.py`: leakage test on candidates, curve sums/shape,
   tuning never reads test launches.
@@ -187,6 +199,12 @@ main after merge, entry in `docs/progress.md`, commit.
 
 New queries add a row here in the same commit.
 
+`Forecast` node contract (confirmed 2026-12-04): `id` = `sku:cycle:target_week`; `sku`, `cycle`,
+`target_week`, `horizon` (1–4 statistical; weeks since launch 1–8 cold-start), `kind`
+(`statistical` | `cold_start`), `value` (units), `p10`, `p90`. Cold-start `cycle` = launch week ISO
+id. `DRIVEN_BY.shap` on the log scale; SHAP base value on `Cycle.base_value`.
+Analog queries keep `$k` from settings.toml (the doc's fixed LIMIT 10/20 were shorthand).
+
 ## 4. Parallel mechanics (awaiting approval)
 
 - One git worktree and branch per track: `../ft-track-a`, `../ft-track-b`, `../ft-track-c`
@@ -225,7 +243,7 @@ JSON fallback), quantile models (keep point forecasts), live-follow terminal in 
 | Risk | Status | Where it gets checked |
 | --- | --- | --- |
 | CLI install | done: `relate --version` = v1.5.0 | — |
-| Two Bolt writers through `relate serve` | open | Track C (WP7a) spike, first task |
+| Two Bolt writers through `relate serve` | done 2026-12-04: PASS (no lost or duplicate commits); needs >= 10 retries under contention, see progress.md | WP7a turns the spike into the `@cli` invariant test |
 | WASM opening a committed `.rl` from a URL | open | Track C spike, small; result decides WP8 viewer path |
 | Store size | open | WP2 (measure `SOLD`/`BOUGHT`), again at WP8 |
 | Explain query speed | open | WP5 `PROFILE` |

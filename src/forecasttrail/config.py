@@ -18,6 +18,7 @@ class Paths(BaseModel):
     raw_dir: Path
     processed_dir: Path
     ground_truth_dir: Path
+    data_readme: Path
     working_store: Path
     committed_store: Path
     queries_dir: Path
@@ -32,9 +33,11 @@ class Paths(BaseModel):
 class DataCfg(BaseModel):
     uci_id: int
     raw_file: str
+    download_url: str
     raw_sha256: str
     stockcode_pattern: str
     week_anchor: str
+    price_bands: int
 
 
 class ScopeCfg(BaseModel):

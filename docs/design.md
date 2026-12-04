@@ -84,7 +84,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | `Customer` | `id` | `country` (anonymized numeric IDs from the source) | \~5,000 |
 | `Week` | `iso` (`2011-W30`) | `start` (date) | \~105 |
 | `Cycle` | `id` (`2011-W30`) | `as_of` (date), `model_version`, `base_value` (SHAP base, log scale) | 12 |
-| `Forecast` | `id` (\`sku | cycle | target\_week\`) |
+| `Forecast` | `id` (`sku:cycle:target_week`, colon-separated) | `sku`, `cycle`, `target_week`, `horizon` (1–4 for statistical forecasts; weeks since launch, 1–8, for cold-start), `kind` (`statistical` \| `cold_start`), `value` (units, not log scale), `p10`, `p90`. Cold-start: `cycle` = the launch week's ISO id. SHAP on `DRIVEN_BY` stays on the log scale; the SHAP base value is on `Cycle` | \~15k |
 | `Driver` | `name` | `lag_1`, `rolling_4`, `price`, `week_of_year`, `theme_momentum`, … plus `OTHER` | \~20 |
 | `Source` | `name` | `sales_history`, `price_list`, `product_graph`, `calendar`, `model` | 5 |
 | `Change` | `id` | `kind` (`data_revision`\|`price_change`\|`model_bump`), `cycle`, `description`, `injected` (bool) | \~60 |
@@ -197,7 +197,7 @@ One real dataset carries both modules; only the planning events (data revisions,
 
 | Scope | Rule | Used by |
 | --- | --- | --- |
-| Forecast set | Top 300 SKUs by revenue with ≥ 80 weeks of sales history | ForecastTrail cycles |
+| Forecast set | Top 300 SKUs by revenue with ≥ 80 weeks of sales history, both counted only on weeks before the first planning cycle (2011-W30, Mon 2011-07-25) to avoid selection leakage | ForecastTrail cycles |
 | Launch set | First sale ≥ 16 weeks after data start (avoids treating old products as new) and ≥ 8 weeks of data after launch | Analog backtest |
 | Validation launches | First sale Apr–Dec 2010 | Tuning analog weights |
 | Test launches | First sale Jan–Sep 2011 | Reported results |
@@ -405,15 +405,15 @@ The core features the design depends on already work on Relate 1.5.0 (`pip insta
 
 **Open risks — check on day 1, in this order**
 
-| Risk | Check | Fallback |
-| --- | --- | --- |
-| CLI install on your machine | `relate --version`, `relate serve` on a test dir | Single-process writers; Python exporter instead of `clone` |
-| Two Bolt writers through `relate serve` | Two scripts writing 1,000 transactions each; invariants hold | Interleaved transactions in one process |
-| Date range inside a `SEARCH` filter | `WHERE p.first_sale < date($d)` | Store `first_sale` as an integer week index |
-| WASM opening a committed `.rl` from a URL | Minimal page with `@relate/relate-wasm` | Export JSON subgraph + Cytoscape |
-| Store size | Build the full graph, check the `.rl` size | Trim `BOUGHT`/`SOLD` scopes (schema section) |
-| Explain query speed | `PROFILE` the explain query on the full graph | Add range indexes; precompute `REVISES` deltas |
-| Relate changes during judging (rules §3: experimental product) | Pin versions; CI runs against the pinned version | Note the exact version in the README |
+| Risk | Check | Fallback | Result |
+| --- | --- | --- | --- |
+| CLI install on your machine | `relate --version`, `relate serve` on a test dir | Single-process writers; Python exporter instead of `clone` | **Done 4 Dec:** Relate v1.5.0 on PATH; `serve` runs (Bolt + MCP, basic auth) |
+| Two Bolt writers through `relate serve` | Two scripts writing 1,000 transactions each; invariants hold | Interleaved transactions in one process | **Pass 4 Dec:** no lost or duplicate commits; conflicts are retryable `Transaction.Outdated`; with a shared hot node, 3 retries dropped 26/2,000, 10 jittered retries dropped 0 |
+| Date range inside a `SEARCH` filter | `WHERE p.first_sale < date($d)` | Store `first_sale` as an integer week index | **Resolved 3 Dec:** works when the property is declared in the index `WITH [...]` (see update above) |
+| WASM opening a committed `.rl` from a URL | Minimal page with `@relate/relate-wasm` | Export JSON subgraph + Cytoscape | open |
+| Store size | Build the full graph, check the `.rl` size | Trim `BOUGHT`/`SOLD` scopes (schema section) | open |
+| Explain query speed | `PROFILE` the explain query on the full graph | Add range indexes; precompute `REVISES` deltas | open |
+| Relate changes during judging (rules §3: experimental product) | Pin versions; CI runs against the pinned version | Note the exact version in the README | open |
 
 ## Build plan and Claude Code work packages
 

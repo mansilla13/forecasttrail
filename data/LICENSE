@@ -11,7 +11,7 @@ Source dataset
 
 Changes made by this project (CC BY 4.0 requires indicating changes)
   - Removed cancelled invoices (Invoice starting with "C").
-  - Removed non-product stock codes (postage, fees, adjustments, tests).
+  - Upper-cased stock codes; removed non-product stock codes (postage, fees, adjustments, tests).
   - Removed rows with non-positive quantity or price.
   - Normalized one description per stock code.
   - Aggregated transactions to weekly sales per product and to customer-product purchase summaries.

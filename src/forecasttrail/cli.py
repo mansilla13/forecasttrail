@@ -14,6 +14,7 @@ from rich.table import Table
 
 from forecasttrail.config import get_config, get_secrets
 from forecasttrail.graph import apply_schema, open_store, run_query
+from forecasttrail.ingest.pipeline import output_paths, run_ingest
 
 app = typer.Typer(help="ForecastTrail: forecasts that explain themselves (Relate by Neo4j).")
 console = Console()
@@ -88,6 +89,47 @@ def init_store(path: Path | None = None) -> None:
     conn.close()
     console.print(f"[green]Store ready[/green] at {_rel(target)}")
     console.print(f"{n} schema statements applied, {len(counts)} labels present.")
+
+
+@app.command()
+def data(
+    force: bool = typer.Option(False, "--force", help="Rebuild even if processed files exist."),
+) -> None:
+    """WP1: verify/download the raw xlsx, clean it, write processed parquet + provenance."""
+    cfg = get_config()
+    record = run_ingest(cfg, force=force)
+    if record is None:
+        console.print(
+            f"Processed files exist in {_rel(cfg.paths.processed_dir)}; skipping "
+            "(use `ft data --force` to rebuild)."
+        )
+        return
+    if not record["sha256_pinned"]:
+        console.print(
+            f"[yellow]No SHA-256 pinned.[/yellow] Set data.raw_sha256 = "
+            f'"{record["raw_sha256"]}" in config/settings.toml.'
+        )
+    table = Table(title="Online Retail II ingest (provenance)")
+    table.add_column("Item", no_wrap=True)
+    table.add_column("Value", justify="right", no_wrap=True)
+    for key in ("download_date", "raw_sha256"):
+        table.add_row(key, str(record[key]))
+    for sheet, n in record["sheet_rows"].items():
+        table.add_row(f"sheet: {sheet}", f"{n:,}")
+    for step, n in record["rows"].items():
+        table.add_row(f"rows: {step}", f"{n:,}")
+    for key in (
+        "raw_exact_duplicate_rows", "rows_with_customer_id", "first_invoice", "last_invoice",
+        "products", "customers", "weeks", "first_week", "last_week", "weekly_sales_rows",
+        "weekly_sales_rows_with_sales", "customer_product_rows", "forecast_set",
+        "forecast_set_before", "launch_set", "launch_validation", "launch_test", "launch_other",
+    ):  # fmt: skip
+        value = record[key]
+        table.add_row(key, f"{value:,}" if isinstance(value, int) else str(value))
+    paths = output_paths(cfg.paths.processed_dir)
+    for name, size in record["files"].items():
+        table.add_row(f"file: {_rel(paths[name])}", f"{size / 1e6:.2f} MB")
+    console.print(table)
 
 
 def _mark(ok: bool, *, warn: bool = False) -> str:

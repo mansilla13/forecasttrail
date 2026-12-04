@@ -1,0 +1,50 @@
+{
+  "source": "UCI ML Repository id 502 (Online Retail II, CC BY 4.0)",
+  "raw_file": "online_retail_II.xlsx",
+  "raw_sha256": "bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980",
+  "sha256_pinned": true,
+  "download_date": "2026-12-04",
+  "sheet_rows": {
+    "Year 2009-2010": 525461,
+    "Year 2010-2011": 541910
+  },
+  "run_at": "2026-12-04T18:27:31+00:00",
+  "rows": {
+    "raw": 1067371,
+    "rule1_no_cancellations": 1047877,
+    "rule2_real_products": 1042993,
+    "rule3_positive_qty_price": 1036877,
+    "rule4_one_description": 1036877,
+    "rule5_customer_optional": 1036877
+  },
+  "raw_exact_duplicate_rows": 34335,
+  "rows_with_customer_id": 802632,
+  "first_invoice": "2009-12-01 07:45:00",
+  "last_invoice": "2011-12-09 12:50:00",
+  "products": 4707,
+  "customers": 5852,
+  "weeks": 106,
+  "first_week": "2009-W49",
+  "last_week": "2011-W49",
+  "weekly_sales_rows": 419814,
+  "weekly_sales_rows_with_sales": 196144,
+  "customer_product_rows": 480971,
+  "forecast_set": 300,
+  "forecast_set_before": "2011-07-25",
+  "forecast_set_rule": {
+    "top_n": 300,
+    "min_weeks": 80,
+    "cycles_first": "2011-W30"
+  },
+  "launch_set": 1164,
+  "launch_validation": 526,
+  "launch_test": 491,
+  "launch_other": 147,
+  "files": {
+    "weekly_sales": 1108765,
+    "products": 87063,
+    "customer_product": 1677537,
+    "forecast_set": 6954,
+    "launch_set": 14990
+  }
+}
