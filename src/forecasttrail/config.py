@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import tomllib
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -146,10 +148,33 @@ def _read_toml(path: Path) -> dict[str, Any]:
         return tomllib.load(fh)
 
 
+# Environment overrides for parallel worktrees (ADR-0006): env var -> Paths field.
+PATH_OVERRIDES: dict[str, str] = {"FT_STORE": "working_store", "FT_RAW_DIR": "raw_dir"}
+
+
+def apply_path_overrides(paths: Paths, env: Mapping[str, str]) -> Paths:
+    """Replace paths named in PATH_OVERRIDES by non-empty env values.
+
+    Absolute values are kept; relative ones are resolved against the repo root (not the cwd).
+    `ft build --store` still wins over FT_STORE (the CLI option is applied after this).
+    """
+    update = {
+        field: ROOT / Path(env[var]).expanduser()
+        for var, field in PATH_OVERRIDES.items()
+        if env.get(var, "").strip()
+    }
+    return paths.model_copy(update=update) if update else paths
+
+
 @lru_cache(maxsize=1)
 def get_config(path: Path = SETTINGS_FILE) -> ProjectConfig:
+    """Settings from settings.toml, paths absolute, with FT_STORE / FT_RAW_DIR applied.
+
+    Cached: tests that change the environment call `get_config.cache_clear()`.
+    """
     cfg = ProjectConfig.model_validate(_read_toml(path))
-    return cfg.model_copy(update={"paths": cfg.paths.resolved()})
+    paths = apply_path_overrides(cfg.paths.resolved(), os.environ)
+    return cfg.model_copy(update={"paths": paths})
 
 
 @lru_cache(maxsize=1)

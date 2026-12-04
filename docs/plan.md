@@ -142,6 +142,9 @@ main after merge, entry in `docs/progress.md`, commit.
 - **Outputs:** step registry in `cli.py` for `build`/`eval`; store override; `docs/plan.md` §3
   contracts; `tests/fixtures/` fixture store builder; ADR for the store override.
 - **Proving test:** `make check`; `ft build --store stores/tmp/x --step base` works.
+- **Done 2026-12-04:** registries in `src/forecasttrail/steps.py` (not cli.py; tracks add a module
+  per slot), `FT_STORE`/`FT_RAW_DIR` (ADR-0006), fixture graph `tests/fixtures/trail.py`. §3
+  query-column contracts unchanged; Forecast contract paragraph extended (IN_CYCLE rule, conventions). Details in docs/progress.md "SEAM".
 
 ### WP3: Planning cycles, model, SHAP (Track A)
 - **Owner:** forecasting-scientist · **Branch:** `track-a` · **Store:** `stores/tmp/track-a/`
@@ -173,7 +176,7 @@ main after merge, entry in `docs/progress.md`, commit.
 - **Owners:** graph-engineer (queries, goldens, PROFILE) then forecasting-scientist (E1, E2,
   E3a, FVA scripts) · **Branch:** `track-a`
 - **Outputs:** `explain/change`, `explain/history`, `fva/by_planner` final (DRAFT removed) with
-  goldens; `eval/e1_backtest.py`, `e2_ablation.py`, `e3_explain.py --cypher-only`, `fva.py`;
+  goldens; `src/forecasttrail/experiments/{e1,e2,e3a,fva}.py` (registered with `@experiment`);
   `ft eval` writes `eval/results/*.csv` and `eval/report.md`.
 - **AC:** Golden tests in CI; `eval/report.md` has E1, E2, E3(a) with CIs
 - **Proving test:** golden tests; E3a scored against `data/ground_truth/changes.csv`;
@@ -184,7 +187,7 @@ main after merge, entry in `docs/progress.md`, commit.
   · **Branch:** `track-b` · **Store:** `stores/tmp/track-b/`
 - **Inputs:** base store copy, `[analog]`, validation/test launch windows.
 - **Outputs:** `analog/` implemented; `Forecast {kind:'cold_start'}-[:BASED_ON]->Product`;
-  `eval/e4_analog.py` (day0 vs week1 vs simpler baselines, bootstrap CI).
+  `src/forecasttrail/experiments/e4.py` (day0 vs week1 vs simpler baselines, bootstrap CI).
 - **Known invariants:** tune on validation launches only, report on test only; every candidate
   has `first_sale < launch`.
 - **Leakage rules L-a and L-b are acceptance criteria** (table above). `analog/day0` already
@@ -240,7 +243,7 @@ main after merge, entry in `docs/progress.md`, commit.
 
 New queries add a row here in the same commit.
 
-`Forecast` node contract (confirmed 2026-12-04): `id` = `sku:cycle:target_week`; `sku`, `cycle`,
+`Forecast` node contract (confirmed 2026-12-04; `IN_CYCLE` rule pending owner confirmation): statistical forecasts have exactly one `IN_CYCLE`, cold-start forecasts none (`FOR` + `TARGETS` + `BASED_ON`); statistical `target_week` = cycle week + horizon; `Cycle.as_of` = Sunday before the cycle week; `Override.delta_pct` is a fraction (0.2 = +20%); `OTHER` driver has no `COMPUTED_FROM` (WP5 decides how `model_bump` is explained). `id` = `sku:cycle:target_week`; `sku`, `cycle`,
 `target_week`, `horizon` (1–4 statistical; weeks since launch 1–8 cold-start), `kind`
 (`statistical` | `cold_start`), `value` (units), `p10`, `p90`. Cold-start `cycle` = launch week ISO
 id. `DRIVEN_BY.shap` on the log scale; SHAP base value on `Cycle.base_value`.

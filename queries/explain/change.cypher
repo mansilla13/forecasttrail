@@ -1,6 +1,7 @@
 // DRAFT (WP5): why did the forecast for $sku / $week change between cycles $c1 and $c2?
 // Deltas of SHAP contributions (log scale) per driver; exp(delta) = multiplicative factor.
-// Top-k + OTHER storage makes the deltas add up exactly to the change in the forecast.
+// Top-k + OTHER storage makes the per-driver deltas sum to the change in log(value) minus the
+// change in Cycle.base_value; WP5 must account for the base_value difference between cycles.
 MATCH (f2:Forecast {sku: $sku, target_week: $week, cycle: $c2})-[:REVISES]->+(f1:Forecast {cycle: $c1})
 MATCH (f2)-[d2:DRIVEN_BY]->(drv:Driver)
 OPTIONAL MATCH (f1)-[d1:DRIVEN_BY]->(drv)

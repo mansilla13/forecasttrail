@@ -2,58 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 import pytest
 import relate
 
 from forecasttrail.config import get_config
 from forecasttrail.graph import apply_schema, load_query, run_query
+from tests.query_params import collect_params, merge_params
 
-# Dummy values for every parameter used in queries/*.cypher (EXPLAIN only plans, never runs).
-PARAMS = {
-    "sku": "A",
-    "week": "2011-W35",
-    "c1": "2011-W30",
-    "c2": "2011-W31",
-    "new": "A",
-    "launch": date(2011, 3, 1),
-    "launch_week": 70,
-    "launch_week_plus_1": 71,
-    "w_theme": 0.05,
-    "w_price": 0.1,
-    "k": 10,
-    "from": date(2011, 1, 1),
-    "as_of": date(2011, 2, 1),
-    "dims": 3,
-    # one row carrying every key used by queries/load/*.cypher
-    "rows": [
-        {
-            "sku": "A",
-            "description": "WHITE HEART",
-            "price_band": 1,
-            "launch_price": 1.0,
-            "first_sale": date(2011, 1, 3),
-            "curve_complete": date(2011, 2, 28),
-            "is_launch": False,
-            "emb": [0.1, 0.2, 0.3],
-            "name": "HEART",
-            "keywords": ["HEART"],
-            "theme": "HEART",
-            "iso": "2011-W01",
-            "start": date(2011, 1, 3),
-            "id": "12346",
-            "country": "United Kingdom",
-            "week_iso": "2011-W01",
-            "qty": 1,
-            "revenue": 1.0,
-            "price": 1.0,
-            "customer_id": "12346",
-            "first_week": "2011-W01",
-            "n_orders": 1,
-        }
-    ],
-}
+# Dummy values for every parameter used in queries/*.cypher (EXPLAIN only plans, never runs),
+# merged from every tests/params_*.py (see tests/query_params.py).
+PARAMS = collect_params()
 
 
 def test_config_paths_are_absolute() -> None:
@@ -80,3 +38,18 @@ QUERY_FILES = sorted(
 @pytest.mark.parametrize("name", QUERY_FILES)
 def test_query_file_compiles(mem: relate.Connection, name: str) -> None:
     mem.execute("EXPLAIN " + load_query(name), PARAMS).fetchall()
+
+
+def test_params_merge_fails_loudly_on_conflicts() -> None:
+    merged = merge_params(
+        [("a", {"k": 1, "rows": [{"x": 1}]}), ("b", {"k": 1, "rows": [{"y": 2}]})]
+    )
+    assert merged == {"k": 1, "rows": [{"x": 1, "y": 2}]}  # equal values and new row keys merge
+    with pytest.raises(ValueError, match=r"'k'.*a.*b"):
+        merge_params([("a", {"k": 1}), ("b", {"k": 2})])
+    with pytest.raises(ValueError, match="rows key 'x'"):
+        merge_params([("a", {"rows": [{"x": 1}]}), ("b", {"rows": [{"x": 2}]})])
+
+
+def test_params_modules_are_collected() -> None:
+    assert "sku" in PARAMS and "rows" in PARAMS and len(PARAMS["rows"]) == 1

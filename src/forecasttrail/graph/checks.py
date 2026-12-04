@@ -15,11 +15,13 @@ import relate
 
 from forecasttrail.graph.queries import run_query
 
-# Date properties the design doc defines; they must exist and be DATE (later WPs append here).
+# Date properties the design doc defines; they must be DATE on every node of the label (checked
+# only where the label has nodes: a base-only store has no Cycle). Later WPs append here.
 DATE_PROPERTIES: tuple[tuple[str, str], ...] = (
     ("Product", "first_sale"),
     ("Product", "curve_complete"),
     ("Week", "start"),
+    ("Cycle", "as_of"),
 )
 DATE_TYPE = "DATE NOT NULL"
 

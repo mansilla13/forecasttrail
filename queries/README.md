@@ -11,6 +11,7 @@ One Cypher query per `.cypher` file, always parameterized (`$name`). Loaded by n
 | `explain/` | Why a forecast changed; revision history | WP5 |
 | `fva/` | Forecast value added of overrides | WP5 |
 | `analog/` | Day-0 and week-1 analog search | WP6 |
+| `fixture/` | Forecast/cause-layer loads for the test fixture graph (`tests/fixtures/trail.py`) only | SEAM |
 | `golden/` | Expected outputs (JSON) checked in CI against the committed store | WP5+ |
 
 Files marked `DRAFT` come from the design doc and must be verified with `EXPLAIN`/`PROFILE`

@@ -16,7 +16,28 @@ make check      # ruff + pyright + pytest  (must be green before you stop)
 make test       # pytest only
 make doctor     # environment report
 make init-store # working store + schema
+make build      # ft build: all registered steps (STEP=base|cycles|simulation|analogs, FORCE=1)
+make eval       # ft eval: all registered experiments -> eval/results/*.csv + eval/report.md
 ```
+
+`ft build --step NAME` / `ft eval NAME` run one step/experiment. Steps and experiments register
+in `src/forecasttrail/steps.py` (module per slot, decorator; see its docstring). Worktrees set
+`FT_STORE` (working store) and `FT_RAW_DIR` (raw data dir) instead of editing settings (ADR-0006).
+`ft build --step <name>` is the incremental path (adds one step to an existing store);
+`ft build` with no step includes base, so on an existing store it needs `--force` (`FORCE=1`).
+
+## Adding to the seams (add files, don't edit shared ones)
+
+- Build step / experiment: create the slot's module and decorate one function
+  (`@build_step("cycles")`, `@experiment("e4")`); slots and modules are declared in
+  `src/forecasttrail/steps.py`.
+- EXPLAIN parameters for new queries: add `tests/params_<track>.py` exporting `PARAMS: dict`
+  (merged by `tests/query_params.py`; a key with a different value in two modules fails; `rows`
+  keys merge into one row). Don't edit `tests/params_base.py` or `tests/test_scaffold.py`.
+- pytest fixtures: add `tests/fixtures/plugin_<track>.py` (loaded as a plugin by
+  `tests/conftest.py`); don't edit `conftest.py`.
+- Date properties: append `(label, key)` to `graph/checks.DATE_PROPERTIES` (checked only where
+  the label has nodes).
 
 ## How to work here
 

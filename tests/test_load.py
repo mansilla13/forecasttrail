@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 import relate
 
-from forecasttrail.config import get_config, get_themes
+from forecasttrail.config import ProjectConfig, get_config, get_themes
 from forecasttrail.graph import RetryStats, apply_schema, open_store, run_query
 from forecasttrail.graph import build as build_mod
 from forecasttrail.graph.build import (
@@ -134,12 +134,15 @@ def test_every_date_property_is_date(store: relate.Connection) -> None:
     assert non_date_temporals(store) == []
     found = {(p.owner, p.key): p for p in temporal_properties(store)}
     for label, key in DATE_PROPERTIES:
+        n_label = _one(
+            store, "MATCH (n) WHERE $label IN labels(n) RETURN count(n)", {"label": label}
+        )
+        if n_label == 0:
+            continue  # label not built yet (e.g. Cycle in a base-only store)
         assert (label, key) in found, f"{label}.{key} missing"
         prop = found[(label, key)]
         assert prop.value_type == DATE_TYPE
-        assert prop.n == _one(
-            store, "MATCH (n) WHERE $label IN labels(n) RETURN count(n)", {"label": label}
-        )
+        assert prop.n == n_label
 
 
 def test_date_check_catches_local_datetime(mem: relate.Connection) -> None:
@@ -293,24 +296,83 @@ def test_prepare_refuses_existing_store_without_force(tmp_path: Path) -> None:
     prepare_store_path(tmp_path / "fresh", force=False, cfg=cfg)  # absent target: fine
 
 
-def test_force_wipes_only_allowed_locations(tmp_path: Path) -> None:
+def _cfg_rooted_at(root: Path, working: Path | None = None) -> ProjectConfig:
+    """Settings whose stores live under `root` (a fake repo root)."""
     cfg = get_config()
     paths = cfg.paths.model_copy(
         update={
-            "working_store": tmp_path / "stores" / "planning",
-            "tmp_stores": tmp_path / "stores" / "tmp",
+            "working_store": working or root / "stores" / "planning",
+            "tmp_stores": root / "stores" / "tmp",
+            "committed_store": root / "stores" / "forecasttrail.rl",
         }
     )
-    cfg = cfg.model_copy(update={"paths": paths})
-    assert wipe_allowed(paths.working_store, cfg)
-    assert wipe_allowed(paths.tmp_stores / "track-a", cfg)
-    assert wipe_allowed(paths.tmp_stores / "wp2-test.rl", cfg)
-    assert not wipe_allowed(paths.tmp_stores, cfg)
-    assert not wipe_allowed(tmp_path / "stores", cfg)
-    assert not wipe_allowed(tmp_path / "stores" / "forecasttrail.rl", cfg)
-    assert not wipe_allowed(paths.tmp_stores / ".." / "forecasttrail.rl", cfg)
+    return cfg.model_copy(update={"paths": paths})
+
+
+def test_force_wipes_only_allowed_locations(tmp_path: Path) -> None:
+    cfg = _cfg_rooted_at(tmp_path)
+    paths = cfg.paths
+    root = tmp_path
+    assert wipe_allowed(paths.working_store, cfg, root=root)
+    assert wipe_allowed(paths.tmp_stores / "track-a", cfg, root=root)
+    assert wipe_allowed(paths.tmp_stores / "wp2-test.rl", cfg, root=root)
+    assert not wipe_allowed(paths.tmp_stores, cfg, root=root)
+    assert not wipe_allowed(tmp_path / "stores", cfg, root=root)
+    assert not wipe_allowed(tmp_path / "stores" / "forecasttrail.rl", cfg, root=root)
+    assert not wipe_allowed(paths.tmp_stores / ".." / "forecasttrail.rl", cfg, root=root)
+    # the same layout outside the repo root is never wiped
+    assert not wipe_allowed(paths.working_store, cfg, root=tmp_path / "elsewhere")
     victim = paths.tmp_stores / "track-a"
     victim.mkdir(parents=True)
     (victim / "manifest.json").write_text("{}")
-    prepare_store_path(victim, force=True, cfg=cfg)
+    prepare_store_path(victim, force=True, cfg=cfg, root=root)
     assert not victim.exists()
+
+
+@pytest.mark.parametrize(
+    "working",
+    [
+        pytest.param(lambda root: root, id="repo-root"),
+        pytest.param(lambda root: root / "stores", id="stores-dir"),
+        pytest.param(lambda root: root.parent, id="outside-repo"),
+        pytest.param(lambda root: root / "stores" / "forecasttrail.rl", id="committed-store"),
+        pytest.param(lambda root: root / "data", id="data"),  # FT_STORE=data FORCE=1
+        pytest.param(lambda root: root / "data" / "processed", id="data-processed"),
+        pytest.param(lambda root: root / "src", id="src"),
+        pytest.param(lambda root: root / "docs", id="docs"),
+        pytest.param(
+            lambda root: root / "stores" / "tmp", id="tmp-stores-dir"
+        ),  # FT_STORE=stores/tmp
+    ],
+)
+def test_force_refuses_dangerous_working_store(tmp_path: Path, working: Any) -> None:
+    """FT_STORE / --store can point the working store anywhere: --force must still refuse the
+    repo root, stores/, anything outside stores/ (data, src, docs, ...), anything outside the
+    repo and ancestors of the committed store."""
+    root = tmp_path / "repo"
+    target = working(root)
+    cfg = _cfg_rooted_at(root, working=target)
+    target.mkdir(parents=True, exist_ok=True)
+    keep = target / "keep.txt"
+    keep.write_text("x")
+    assert not wipe_allowed(target, cfg, root=root)
+    with pytest.raises(StoreExistsError, match="refusing"):
+        prepare_store_path(target, force=True, cfg=cfg, root=root)
+    assert keep.exists()
+
+
+def test_force_refuses_symlink_out_of_stores(tmp_path: Path) -> None:
+    """A store path inside stores/tmp that is a symlink to a folder outside the repo is refused."""
+    root = tmp_path / "repo"
+    cfg = _cfg_rooted_at(root)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    keep = outside / "keep.txt"
+    keep.write_text("x")
+    link = cfg.paths.tmp_stores / "track-a"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(outside, target_is_directory=True)
+    assert not wipe_allowed(link, cfg, root=root)
+    with pytest.raises(StoreExistsError, match="refusing"):
+        prepare_store_path(link, force=True, cfg=cfg, root=root)
+    assert keep.exists()

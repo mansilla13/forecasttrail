@@ -30,13 +30,10 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
   `first_sale < launch`.
 - WP7: wire `Secrets.ft_bolt_token` to `relate serve --auth` (Makefile `serve` passes none).
 - `ingest/raw.py` download timeout (120 s) hard-coded; move to `[data]` when next touched.
-- SEAM (from WP2 review): `ft build --force` trusts `paths.working_store`; also require it to be
-  inside the repo and not an ancestor of `committed_store`. `graph/build.py` FILES duplicates
-  `ingest.pipeline.output_paths`: reuse it.
 - WP6 (optional): theme keyword false positives (~50 of 6,338: EGG CUP→EASTER, TEA TOWEL→TEA,
   LIGHT PINK→LIGHT, STAR WARS→STAR); a stop-phrase list if the theme bonus matters in tuning.
-- Store size: decide before WP8 between a compact snapshot format for vectors (test first) and
-  leaving `desc_emb` out of the committed `.rl` (recompute at load).
+- Store size: no snapshot format stores vectors compactly (SEAM spike); decide before WP8 whether
+  to leave `desc_emb` out of the committed `.rl` (10.1 MB without it) and recompute at load.
 - Open risks: WASM viewer, store size (test `.rl` 41.3 MB after WP2, dominated by JSON-encoded
   `desc_emb`; see WP2 entry), explain query speed (WP5).
 
@@ -153,3 +150,68 @@ test covers the new queries (PARAMS gained `rows`, `dims`). `make check`: 133 pa
 - Tests use hashed bag-of-words vectors (16-d) in the fixture store, so CI needs no model download.
 - `graph.checks.DATE_PROPERTIES` lists the doc's date properties; later WPs add theirs there.
 - Schema unchanged.
+
+## SEAM: integration seams (2026-12-04)
+
+Done (orchestrator step before tracks A/B/C branch):
+- **Registries** (`src/forecasttrail/steps.py`): `BUILD_STEPS` (base → cycles → simulation →
+  analogs) and `EXPERIMENTS` (e1, e2, e3a, fva, e4; e3b/e3c `llm`). Each slot names its module;
+  a track creates that module and decorates one function (`@build_step("cycles")` in
+  `forecast/step.py`, `@experiment("e4")` in `experiments/e4.py`). No track edits cli.py, the
+  Makefile or steps.py. `ft build` (no `--step`) runs every implemented step in declared order
+  and lists the unimplemented ones; `--step` is repeatable; unknown or unimplemented names are
+  clear errors; `--force` only with the base step; later steps need an existing store.
+  `ft eval [NAMES]` writes `eval/results/<name>.csv` and a stub `eval/report.md` (lists results).
+  The base step moved from cli.py to `graph/base_step.py`. `make build` = `ft build`
+  (`STEP=`, `FORCE=1`).
+- **Overrides** (ADR-0006): `FT_STORE`, `FT_RAW_DIR` in `config.get_config()`; relative paths
+  resolve against the repo root; `--store` wins.
+- **Safety** (WP2 review): `--force` also refuses targets outside the repo root, the root, `stores/`
+  and ancestors of `committed_store`. `graph/build.py` reads file names from
+  `ingest.pipeline.output_paths` (`BASE_TABLES`, `base_paths`).
+- **Fixture graph** (`tests/fixtures/trail.py`, pytest fixture `fixture_graph`,
+  `uv run python -m tests.fixtures.trail <path>` writes a store): 3 products (1 launch with 2
+  cold-start forecasts BASED_ON 2 analogs), weeks 2011-W27..W35 with SOLD, 2 customers/BOUGHT,
+  2 themes, Cycles 2011-W30/W31 with base_value, 16 statistical forecasts (h 1–4) with FOR,
+  IN_CYCLE, TARGETS, 6 REVISES, DRIVEN_BY top 5 + OTHER (base_value + Σshap = log(value) exactly),
+  7 Drivers COMPUTED_FROM 5 Sources, 2 injected Changes (IN_SOURCE, AFFECTS), 2 Planners, 3
+  Overrides. Business layer loaded with `queries/load/*`, the rest with new MERGE queries in
+  `queries/fixture/` (10 files, test-only; Track A/B write their own `queries/load/` files).
+  `explain/history`, `explain/change`, `fva/by_planner` (drafts) return their §3 columns,
+  non-empty, on it (`tests/test_fixture_graph.py`).
+- **Proving run**: `ft build --store stores/tmp/x --step base` 34 s wall, counts = parquet.
+- **Size spike** (`relate clone --to-snapshot-format`, source stores/planning 39 MB dir):
+  parquet (default) 41.3 MB, json 123.3 MB, markdown fails (Product key collision on duplicate
+  descriptions: markdown vault names files by a non-unique property). No codec stores vectors
+  natively: raw float32 `desc_emb` would be 7.2 MB, it costs ~31 MB in parquet (JSON per
+  element). Copy with `desc_emb` removed: 10.1 MB (.rl, parquet). Temporary files deleted.
+
+Conventions the fixture fixed (WP3/WP6 to confirm or change, tests will tell): statistical
+`target_week = cycle + horizon` weeks; `Cycle.as_of` = Sunday before the cycle week; cold-start
+horizon 1 = launch week; `Override.delta_pct` is a fraction (0.2 = +20%, as `fva/by_planner`
+assumes); `OTHER` has no COMPUTED_FROM; `DRIVEN_BY.rank` 1–5, OTHER rank 6, OTHER
+`feature_value` null.
+
+**SEAM review fixes** (review FAIL → fixed):
+- Registry tests never register on the global `BUILD_STEPS`/`EXPERIMENTS`: they monkeypatch
+  `forecasttrail.cli`'s registries with throwaway `Registry` instances (fake slots); a test imports
+  a fake slot module from tmp under the real name `cycles` and checks the globals are untouched.
+- IN_CYCLE rule (orchestrator decision, pending owner confirmation): every statistical forecast
+  has exactly one IN_CYCLE (separate `fixture/in_cycle` query, unconditional MATCH); cold-start
+  forecasts have none (identity FOR + TARGETS + BASED_ON, `cycle` = launch week ISO id). Tested.
+- Fixture deltas for 85123A / 2011-W32 / W30→W31 are distinct (price −0.45, lag_1 +0.08,
+  rolling_4 −0.05, week_of_year +0.03, OTHER −0.02, theme_momentum +0.01); explain/change top 3
+  = price, lag_1, rolling_4. FVA asserted with hand-computed values (docstring of
+  `test_fva_by_planner_contract`): Olivia/promo expected n 2, mae_model 4.349061, mae_final
+  7.0262529, fva −2.6771919; Sam/stock risk n 1, 7.799843 / 3.84988225 / +3.94996075.
+- `--force` also requires the target strictly inside the stores folder (`committed_store.parent`):
+  `FT_STORE=data` (or src, docs, data/processed) is refused; paths are resolved, so a symlink in
+  stores/tmp pointing outside is refused. Tested.
+- Merge-conflict hotspots: `("Cycle", "as_of")` in `DATE_PROPERTIES` (checked only where the label
+  has nodes); test_scaffold PARAMS merged from `tests/params_*.py` (`tests/query_params.py`,
+  conflicting duplicates raise; base entries in `tests/params_base.py`); `tests/conftest.py` loads
+  every `tests/fixtures/plugin_*.py` as a pytest plugin (`fixture_graph` moved to
+  `plugin_trail.py`). Documented in CLAUDE.md "Adding to the seams".
+- `explain/change.cypher` comment: deltas sum to Δlog(value) − Δbase_value (body unchanged).
+
+`make check`: 178 passed.

@@ -5,7 +5,6 @@ from __future__ import annotations
 import platform
 import shutil
 import subprocess
-import time
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
@@ -14,17 +13,20 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from forecasttrail.config import get_config, get_secrets, get_themes
+from forecasttrail.config import get_config, get_secrets
 from forecasttrail.graph import apply_schema, open_store, run_query
-from forecasttrail.graph.build import (
-    StoreExistsError,
-    build_base,
-    expected_counts,
-    prepare_store_path,
-    read_frames,
-    store_counts,
-)
+from forecasttrail.graph.build import StoreExistsError, prepare_store_path
 from forecasttrail.ingest.pipeline import output_paths, run_ingest
+from forecasttrail.steps import (
+    BUILD_STEPS,
+    EXPERIMENTS,
+    BuildContext,
+    EvalContext,
+    NotImplementedSlotError,
+    UnknownSlotError,
+    result_path,
+    write_report,
+)
 
 app = typer.Typer(help="ForecastTrail: forecasts that explain themselves (Relate by Neo4j).")
 console = Console()
@@ -145,75 +147,105 @@ def data(
     console.print(table)
 
 
+def _fail(message: str) -> typer.Exit:
+    console.print(f"[red]{message}[/red]")
+    return typer.Exit(1)
+
+
+def _store_exists(path: Path) -> bool:
+    return path.is_file() or (path.is_dir() and any(path.iterdir()))
+
+
 @app.command()
 def build(
-    step: str = typer.Option("base", "--step", help="Build step (WP2: base)."),
+    step: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--step",
+            help=f"Step to run (repeatable). Default: every implemented step in order "
+            f"{' -> '.join(BUILD_STEPS.names)}.",
+        ),
+    ] = None,
     store: Annotated[
         Path | None,
-        typer.Option("--store", help="Target store (default: settings.paths.working_store)."),
+        typer.Option(
+            "--store", help="Target store (default: FT_STORE, else settings.paths.working_store)."
+        ),
     ] = None,
     force: bool = typer.Option(
         False,
         "--force",
-        help="Wipe an existing store first (only under stores/planning or stores/tmp).",
+        help="Wipe an existing store before the base step (only the working store or a store "
+        "under stores/tmp, inside the repo).",
     ),
 ) -> None:
-    """Build the planning graph from scratch. WP2: `--step base` (schema, base, embeddings)."""
-    if step != "base":
-        raise typer.BadParameter(f"unknown step {step!r} (implemented: base)", param_hint="--step")
-    from forecasttrail.analog import embed_descriptions  # noqa: PLC0415 - loads fastembed lazily
-
+    """Build the planning graph. Steps register in forecasttrail.steps (base, cycles, ...)."""
     cfg = get_config()
-    target = (store or cfg.paths.working_store).resolve()
     try:
-        prepare_store_path(target, force=force, cfg=cfg)
-    except StoreExistsError as err:
-        console.print(f"[red]{err}[/red]")
-        raise typer.Exit(1) from err
-    t0 = time.perf_counter()
-    frames = read_frames(cfg.paths.processed_dir)
-    themes = get_themes()
+        names = BUILD_STEPS.resolve(step)
+    except (UnknownSlotError, NotImplementedSlotError) as err:
+        raise typer.BadParameter(str(err), param_hint="--step") from err
+    target = (store or cfg.paths.working_store).resolve()
+    if "base" in names:
+        try:
+            prepare_store_path(target, force=force, cfg=cfg)
+        except StoreExistsError as err:
+            raise _fail(str(err)) from err
+    elif force:
+        raise _fail("--force wipes the store, so it is only valid when the base step runs")
+    elif not _store_exists(target):
+        raise _fail(f"no store at {_rel(target)}: run `ft build --step base` first")
+    # only probe the other slot modules (heavy imports) when running all steps
+    missing = [] if step else [n for n in BUILD_STEPS.names if n not in BUILD_STEPS.available()]
+    if missing:
+        console.print(f"[yellow]Not implemented yet, skipped:[/yellow] {', '.join(missing)}")
     conn = open_store(target)
     try:
-        apply_schema(conn)
-        report = build_base(
-            conn,
-            frames,
-            themes=themes,
-            embed=embed_descriptions,
-            dims=cfg.embeddings.dimensions,
-            batch_size=cfg.build.batch_size,
-        )
-        actual = store_counts(conn)
+        for name in names:
+            console.rule(f"ft build --step {name} -> {_rel(target)}")
+            ok = BUILD_STEPS.get(name)(BuildContext(cfg, target, conn, console))
+            if not ok:
+                raise _fail(f"step {name} failed its checks")
     finally:
         conn.close()
-    total = time.perf_counter() - t0
 
-    steps = Table(title=f"ft build --step base -> {_rel(target)}")
-    for col in ("Step", "Rows", "Seconds"):
-        steps.add_column(col, justify="right" if col != "Step" else "left")
-    for s in report.steps:
-        steps.add_row(s.step, f"{s.rows:,}", f"{s.seconds:.1f}")
-    steps.add_row("total (incl. read + schema)", "", f"{total:.1f}")
-    console.print(steps)
-    r = report.retries
-    console.print(
-        f"Retries: {r.retries} (gave up {r.gave_up}, backoff {r.total_wait_s:.2f} s). "
-        f"Theme coverage: {report.theme_coverage:.1%} of products have >= 1 theme."
-    )
-    expected = expected_counts(frames, themes)
-    counts = Table(title="Counts: store vs parquet")
-    for col in ("Kind", "Name", "Store", "Parquet", "OK"):
-        counts.add_column(col)
-    ok = True
-    for kind in ("nodes", "relationships"):
-        for name in sorted(set(expected[kind]) | set(actual[kind])):
-            got, want = actual[kind].get(name, 0), expected[kind].get(name, 0)
-            ok &= got == want
-            counts.add_row(kind, name, f"{got:,}", f"{want:,}", _mark(got == want))
-    console.print(counts)
-    if not ok:
-        raise typer.Exit(1)
+
+@app.command("eval")
+def eval_(
+    names: Annotated[
+        list[str] | None,
+        typer.Argument(
+            help=f"Experiments to run (default: all implemented; declared: "
+            f"{', '.join(EXPERIMENTS.names)})."
+        ),
+    ] = None,
+    llm: bool = typer.Option(False, "--llm", help="Run the experiments that need an LLM key."),
+    store: Annotated[
+        Path | None,
+        typer.Option(
+            "--store", help="Store to read (default: FT_STORE, else settings.paths.working_store)."
+        ),
+    ] = None,
+) -> None:
+    """Run experiments: each writes eval/results/<name>.csv; then eval/report.md is assembled."""
+    cfg = get_config()
+    try:
+        chosen = EXPERIMENTS.resolve(names, llm=None if names else llm)
+    except (UnknownSlotError, NotImplementedSlotError) as err:
+        raise typer.BadParameter(str(err), param_hint="NAMES") from err
+    results = cfg.paths.eval_dir
+    results.mkdir(parents=True, exist_ok=True)
+    ctx = EvalContext(cfg, (store or cfg.paths.working_store).resolve(), results, console)
+    if not chosen:
+        console.print("[yellow]No experiments implemented yet.[/yellow]")
+    for name in chosen:
+        console.rule(f"ft eval {name}")
+        df = EXPERIMENTS.get(name)(ctx)
+        out = result_path(results, name)
+        df.to_csv(out, index=False)
+        console.print(f"{name}: {len(df):,} rows -> {_rel(out)}")
+    report = write_report(results, results.parent / "report.md")
+    console.print(f"Report: {_rel(report)}")
 
 
 def _mark(ok: bool, *, warn: bool = False) -> str:

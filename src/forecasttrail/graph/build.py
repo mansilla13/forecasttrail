@@ -21,21 +21,19 @@ import numpy as np
 import pandas as pd
 import relate
 
-from forecasttrail.config import ProjectConfig
+from forecasttrail.config import ROOT, ProjectConfig
 from forecasttrail.graph.connection import RetryStats, transaction, with_retry
 from forecasttrail.graph.queries import run_query
+from forecasttrail.ingest.pipeline import output_paths
 
 logger = logging.getLogger("forecasttrail.graph.build")
 
 Embedder = Callable[[list[str]], np.ndarray]
 Counts = dict[str, dict[str, int]]
 
-FILES = {
-    "products": "products.parquet",
-    "weekly_sales": "weekly_sales.parquet",
-    "customer_product": "customer_product.parquet",
-    "launch_set": "launch_set.parquet",
-}
+# The WP1 outputs (ingest.pipeline.OUTPUTS) the base graph reads; file names come from
+# ingest.pipeline.output_paths, so ingest stays the single owner of the layout.
+BASE_TABLES = ("products", "weekly_sales", "customer_product", "launch_set")
 _WORD = re.compile(r"[A-Z0-9]+")
 
 
@@ -49,8 +47,14 @@ class BaseFrames:
     launch_set: pd.DataFrame
 
 
+def base_paths(processed_dir: Path) -> dict[str, Path]:
+    """Parquet path of every table in BASE_TABLES, as written by `ft data`."""
+    paths = output_paths(processed_dir)
+    return {k: paths[k] for k in BASE_TABLES}
+
+
 def read_frames(processed_dir: Path) -> BaseFrames:
-    return BaseFrames(**{k: pd.read_parquet(processed_dir / f) for k, f in FILES.items()})
+    return BaseFrames(**{k: pd.read_parquet(p) for k, p in base_paths(processed_dir).items()})
 
 
 def slice_frames(frames: BaseFrames, skus: Iterable[str]) -> BaseFrames:
@@ -59,7 +63,7 @@ def slice_frames(frames: BaseFrames, skus: Iterable[str]) -> BaseFrames:
     return BaseFrames(
         **{
             k: getattr(frames, k)[getattr(frames, k)["sku"].isin(keep)].reset_index(drop=True)
-            for k in FILES
+            for k in BASE_TABLES
         }
     )
 
@@ -293,15 +297,29 @@ def _is_within(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
 
-def wipe_allowed(path: Path, cfg: ProjectConfig) -> bool:
-    """`--force` may delete only the working store (or inside it) or a store inside tmp_stores."""
+def wipe_allowed(path: Path, cfg: ProjectConfig, *, root: Path = ROOT) -> bool:
+    """`--force` may delete only the working store (or inside it) or a store inside tmp_stores,
+    and only strictly inside the stores folder (parent of committed_store) of the repo at `root`;
+    never the stores folder itself or an ancestor of committed_store. Paths are resolved first,
+    so a symlink pointing outside the stores folder is refused. The stores-folder rules matter
+    because FT_STORE / --store can point the working store anywhere (ADR-0006), e.g.
+    FT_STORE=data with FORCE=1."""
     target = path.resolve()
+    repo = root.resolve()
+    committed = cfg.paths.committed_store.resolve()
+    stores = committed.parent
+    if not _is_within(stores, repo) or target == stores or not _is_within(target, stores):
+        return False
+    if _is_within(committed, target):
+        return False
     working = cfg.paths.working_store.resolve()
     tmp = cfg.paths.tmp_stores.resolve()
+    if target == tmp:  # never the whole tmp folder, even if FT_STORE points the working store at it
+        return False
     return _is_within(target, working) or (target != tmp and _is_within(target, tmp))
 
 
-def prepare_store_path(path: Path, *, force: bool, cfg: ProjectConfig) -> None:
+def prepare_store_path(path: Path, *, force: bool, cfg: ProjectConfig, root: Path = ROOT) -> None:
     """Make sure `path` is a fresh target: refuse an existing store unless force (and allowed)."""
     exists = path.is_file() or (path.is_dir() and any(path.iterdir()))
     if not exists:
@@ -310,10 +328,11 @@ def prepare_store_path(path: Path, *, force: bool, cfg: ProjectConfig) -> None:
         raise StoreExistsError(
             f"{path} already exists; `ft build` builds from scratch (use --force to wipe it)"
         )
-    if not wipe_allowed(path, cfg):
+    if not wipe_allowed(path, cfg, root=root):
         raise StoreExistsError(
             f"refusing to wipe {path}: --force only deletes {cfg.paths.working_store} "
-            f"or stores inside {cfg.paths.tmp_stores}"
+            f"or stores inside {cfg.paths.tmp_stores}, and only inside the stores folder "
+            f"{cfg.paths.committed_store.parent} of the repo {root}"
         )
     if path.is_dir():
         shutil.rmtree(path)

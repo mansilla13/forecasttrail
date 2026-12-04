@@ -10,7 +10,19 @@ import relate
 
 from forecasttrail.config import get_config, get_themes
 from forecasttrail.graph import apply_schema, open_store, run_query
-from forecasttrail.graph.build import FILES, BaseFrames, build_base, read_frames, slice_frames
+from forecasttrail.graph.build import (
+    BaseFrames,
+    base_paths,
+    build_base,
+    read_frames,
+    slice_frames,
+)
+
+# Per-track fixture modules: every tests/fixtures/plugin_*.py is a pytest plugin, so tracks add
+# fixtures by adding a file instead of editing this conftest.
+pytest_plugins = sorted(
+    f"tests.fixtures.{p.stem}" for p in (Path(__file__).parent / "fixtures").glob("plugin_*.py")
+)
 
 DIMS = 3  # tiny vectors keep tests fast; production uses settings.embeddings.dimensions
 
@@ -66,8 +78,8 @@ def fixture_frames(full_frames: BaseFrames, tmp_path_factory: pytest.TempPathFac
     """Parquet slice written to disk and read back through the same reader as the real build."""
     sliced = slice_frames(full_frames, fixture_skus(full_frames))
     out = tmp_path_factory.mktemp("processed_slice")
-    for key, name in FILES.items():
-        getattr(sliced, key).to_parquet(out / name, index=False)
+    for key, path in base_paths(out).items():
+        getattr(sliced, key).to_parquet(path, index=False)
     return read_frames(out)
 
 
