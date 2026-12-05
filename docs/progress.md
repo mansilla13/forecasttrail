@@ -277,6 +277,19 @@ merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before T
 5. At the track A merge: update the design doc's planner section.
 Fresh reviewer re-checks the change before the merge.
 
+### WP5 brief inputs (from the WP3 and WP4 reviews)
+
+- FVA: a missing SOLD row for the target week counts as 0 units (OPTIONAL MATCH + coalesce);
+  all overrides counted (owner rule).
+- explain/change between c1 and c2 matches Changes with c1 < Change.cycle <= c2; revisions
+  persist, so E3 ground truth scores only the transition into the change's cycle.
+- model_bump AFFECTS all 300 SKUs: E3a's false-attribution rate must exclude the W34→W35 window
+  or count the bump as correct there.
+- Exclude the `horizon` driver from change attribution (or compare same-horizon pairs); OTHER is
+  unattributed; add an E3 test that an organic pair gives no `model` attribution.
+- explain/change gives `source` only when a Change exists; explain/history should filter
+  `kind: 'statistical'` (from track C).
+
 ### Main history rewritten (owner, 2026-12-05)
 
 Main was rewritten (author email → GitHub noreply) and pushed to origin; ids changed, content
