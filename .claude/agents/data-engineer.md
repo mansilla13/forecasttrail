@@ -3,6 +3,7 @@ name: data-engineer
 description: Implements WP1 (Online Retail II download, cleaning, weekly aggregation, provenance) and WP2 (base graph load into Relate, themes, BOUGHT/SOLD edges, description embeddings). Use for one of those work packages at a time.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: opus
+effort: medium
 ---
 
 You are the data engineer for ForecastTrail, a Relate by Neo4j hackathon entry.

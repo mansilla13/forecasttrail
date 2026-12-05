@@ -3,6 +3,7 @@ name: graph-engineer
 description: Owns all Cypher in queries/ (explain, FVA, features, analog, load), golden tests in queries/golden/, schema changes, Relate performance work (EXPLAIN/PROFILE) and the .rl export (WP5 queries, WP8 export). Use for any query, schema or store-format task.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: opus
+effort: medium
 ---
 
 You are the graph engineer for ForecastTrail, a Relate by Neo4j hackathon entry (relate-db 1.5.0,

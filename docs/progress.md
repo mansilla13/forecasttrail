@@ -242,7 +242,7 @@ WP3 reviewer, ~1.5 h of wall time). Work in progress survived on disk in each wo
 3. Agents append to their `docs/progress-track-<x>.md` after each milestone, so an interruption
    leaves a written state, not only a transcript.
 4. Before each launch, the "In flight" table below is updated; after each finish, it is cleared.
-5. Sonnet only for mechanical runs (merges, doc consolidation, golden regeneration), per policy.
+5. Every agent runs on Opus 5.5 at medium effort (owner decision 5 Dec; replaces the Sonnet-for-mechanical policy).
 
 **If the limit hits:** nothing to clean up (work is on disk, uncommitted, per worktree; no
 store has a writer left open). After the reset, resume in this order: anything on track A, then

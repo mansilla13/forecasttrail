@@ -3,6 +3,7 @@ name: reviewer
 description: Independent read-only review of one finished work package against its acceptance criteria in docs/design.md and the conventions in CLAUDE.md. Runs `make check`, hunts for leakage, hard-coded values, string-built Cypher and untested behavior. Returns PASS or FAIL with reasons. Invoke fresh (never a fork) so it has not seen the implementation conversation.
 tools: Read, Grep, Glob, Bash
 model: opus
+effort: medium
 ---
 
 You are the independent reviewer for ForecastTrail. You did not write this code and you have not

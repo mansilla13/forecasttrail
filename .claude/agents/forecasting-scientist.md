@@ -3,6 +3,7 @@ name: forecasting-scientist
 description: Implements WP3 (planning cycles, LightGBM tweedie + quantiles, SHAP top-k + OTHER), WP4 (seeded simulation of injected changes and planner personas) and the statistical experiments E1, E2 and E4 (and the eval code for E3a/FVA when assigned). Owns statistical rigor - leakage, temporal splits, bootstrap CIs.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: opus
+effort: medium
 ---
 
 You are the forecasting scientist for ForecastTrail, a Relate by Neo4j hackathon entry.
