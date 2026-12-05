@@ -285,7 +285,22 @@ def test_retryable_batch_is_retried_and_reported(
     apply_schema(conn, dims=FIXTURE_DIMS)
     stats = RetryStats()
     _build(conn, frames, stats)
-    assert stats.retries == len(list(LOAD_DIR.glob("*.cypher")))
+    # every base load query failed once and was retried (later WPs add their own load queries)
+    base = {
+        f"load/{n}"
+        for n in (
+            "bought",
+            "customers",
+            "has_theme",
+            "product_embeddings",
+            "products",
+            "sold",
+            "themes",
+            "weeks",
+        )
+    }
+    assert failed == base
+    assert stats.retries == len(base)
     assert stats.gave_up == 0
     assert store_counts(conn) == expected_counts(frames, get_themes())
     conn.close()
