@@ -21,6 +21,7 @@ from forecasttrail.graph import RetryStats, apply_schema, open_store, run_query
 from forecasttrail.graph import build as build_mod
 from forecasttrail.graph.build import (
     BaseFrames,
+    Counts,
     StoreExistsError,
     build_base,
     expected_counts,
@@ -121,12 +122,22 @@ def test_vector_index_declares_leakage_filters() -> None:
 # ---------------------------------------------------------------- store contents
 
 
+def _base_only(counts: Counts, like: Counts) -> Counts:
+    """Restrict store counts to the labels/types in `like` (the base layer): later build steps
+    (cycles, simulation, analogs) add their own labels and types to the same store."""
+    return {
+        part: {k: counts[part].get(k, 0) for k in like[part]} for part in ("nodes", "relationships")
+    }
+
+
 def test_store_counts_match_parquet(store: relate.Connection, store_frames: BaseFrames) -> None:
-    assert store_counts(store) == expected_counts(store_frames, get_themes())
+    expected = expected_counts(store_frames, get_themes())
+    assert _base_only(store_counts(store), expected) == expected
 
 
 def test_built_store_matches_golden(built_store: relate.Connection) -> None:
-    assert store_counts(built_store) == json.loads(GOLDEN.read_text())
+    golden = json.loads(GOLDEN.read_text())
+    assert _base_only(store_counts(built_store), golden) == golden
 
 
 def test_every_date_property_is_date(store: relate.Connection) -> None:
