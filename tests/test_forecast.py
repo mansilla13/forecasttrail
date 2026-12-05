@@ -105,9 +105,7 @@ def test_apply_changes_passes_empty_frame_through() -> None:
     sales = pd.DataFrame({"sku": ["a"], "week_start": [pd.Timestamp("2011-01-03")], "qty": [1]})
     prices = pd.DataFrame({"sku": ["a"], "week_start": [pd.Timestamp("2011-01-03")], "price": [2]})
     s, p = apply_changes(sales, prices, no_changes(), "2011-W30")
-    assert s is sales and p is prices
-    with pytest.raises(NotImplementedError):
-        apply_changes(sales, prices, pd.DataFrame({"id": ["x"]}), "2011-W30")
+    assert s is sales and p is prices  # non-empty plans: tests/test_sim.py (WP4)
 
 
 # ---------------------------------------------------------------- SHAP rows

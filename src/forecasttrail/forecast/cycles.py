@@ -1,8 +1,8 @@
 """Run planning cycles: assemble inputs as known at as_of, forecast, write to the graph.
 
 Writes go through queries/load/{sources,drivers,cycles,forecasts,driven_by,revises}.cypher
-(plus forecast/clear_driven_by), one transaction per batch under `with_retry`; every write MERGEs
-on unique keys, so a re-run (same seed) rewrites the same graph.
+(plus forecast/clear_stale_driven_by), one transaction per batch under `with_retry`; every
+write MERGEs on unique keys, so a re-run (same seed) rewrites the same graph.
 """
 
 from __future__ import annotations
@@ -164,19 +164,26 @@ def write_lineage(conn: relate.Connection, cfg: ProjectConfig, stats: RetryStats
 def _write_drivers(
     conn: relate.Connection, groups: list[list[dict[str, Any]]], size: int, stats: RetryStats
 ) -> None:
-    """Clear and rewrite DRIVEN_BY, whole forecasts per transaction (never split one)."""
+    """Rewrite DRIVEN_BY, whole forecasts per batch (never split one): first delete the edges to
+    drivers that left a forecast's top-k (own transaction), then MERGE/SET the new edges. Two
+    transactions because DELETE + MERGE of the same edges in one transaction is ~500x slower in
+    relate-db 1.5.0 (WP4 measurement); a re-run is idempotent either way."""
     per_tx = max(1, size // max(1, max((len(g) for g in groups), default=1)))
     for i in range(0, len(groups), per_tx):
         chunk = groups[i : i + per_tx]
-        ids = [g[0]["id"] for g in chunk if g]
+        stale = [{"id": g[0]["id"], "drivers": [r["driver"] for r in g]} for g in chunk if g]
         rows = [r for g in chunk for r in g]
 
-        def work(ids: list[str] = ids, rows: list[dict[str, Any]] = rows) -> None:
+        def clear(stale: list[dict[str, Any]] = stale) -> None:
             with transaction(conn) as tx:
-                run_query(tx, "forecast/clear_driven_by", {"ids": ids})
+                run_query(tx, "forecast/clear_stale_driven_by", {"rows": stale})
+
+        def load(rows: list[dict[str, Any]] = rows) -> None:
+            with transaction(conn) as tx:
                 run_query(tx, "load/driven_by", {"rows": rows})
 
-        with_retry(work, stats=stats)
+        with_retry(clear, stats=stats)
+        with_retry(load, stats=stats)
 
 
 @dataclass

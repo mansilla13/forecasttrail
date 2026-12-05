@@ -1,0 +1,50 @@
+id,cycle,sku,kind,magnitude,expected_driver,description,weeks,injected
+chg:2011-W30:data_revision:22079,2011-W30,22079,data_revision,0.569,lag_1|rolling_4,Simulated: late-booked wholesale order revises 22079 sales in 2011-W27..2011-W29 (last 3 known weeks) by +57%,3,True
+chg:2011-W30:data_revision:22356,2011-W30,22356,data_revision,0.368,lag_1|rolling_4,Simulated: late-booked wholesale order revises 22356 sales in 2011-W28..2011-W29 (last 2 known weeks) by +37%,2,True
+chg:2011-W30:price_change:21447,2011-W30,21447,price_change,-0.15,price,Simulated: list price of 21447 changed by -15% from 2011-W30 on,0,True
+chg:2011-W30:price_change:84077,2011-W30,84077,price_change,-0.15,price,Simulated: list price of 84077 changed by -15% from 2011-W30 on,0,True
+chg:2011-W31:data_revision:15056BL,2011-W31,15056BL,data_revision,0.546,lag_1|rolling_4,Simulated: late-booked wholesale order revises 15056BL sales in 2011-W28..2011-W30 (last 3 known weeks) by +55%,3,True
+chg:2011-W31:data_revision:47590B,2011-W31,47590B,data_revision,0.44,lag_1|rolling_4,Simulated: late-booked wholesale order revises 47590B sales in 2011-W30 (last 1 known week) by +44%,1,True
+chg:2011-W31:price_change:21485,2011-W31,21485,price_change,0.1,price,Simulated: list price of 21485 changed by +10% from 2011-W31 on,0,True
+chg:2011-W31:price_change:21314,2011-W31,21314,price_change,-0.15,price,Simulated: list price of 21314 changed by -15% from 2011-W31 on,0,True
+chg:2011-W32:data_revision:21242,2011-W32,21242,data_revision,0.434,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21242 sales in 2011-W29..2011-W31 (last 3 known weeks) by +43%,3,True
+chg:2011-W32:data_revision:21903,2011-W32,21903,data_revision,0.466,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21903 sales in 2011-W30..2011-W31 (last 2 known weeks) by +47%,2,True
+chg:2011-W32:price_change:85123A,2011-W32,85123A,price_change,0.1,price,Simulated: list price of 85123A changed by +10% from 2011-W32 on,0,True
+chg:2011-W32:price_change:35961,2011-W32,35961,price_change,0.1,price,Simulated: list price of 35961 changed by +10% from 2011-W32 on,0,True
+chg:2011-W33:data_revision:22072,2011-W33,22072,data_revision,0.597,lag_1|rolling_4,Simulated: late-booked wholesale order revises 22072 sales in 2011-W30..2011-W32 (last 3 known weeks) by +60%,3,True
+chg:2011-W33:data_revision:21154,2011-W33,21154,data_revision,0.348,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21154 sales in 2011-W31..2011-W32 (last 2 known weeks) by +35%,2,True
+chg:2011-W33:price_change:22059,2011-W33,22059,price_change,0.1,price,Simulated: list price of 22059 changed by +10% from 2011-W33 on,0,True
+chg:2011-W33:price_change:20717,2011-W33,20717,price_change,-0.15,price,Simulated: list price of 20717 changed by -15% from 2011-W33 on,0,True
+chg:2011-W34:data_revision:20682,2011-W34,20682,data_revision,0.454,lag_1|rolling_4,Simulated: late-booked wholesale order revises 20682 sales in 2011-W32..2011-W33 (last 2 known weeks) by +45%,2,True
+chg:2011-W34:data_revision:21877,2011-W34,21877,data_revision,0.575,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21877 sales in 2011-W31..2011-W33 (last 3 known weeks) by +57%,3,True
+chg:2011-W34:price_change:22088,2011-W34,22088,price_change,0.1,price,Simulated: list price of 22088 changed by +10% from 2011-W34 on,0,True
+chg:2011-W34:price_change:21913,2011-W34,21913,price_change,-0.15,price,Simulated: list price of 21913 changed by -15% from 2011-W34 on,0,True
+chg:2011-W35:data_revision:21902,2011-W35,21902,data_revision,0.374,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21902 sales in 2011-W34 (last 1 known week) by +37%,1,True
+chg:2011-W35:data_revision:15056P,2011-W35,15056P,data_revision,0.358,lag_1|rolling_4,Simulated: late-booked wholesale order revises 15056P sales in 2011-W32..2011-W34 (last 3 known weeks) by +36%,3,True
+chg:2011-W35:price_change:22196,2011-W35,22196,price_change,0.1,price,Simulated: list price of 22196 changed by +10% from 2011-W35 on,0,True
+chg:2011-W35:price_change:21137,2011-W35,21137,price_change,0.1,price,Simulated: list price of 21137 changed by +10% from 2011-W35 on,0,True
+chg:2011-W35:model_bump,2011-W35,,model_bump,,OTHER,"Simulated: model upgrade to version 2 (learning_rate=0.08, min_child_samples=10, num_leaves=63) for all forecast-set SKUs from 2011-W35 on",0,True
+chg:2011-W36:data_revision:21577,2011-W36,21577,data_revision,0.301,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21577 sales in 2011-W33..2011-W35 (last 3 known weeks) by +30%,3,True
+chg:2011-W36:data_revision:72741,2011-W36,72741,data_revision,0.346,lag_1|rolling_4,Simulated: late-booked wholesale order revises 72741 sales in 2011-W34..2011-W35 (last 2 known weeks) by +35%,2,True
+chg:2011-W36:price_change:21260,2011-W36,21260,price_change,0.1,price,Simulated: list price of 21260 changed by +10% from 2011-W36 on,0,True
+chg:2011-W36:price_change:84509A,2011-W36,84509A,price_change,0.1,price,Simulated: list price of 84509A changed by +10% from 2011-W36 on,0,True
+chg:2011-W37:data_revision:21916,2011-W37,21916,data_revision,0.554,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21916 sales in 2011-W36 (last 1 known week) by +55%,1,True
+chg:2011-W37:data_revision:22139,2011-W37,22139,data_revision,0.523,lag_1|rolling_4,Simulated: late-booked wholesale order revises 22139 sales in 2011-W34..2011-W36 (last 3 known weeks) by +52%,3,True
+chg:2011-W37:price_change:20914,2011-W37,20914,price_change,-0.15,price,Simulated: list price of 20914 changed by -15% from 2011-W37 on,0,True
+chg:2011-W37:price_change:21955,2011-W37,21955,price_change,-0.15,price,Simulated: list price of 21955 changed by -15% from 2011-W37 on,0,True
+chg:2011-W38:data_revision:21931,2011-W38,21931,data_revision,0.561,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21931 sales in 2011-W35..2011-W37 (last 3 known weeks) by +56%,3,True
+chg:2011-W38:data_revision:21544,2011-W38,21544,data_revision,0.479,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21544 sales in 2011-W35..2011-W37 (last 3 known weeks) by +48%,3,True
+chg:2011-W38:price_change:20726,2011-W38,20726,price_change,-0.15,price,Simulated: list price of 20726 changed by -15% from 2011-W38 on,0,True
+chg:2011-W38:price_change:21670,2011-W38,21670,price_change,0.1,price,Simulated: list price of 21670 changed by +10% from 2011-W38 on,0,True
+chg:2011-W39:data_revision:21497,2011-W39,21497,data_revision,0.345,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21497 sales in 2011-W37..2011-W38 (last 2 known weeks) by +34%,2,True
+chg:2011-W39:data_revision:71459,2011-W39,71459,data_revision,0.414,lag_1|rolling_4,Simulated: late-booked wholesale order revises 71459 sales in 2011-W37..2011-W38 (last 2 known weeks) by +41%,2,True
+chg:2011-W39:price_change:85062,2011-W39,85062,price_change,0.1,price,Simulated: list price of 85062 changed by +10% from 2011-W39 on,0,True
+chg:2011-W39:price_change:22029,2011-W39,22029,price_change,-0.15,price,Simulated: list price of 22029 changed by -15% from 2011-W39 on,0,True
+chg:2011-W40:data_revision:22064,2011-W40,22064,data_revision,0.491,lag_1|rolling_4,Simulated: late-booked wholesale order revises 22064 sales in 2011-W38..2011-W39 (last 2 known weeks) by +49%,2,True
+chg:2011-W40:data_revision:22179,2011-W40,22179,data_revision,0.345,lag_1|rolling_4,Simulated: late-booked wholesale order revises 22179 sales in 2011-W38..2011-W39 (last 2 known weeks) by +34%,2,True
+chg:2011-W40:price_change:21781,2011-W40,21781,price_change,0.1,price,Simulated: list price of 21781 changed by +10% from 2011-W40 on,0,True
+chg:2011-W40:price_change:21218,2011-W40,21218,price_change,-0.15,price,Simulated: list price of 21218 changed by -15% from 2011-W40 on,0,True
+chg:2011-W41:data_revision:21703,2011-W41,21703,data_revision,0.329,lag_1|rolling_4,Simulated: late-booked wholesale order revises 21703 sales in 2011-W40 (last 1 known week) by +33%,1,True
+chg:2011-W41:data_revision:85014B,2011-W41,85014B,data_revision,0.365,lag_1|rolling_4,Simulated: late-booked wholesale order revises 85014B sales in 2011-W39..2011-W40 (last 2 known weeks) by +36%,2,True
+chg:2011-W41:price_change:22171,2011-W41,22171,price_change,-0.15,price,Simulated: list price of 22171 changed by -15% from 2011-W41 on,0,True
+chg:2011-W41:price_change:21411,2011-W41,21411,price_change,-0.15,price,Simulated: list price of 21411 changed by -15% from 2011-W41 on,0,True

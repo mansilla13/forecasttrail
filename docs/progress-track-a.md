@@ -85,3 +85,74 @@
 
 `queries/README.md` not edited (new folder `forecast/`: WP3 read-back checks). No golden
 outputs yet for the new read queries (they need the committed store, WP8).
+
+## WP4 (in progress, 2026-12-05)
+
+- Milestone 1: config `[simulation]` extended (typed in `SimulationCfg`); `sim/__init__.py`
+  implemented (plan_changes, apply_changes, model_for_cycle, personas); `sim/step.py`
+  (`@build_step("simulation")`); cycles step applies the plan; queries `load/{changes,
+  change_affects,planners,overrides}` and `sim/*`. christmas_weeks re-derived from 2010 only:
+  [39, 48] (`forecast.features.elevated_season`, see ADR-0008). Tests and rebuild pending.
+- Milestone 2: `tests/test_sim.py` (14 tests) green on the fixture slice; `forecast/step.py`
+  refactored into `run_cycles` (shared by the step and tests). Real `ft build --step cycles`
+  running.
+- Milestone 3: real rebuild done. `ft build --step cycles` (plan applied) 1654 s: rewrite writes
+  were ~140 s/cycle because DELETE + MERGE of the same DRIVEN_BY edges in one transaction is
+  pathological in relate-db 1.5.0 (115.7 s vs 0.23 s as two transactions, measured on a store
+  copy). Fixed: `forecast/clear_stale_driven_by` (deletes only edges to drivers that left the
+  top-k) in its own transaction, then `load/driven_by` (replaces `forecast/clear_driven_by`).
+  `ft build --step simulation` 6.9 s; rerun byte-identical (graph snapshot + both CSVs).
+
+## WP4: Simulation (done 2026-12-05, not committed)
+
+**Built** (`stores/tmp/track-a`, FT_STORE/FT_RAW_DIR set)
+- `ft build --step cycles` with the plan applied: 108 s (first-cycle features 60 s for
+  theme_momentum; writes 0.4 s/cycle after the DRIVEN_BY fix; the first rebuild before the fix
+  took 1654 s). Forecasts and edge counts identical on a second run; additivity 2.31e-14;
+  model_version lgbm-tweedie-v1 for W30-W34, v2 from W35 (model_bump_cycle 6) on.
+- `ft build --step simulation`: 6.9 s; rerun byte-identical (graph snapshot, both CSVs).
+- Counts: Change 49 (data_revision 24, price_change 24, model_bump 1; 48 distinct SKUs),
+  IN_SOURCE 49, AFFECTS 348 (48 + 300 for the model_bump); Planner 3; Override 144
+  (christmas_booster 48, stockout_fixer 48, random_tweaker 48), MADE 144, ADJUSTS 144.
+- `data/ground_truth/changes.csv` (49 rows) and `overrides.csv` (144 rows).
+
+**Tests** `tests/test_sim.py` (14): plan determinism + counts per cycle + labels; revision
+eligibility; plan prefix independence of later cycles; apply_changes only touches its cycle and
+later (revision persists, price persists, inputs not mutated); empty pass-through; model bump
+from its cycle on (feature set fixed); persona determinism + rules + id format; planners
+labeled; stockout/christmas-line helpers; elevated_season; christmas_weeks derived from 2010
+only (real data); end-to-end on the fixture store (bump persists, cycles rerun adds no edges,
+simulation rerun identical graph + CSVs, graph == CSV == plan, sources, AFFECTS); leakage with
+changes applied (plus non-vacuity: only the changed SKUs' rows move); built-store check.
+`make check`: ruff, format, pyright clean; 235 passed.
+
+**Decisions** (ADR-0008): plan re-derived by both steps; SKUs not reused across cycles;
+revision only on SKUs that sold in the revised weeks; extra CSV columns `weeks`, `injected`;
+expected_driver `lag_1|rolling_4` kept out of the graph; revision persists in history, price
+from the last known week on, SOLD keeps original actuals; model_bump = hyper-parameters only,
+persists, AFFECTS all 300 forecast-set products, IN_SOURCE model; theme_momentum stays on
+graph SOLD (accepted); Christmas lines = CHRISTMAS theme (1 SKU in the forecast set) + 2010
+seasonal sellers (season mean >= 2x year mean); Override.simulated / Planner.simulated = true;
+reasons constant per persona; christmas_weeks [38, 50] -> [39, 48] from 2010 only.
+`plan_changes` signature: (skus, cycles, sim: SimulationCfg, *, sales=None);
+`persona_overrides`: (forecasts, cycle, sim) with extra columns (christmas_line, drop_prior).
+
+**Open (owner)**: stockout_fixer measured FVA -3.1 (hurts), and every as-of-only rule tried
+hurts. Proposed fix: make the helping persona an "informed planner" with simulated
+private information (moves the forecast part of the way toward the realized actual, with
+noise; labeled simulated, uses future data by construction) or accept and report that the
+fixer does not help. Also for WP5: the DRAFT `fva/by_planner` drops overrides whose target week
+has no SOLD row (n 43-47 of 48); missing SOLD should count as 0 units.
+
+**New queries (for plan §3)**
+
+| Query | Params | Returns |
+| --- | --- | --- |
+| `load/{changes,change_affects,planners,overrides}` | rows | (write) |
+| `sim/clear_changes`, `sim/clear_overrides` | none | (write) |
+| `sim/statistical_forecasts` | none | id, sku, cycle, target_week, horizon, value |
+| `sim/theme_skus` | theme, skus | sku |
+| `sim/changes` | none | id, kind, cycle, sku, magnitude, description, injected, sources, affects |
+| `sim/overrides` | none | id, delta_pct, reason, cycle, simulated, planners, forecasts |
+| `sim/planners` | none | name, persona, simulated, overrides |
+| `forecast/clear_stale_driven_by` (replaces `forecast/clear_driven_by`) | rows (id, drivers) | (write) |

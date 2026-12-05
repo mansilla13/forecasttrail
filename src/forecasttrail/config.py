@@ -136,9 +136,24 @@ class AnalogCfg(BaseModel):
 
 class SimulationCfg(BaseModel):
     seed: int
-    data_revisions_per_cycle: int
-    price_changes_per_cycle: int
-    model_bump_cycle: int
+    data_revisions_per_cycle: int = Field(ge=0)
+    price_changes_per_cycle: int = Field(ge=0)
+    model_bump_cycle: int  # 1-based; outside 1..cycles.count means no bump
+    revision_range: tuple[float, float]
+    revision_weeks: tuple[int, int]
+    price_deltas: list[float]
+    model_bump_version: str
+    model_bump_params: dict[str, float | int]
+    overrides_per_planner: int = Field(ge=0)
+    christmas_theme: str
+    christmas_line_ratio: float = Field(gt=0)
+    christmas_uplift: float
+    stockout_window: int = Field(ge=1)
+    stockout_drop_ratio: float = Field(ge=0)
+    stockout_min_units: float = Field(ge=0)
+    stockout_correction: float = Field(gt=0)
+    stockout_max_delta: float = Field(gt=0)
+    random_delta: float = Field(gt=0)
 
 
 class AgentCfg(BaseModel):

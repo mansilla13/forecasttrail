@@ -166,3 +166,35 @@ def build_features(
     return CycleFeatures(
         train.reset_index(drop=True), predict.reset_index(drop=True), feature_names(model)
     )
+
+
+def elevated_season(
+    sales: pd.DataFrame, skus: list[str], year: int, window: int, baseline_weeks: int
+) -> tuple[int, int]:
+    """ISO weeks (first, last) of the longest run of elevated volume in calendar `year`.
+
+    Total units of `skus` per ISO week of `year`, smoothed by a centred `window`-week rolling
+    mean, divided by the year's median weekly total; a week is elevated when its ratio exceeds
+    every ratio of ISO weeks 1..baseline_weeks (the first half of the year); the season is the
+    longest run of consecutive elevated weeks (ties: the later run). Used to derive
+    settings.model.christmas_weeks from data before the first cycle only (ADR-0008).
+    """
+    s = sales.loc[sales["sku"].isin(skus)]
+    s = s.loc[s["week_start"].dt.isocalendar().year == year]
+    total = s.groupby("week_start")["qty"].sum().sort_index()
+    weeks = pd.DatetimeIndex(total.index).isocalendar().week.to_numpy()
+    ratio = total.rolling(window, center=True, min_periods=1).mean() / total.median()
+    threshold = float(ratio.to_numpy()[weeks <= baseline_weeks].max())
+    best: tuple[int, int] = (0, -1)
+    start = None
+    flags = [*(ratio > threshold).to_numpy().tolist(), False]
+    for i, on in enumerate(flags):
+        if on and start is None:
+            start = i
+        elif not on and start is not None:
+            if i - 1 - start >= best[1] - best[0]:
+                best = (start, i - 1)
+            start = None
+    if best[1] < 0:
+        raise ValueError(f"no week of {year} exceeds the first-half level {threshold:.3f}")
+    return int(weeks[best[0]]), int(weeks[best[1]])
