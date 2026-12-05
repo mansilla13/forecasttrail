@@ -260,6 +260,16 @@ items are dropped in the design-doc order (E3c, WASM viewer, quantiles, live-fol
 Remaining: WP3 review, WP6 finish + review, WP7a finish + review, WP4 + review, WP5 + review,
 merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before Thu 10 Dec.
 
+### Main history rewritten (owner, 2026-12-05)
+
+Main was rewritten (author email → GitHub noreply) and pushed to origin; ids changed, content
+did not. Tracks still sit on the old ids. Merge procedure for each track, only when no agent is
+running in it: `git rebase --onto main <old base> track-x`, rewrite the track commits' author to
+the noreply address (`--exec 'git commit --amend --no-edit --reset-author --date=...'`), check
+`git log --format='%ae' main..track-x` shows only the noreply address, then merge.
+Old bases: track-a 706c5c9 (= main 08b6cfe), track-b f74bdcb (= main 7e6b975). track-c is
+merged; its branch still holds the old ids (don't merge it again).
+
 ### In flight (update before/after every launch)
 
 | Agent | Worktree | State at last check |
