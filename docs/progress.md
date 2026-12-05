@@ -291,7 +291,7 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| WP4 reviewer (fresh) | ft-track-a | running 5 Dec on 1aae70e (WP3+WP4 rebased --onto new main, authors noreply, `make check` 343 passed with built store) |
+| WP4 forecasting-scientist (fix round) | ft-track-a | resumed 5 Dec: review of 1aae70e PASS; adding informed planner, ADR-0011, overrides-not-in-training test, reviewer nits (goldens, config values, driver test); fresh re-review after |
 | WP6 forecasting-scientist (fix round) | ft-track-b | resumed 5 Dec: review FAIL on 9e94c86 (missing goldens for analog/curves, products, eligible, cold_start_counts) + nits; fresh re-review after |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
