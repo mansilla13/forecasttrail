@@ -260,6 +260,6 @@ merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before T
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| WP3 reviewer (fresh) | ft-track-a | resumed 5 Dec (slot 1) |
-| WP7a agent-engineer | ft-track-c | resumed 5 Dec (slot 2) |
-| WP6 forecasting-scientist | ft-track-b | queued: resume when a slot frees (stopped at lint/typecheck) |
+| WP4 forecasting-scientist | ft-track-a | running 5 Dec (slot 1); WP3 committed 6227a2b |
+| WP6 forecasting-scientist | ft-track-b | resumed 5 Dec (slot 2) |
+| WP7a reviewer (fresh) | ft-track-c | queued: next free slot; review commit c12afd5 (WP7a, rebased on main, `make check` 279 passed / 8 skipped) |

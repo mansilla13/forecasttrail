@@ -239,9 +239,16 @@ main after merge, entry in `docs/progress.md`, commit.
 | `explain/change` | sku, week, c1, c2 | driver, factor, source, changes, overrides |
 | `fva/by_planner` | none | planner, reason, n, mae_model, mae_final, fva |
 | `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, score |
-| `analog/week1` | new, launch, launch_week, launch_week_plus_1, k | sku, shared_customers, overlap |
+| `analog/week1` | new, launch, launch_week, launch_week_plus_1, k | sku, description, shared_customers, overlap |
 
 New queries add a row here in the same commit.
+
+Week ids (amended 2026-12-05, from track C): every week id (`BOUGHT.first_week`, `Cycle` ids,
+`Forecast.cycle`/`target_week`, and the `analog/week1` params `$launch_week` and
+`$launch_week_plus_1`) is a zero-padded ISO week-year string such as `"2011-W05"`, never an int.
+Queries compare week ids as strings; that is valid only because string order equals date order
+for this format (tested in track B, `tests/test_week_ids.py`). `analog/week1` returns
+`description` (agent tools need it).
 
 `Forecast` node contract (confirmed 2026-12-04; `IN_CYCLE` rule pending owner confirmation): statistical forecasts have exactly one `IN_CYCLE`, cold-start forecasts none (`FOR` + `TARGETS` + `BASED_ON`); statistical `target_week` = cycle week + horizon; `Cycle.as_of` = Sunday before the cycle week; `Override.delta_pct` is a fraction (0.2 = +20%); `OTHER` driver has no `COMPUTED_FROM` (WP5 decides how `model_bump` is explained). `id` = `sku:cycle:target_week`; `sku`, `cycle`,
 `target_week`, `horizon` (1–4 statistical; weeks since launch 1–8 cold-start), `kind`
