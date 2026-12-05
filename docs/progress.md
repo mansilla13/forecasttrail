@@ -248,9 +248,17 @@ WP3 reviewer, ~1.5 h of wall time). Work in progress survived on disk in each wo
 4. Before each launch, the "In flight" table below is updated; after each finish, it is cleared.
 5. Every agent runs on Opus 5.5 at medium effort (owner decision 5 Dec; replaces the Sonnet-for-mechanical policy).
 
-**If the limit hits:** nothing to clean up (work is on disk, uncommitted, per worktree; no
-store has a writer left open). After the reset, resume in this order: anything on track A, then
-the in-flight B/C agent. If the session itself is gone, start fresh agents from the track logs.
+**If the limit hits:** work is on disk, uncommitted on top of the committed track HEADs
+(track-a 1aae70e, track-b 9e94c86). An agent may stop mid-`ft build`/`ft eval`: first check
+`pgrep -af "ft (build|eval)"` (kill nothing without the owner), then rerun the interrupted step
+(writes are idempotent MERGEs; `ft build --step <name>` on the track store). After the reset,
+resume with SendMessage in this order: track A agent (WP4 fix round), then track B (WP6 fix
+round); each brief is in the "In flight" table and the owner-decision notes above. If the
+session itself is gone, start fresh agents from these notes plus `docs/progress-track-<x>.md`
+(the agents log milestones there). Then: fresh re-review of each round → merge B (rebase
+--onto main f74bdcb, reset authors to noreply, check `%ae`, make check, update design.md query 4
+and plan §3) → remind owner to push → merge A (same; update design.md planner section, plan §3
+rows) → remind owner to push → WP5 (brief inputs above) on main.
 
 **Priority if budget gets tight** (what to protect, in order): WP3 review/commit → WP4 → WP5
 (E1, E2, E3a) → WP7a/WP7b (`make demo` without key, two-writer test) → WP6/E4 → WP8 → WP9. Stretch
@@ -305,7 +313,7 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
 | WP4 forecasting-scientist (fix round) | ft-track-a | resumed 5 Dec: review of 1aae70e PASS; adding informed planner, ADR-0011, overrides-not-in-training test, reviewer nits (goldens, config values, driver test); fresh re-review after |
-| WP6 forecasting-scientist (fix round) | ft-track-b | resumed 5 Dec: review FAIL on 9e94c86 (missing goldens for analog/curves, products, eligible, cold_start_counts) + nits; fresh re-review after |
+| WP6 forecasting-scientist (fix round) | ft-track-b | resumed 5 Dec: review FAIL on 9e94c86 (missing goldens for analog/curves, products, eligible, cold_start_counts) + nits; plus owner adds: week1 `first_week = $launch_week`, drop launch_week_plus_1, purge gap validation_launch_to 2010-11-04 + test, rerun tuning/build/E4, ADR-0010 purge text; fresh re-review after |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
