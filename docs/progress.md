@@ -260,6 +260,23 @@ items are dropped in the design-doc order (E3c, WASM viewer, quantiles, live-fol
 Remaining: WP3 review, WP6 finish + review, WP7a finish + review, WP4 + review, WP5 + review,
 merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before Thu 10 Dec.
 
+### Owner decision 2026-12-05: four planners (WP4 fix round, queued until the WP4 review ends)
+
+1. New persona "informed planner" (simulated private information): overrides only SKU-weeks where
+   actual sales exceeded the model forecast by a margin set in settings.toml, moving the forecast
+   ~50% toward the actual with seeded multiplicative noise; 48 overrides if enough SKU-weeks
+   qualify (else report the count). Labeled in the graph (Planner.persona), CSVs and README as
+   "simulated, informed by future outcomes; positive FVA by construction".
+2. Stockout fixer stays as-is; its negative FVA is reported honestly. ADR-0011 (owner-assigned;
+   track B must not use 0011) records what was tried (4 drop definitions, 3 correction sizes,
+   all horizons) and why it hurts.
+3. Test: overrides never enter model training or features (they only adjust the final value
+   used in FVA and explanations).
+4. WP5 brief: FVA counts a missing SOLD row for the target week as 0 units (OPTIONAL MATCH +
+   coalesce), so every override is counted.
+5. At the track A merge: update the design doc's planner section.
+Fresh reviewer re-checks the change before the merge.
+
 ### Main history rewritten (owner, 2026-12-05)
 
 Main was rewritten (author email → GitHub noreply) and pushed to origin; ids changed, content
