@@ -265,7 +265,7 @@ merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before T
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
 | WP4 forecasting-scientist | ft-track-a | running 5 Dec (slot 1); WP3 committed 6227a2b |
-| WP6 forecasting-scientist | ft-track-b | resumed 5 Dec (slot 2) |
+| WP6 reviewer (fresh) | ft-track-b | running 5 Dec on 9e94c86 (WP6 committed, rebased on main f74bdcb, `make check` 341 passed with built store) |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
