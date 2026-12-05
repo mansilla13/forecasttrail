@@ -266,7 +266,6 @@ merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before T
 | --- | --- | --- |
 | WP4 forecasting-scientist | ft-track-a | running 5 Dec (slot 1); WP3 committed 6227a2b |
 | WP6 forecasting-scientist | ft-track-b | resumed 5 Dec (slot 2) |
-| WP7a re-review (fresh) | ft-track-c | running 5 Dec; first review FAIL (Bolt `tx.run` + `neo4j.Query` broke the @cli two-writer test), fixed in 43e1c15 (@cli 2 passed, `make check` 279 passed) |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
