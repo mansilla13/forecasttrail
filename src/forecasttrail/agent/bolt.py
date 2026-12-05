@@ -18,7 +18,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, LiteralString, cast
 
 import neo4j
 
@@ -46,7 +46,7 @@ def write_transaction(session: neo4j.Session, statements: Sequence[Statement]) -
     """Run named queries in one explicit transaction; commit, or roll back on any error."""
     with session.begin_transaction() as tx:
         out = [
-            [r.data() for r in tx.run(neo4j.Query(load_query(name)), params)]  # type: ignore[arg-type]
+            [r.data() for r in tx.run(cast(LiteralString, load_query(name)), params)]
             for name, params in statements
         ]
         tx.commit()

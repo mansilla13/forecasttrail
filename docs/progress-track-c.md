@@ -172,3 +172,14 @@ store is opened read-only, so it can run next to a writer. Relate's own MCP is
   is not intended.
 - Pre-existing: `tests/test_seam.py::test_cli_build_later_step_needs_store` fails in a narrow
   terminal (rich wraps the message); passes with COLUMNS=200; fails on 3dfe760 as well.
+
+## WP7a review fix round (orchestrator, 2026-12-05)
+
+Fresh review of c12afd5: FAIL, one blocking finding. `agent/bolt.py` wrapped queries in
+`neo4j.Query` for `tx.run`, which neo4j 6.4.1 rejects ("Query object is only supported for
+session.run"). The wrapper was added in the pyright cleanup after the last `@cli` run, and
+`make check` deselects `@cli`. Fix: `tx.run(cast(LiteralString, load_query(name)), params)`.
+`uv run pytest -m cli tests/test_two_writers.py`: 2 passed (14.3 s).
+Also (reviewer note 2): `run_cypher` clamps explicit `row_cap`/`timeout_s` to the [agent]
+settings (a replay file can tighten, never loosen); test added. `make check`: 279 passed,
+8 skipped, 2 deselected. Rule for later Bolt changes: rerun the `@cli` test, `make check` does not.

@@ -401,15 +401,18 @@ def run_cypher(
     row_cap: int | None = None,
     timeout_s: float | None = None,
 ) -> CypherResult:
-    """Escape hatch: one read-only Cypher query, row cap and statement timeout from [agent].
+    """Escape hatch: one read-only Cypher query, row cap and statement timeout from [agent]
+    (explicit `row_cap`/`timeout_s` are clamped to those maxima).
 
     The query is checked (cypher_guard: tokenizer + EXPLAIN plan) before it runs, then runs in
     a transaction that is always rolled back. Open `conn` with read_only=True on a store path;
     on ':memory:' the rollback-only transaction is the documented equivalent.
     """
     cfg = get_config().agent
-    cap = cfg.row_cap if row_cap is None else row_cap
-    timeout = cfg.statement_timeout_s if timeout_s is None else timeout_s
+    # Callers (e.g. a replay file) may tighten the limits, never loosen them.
+    cap = cfg.row_cap if row_cap is None else min(row_cap, cfg.row_cap)
+    max_s = cfg.statement_timeout_s
+    timeout = max_s if timeout_s is None else min(timeout_s, max_s)
     if not conn.autocommit:
         raise ToolError("run_cypher must not run inside an open transaction")
     check_read_only(conn, query)
