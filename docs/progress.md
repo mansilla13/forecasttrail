@@ -228,3 +228,38 @@ assumes); `OTHER` has no COMPUTED_FROM; `DRIVEN_BY.rank` 1–5, OTHER rank 6, OT
   C 0013–0015; new plan §3 rows reported in the track logs and added at merge time.
 - Pending owner decisions: IN_CYCLE rule for cold-start forecasts (applied, pending
   confirmation); committed `.rl` without `desc_emb` vs `.npy` side file (needed by WP8).
+
+## Usage-limit plan (2026-12-05)
+
+The 5-hour usage limit hit on 4 Dec night with 4 Opus agents running at once (tracks A/B/C +
+WP3 reviewer, ~1.5 h of wall time). Work in progress survived on disk in each worktree.
+
+**Rules from now on**
+1. At most 2 Opus agents at once. Track A (critical path WP3 → WP4 → WP5 → WP7b) always has a
+   slot; tracks B and C share the other.
+2. Resume an interrupted agent with SendMessage (it keeps its context) instead of starting a new
+   one that rereads everything. Reviewers stay fresh, but their briefs name exact files/sections.
+3. Agents append to their `docs/progress-track-<x>.md` after each milestone, so an interruption
+   leaves a written state, not only a transcript.
+4. Before each launch, the "In flight" table below is updated; after each finish, it is cleared.
+5. Sonnet only for mechanical runs (merges, doc consolidation, golden regeneration), per policy.
+
+**If the limit hits:** nothing to clean up (work is on disk, uncommitted, per worktree; no
+store has a writer left open). After the reset, resume in this order: anything on track A, then
+the in-flight B/C agent. If the session itself is gone, start fresh agents from the track logs.
+
+**Priority if budget gets tight** (what to protect, in order): WP3 review/commit → WP4 → WP5
+(E1, E2, E3a) → WP7a/WP7b (`make demo` without key, two-writer test) → WP6/E4 → WP8 → WP9. Stretch
+items are dropped in the design-doc order (E3c, WASM viewer, quantiles, live-follow terminal).
+
+**Rough budget:** a 5-hour window fits about 3–4 WP-sized Opus runs plus reviews at 2 parallel.
+Remaining: WP3 review, WP6 finish + review, WP7a finish + review, WP4 + review, WP5 + review,
+merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before Thu 10 Dec.
+
+### In flight (update before/after every launch)
+
+| Agent | Worktree | State at last check |
+| --- | --- | --- |
+| WP3 reviewer (fresh) | ft-track-a | interrupted by limit; resume |
+| WP6 forecasting-scientist | ft-track-b | interrupted at lint/typecheck; resume |
+| WP7a agent-engineer | ft-track-c | interrupted at replay/MCP tests; resume |
