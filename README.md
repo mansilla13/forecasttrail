@@ -15,6 +15,8 @@ explaining why numbers moved. ForecastTrail answers three questions with paths i
 2. **Which overrides actually helped?** Forecast value added (FVA) per planner and reason.
 3. **What will this new product sell in its first 8 weeks, and based on which products?**
    Analogs found by description similarity (vector search) and early-customer overlap (graph).
+   (Relate's cosine `SEARCH` score is `(1 + cos) / 2`, so unrelated products score 0.5; analog
+   weights use the raw cosine `2 * score - 1`, clipped at 0. See ADR-0005.)
 
 Relationships that matter: `Forecast-[:REVISES]->Forecast` (across cycles),
 `Forecast-[:DRIVEN_BY]->Driver-[:COMPUTED_FROM]->Source<-[:IN_SOURCE]-Change`,

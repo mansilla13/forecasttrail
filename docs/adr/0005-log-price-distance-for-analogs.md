@@ -32,3 +32,11 @@ price gap costs about 0.07 of cosine similarity); it is tuned on 2010 launches o
   i.e. just after launch, so on day 0 it is strictly not yet observed. We accept it as a stand-in
   for the planned list price a planner would know at launch, and say so in the README.
 - `log()` in Relate 1.5.0 is the natural log (pinned in tests/test_relate_capabilities.py).
+
+## Score scale (added 2026-12-05, WP6)
+Relate's cosine `SEARCH` score is `(1 + cos) / 2` in [0, 1]: orthogonal descriptions score 0.5.
+The ranking score keeps `sim` on this scale: it equals `0.5 + (cos + 2 * w_theme * shared_themes
+- 2 * w_price * price_dist) / 2`, so the ranking is that of a raw-cosine score with doubled
+weights; `w_theme` and `w_price` are tuned on validation launches on the `sim` scale (WP6), so no
+rescaling is needed. Curve weights (analog cold-start forecasts, E4) never use the raw score:
+they use `2 * score - 1` clipped at 0 (orthogonal analogs weigh 0, identical ones 1).

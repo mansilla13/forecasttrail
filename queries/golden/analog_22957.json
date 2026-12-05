@@ -1,0 +1,183 @@
+{
+ "launch": {
+  "sku": "22957",
+  "launch": "2011-01-14",
+  "launch_week": "2011-W02"
+ },
+ "day0": {
+  "params": {
+   "w_theme": 0.05,
+   "w_price": 0.1,
+   "k": 10
+  },
+  "rows": [
+   {
+    "sku": "35914",
+    "description": "PINK CHICK EGG WARMER + EGG CUP",
+    "sim": 0.900936,
+    "shared_themes": 1,
+    "price_dist": 0.194156,
+    "score": 0.931521
+   },
+   {
+    "sku": "22148",
+    "description": "EASTER CRAFT 4 CHICKS",
+    "sim": 0.899754,
+    "shared_themes": 1,
+    "price_dist": 0.268264,
+    "score": 0.922928
+   },
+   {
+    "sku": "85184B",
+    "description": "SET 4 EASTER DECOUPAGE OVAL BOXES",
+    "sim": 0.874856,
+    "shared_themes": 1,
+    "price_dist": 0.145712,
+    "score": 0.910284
+   },
+   {
+    "sku": "35911A",
+    "description": "MULTICOLOUR RABBIT EGG WARMER",
+    "sim": 0.874004,
+    "shared_themes": 1,
+    "price_dist": 0.194156,
+    "score": 0.904589
+   },
+   {
+    "sku": "84218",
+    "description": "BOX/12 CHICK & EGG IN BASKET",
+    "sim": 0.875552,
+    "shared_themes": 1,
+    "price_dist": 0.268264,
+    "score": 0.898726
+   },
+   {
+    "sku": "35911B",
+    "description": "PINK/FLOWER RABBIT EGG WARMER",
+    "sim": 0.8653,
+    "shared_themes": 1,
+    "price_dist": 0.194156,
+    "score": 0.895884
+   },
+   {
+    "sku": "84531B",
+    "description": "BLUE KNITTED EGG COSY",
+    "sim": 0.859505,
+    "shared_themes": 1,
+    "price_dist": 0.268264,
+    "score": 0.882678
+   },
+   {
+    "sku": "21437",
+    "description": "24 HANGING EASTER EGGS FLORAL TUB",
+    "sim": 0.868923,
+    "shared_themes": 1,
+    "price_dist": 0.385662,
+    "score": 0.880357
+   },
+   {
+    "sku": "84746",
+    "description": "PINK EASTER HENS+FLOWER",
+    "sim": 0.867429,
+    "shared_themes": 1,
+    "price_dist": 0.385662,
+    "score": 0.878863
+   },
+   {
+    "sku": "22860",
+    "description": "EASTER TIN CHICKS PINK DAISY",
+    "sim": 0.86289,
+    "shared_themes": 1,
+    "price_dist": 0.435318,
+    "score": 0.869358
+   }
+  ]
+ },
+ "week1": {
+  "params": {
+   "k": 10
+  },
+  "rows": [
+   {
+    "sku": "20715",
+    "description": "LITTLE FLOWER SHOPPER BAG",
+    "shared_customers": 1,
+    "p_customers": 1,
+    "overlap": 1.0,
+    "cosine": 0.447214
+   },
+   {
+    "sku": "20835",
+    "description": "FRENCH LATTICE CUSHION COVER",
+    "shared_customers": 1,
+    "p_customers": 1,
+    "overlap": 1.0,
+    "cosine": 0.447214
+   },
+   {
+    "sku": "37379B",
+    "description": "BLUE CHERRY BLOSSOM CUP & SAUCER",
+    "shared_customers": 1,
+    "p_customers": 3,
+    "overlap": 0.333333,
+    "cosine": 0.258199
+   },
+   {
+    "sku": "85220",
+    "description": "SMALL FAIRY CAKE FRIDGE MAGNETS",
+    "shared_customers": 1,
+    "p_customers": 4,
+    "overlap": 0.25,
+    "cosine": 0.223607
+   },
+   {
+    "sku": "22137",
+    "description": "BATHROOM SET LOVE HEART DESIGN",
+    "shared_customers": 2,
+    "p_customers": 18,
+    "overlap": 0.111111,
+    "cosine": 0.210819
+   },
+   {
+    "sku": "17014D",
+    "description": "ORIGAMI ROSE INCENSE CONES",
+    "shared_customers": 1,
+    "p_customers": 5,
+    "overlap": 0.2,
+    "cosine": 0.2
+   },
+   {
+    "sku": "37345",
+    "description": "ASSTD HEARTS DESIGN MUGS",
+    "shared_customers": 1,
+    "p_customers": 5,
+    "overlap": 0.2,
+    "cosine": 0.2
+   },
+   {
+    "sku": "37482B",
+    "description": "CUBIC MUG BLUE POLKA DOT",
+    "shared_customers": 1,
+    "p_customers": 5,
+    "overlap": 0.2,
+    "cosine": 0.2
+   },
+   {
+    "sku": "72369A",
+    "description": "PINK CLEAR GLASS CANDLE PLATE",
+    "shared_customers": 1,
+    "p_customers": 5,
+    "overlap": 0.2,
+    "cosine": 0.2
+   },
+   {
+    "sku": "84805B",
+    "description": "BLUE CLIMBING HYDRANGA ART FLOWER",
+    "shared_customers": 1,
+    "p_customers": 5,
+    "overlap": 0.2,
+    "cosine": 0.2
+   }
+  ]
+ }
+}

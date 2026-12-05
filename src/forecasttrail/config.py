@@ -88,7 +88,19 @@ class AnalogCfg(BaseModel):
     k: int
     w_theme: float
     w_price: float
-    curve_weeks: int
+    curve_weeks: int = Field(ge=2)
+    day0_pool: int = Field(ge=1)
+    week1_pool: int = Field(ge=1)
+    grid_w_theme: list[float]
+    grid_w_price: list[float]
+    grid_k: list[int]
+    grid_mix: list[float]
+    grid_shrink: list[float]
+    bootstrap_resamples: int = Field(ge=1)
+    bootstrap_seed: int
+    ci_level: float = Field(gt=0, lt=1)
+    graph_split: str
+    graph_based_on_top: int = Field(ge=1)
 
 
 class SimulationCfg(BaseModel):

@@ -1,20 +1,25 @@
 """WP6 - Cold-start forecasts from analog products (hybrid vector + graph).
 
-Rules: tune weights on validation launches only; report on test launches only;
-every analog candidate has first_sale < the new product's launch date (leakage test).
+Rules: tune weights on validation launches only; report on test launches only.
+Leakage rules (docs/plan.md): L-b, an analog is eligible only if its whole 8-week curve was known
+at the new product's launch (`curve_complete <= launch`, which implies first_sale < launch);
+L-a, week-1 customer scoring counts only BOUGHT edges with `first_week` < the launch week, for
+shared customers and for the analog's customer total. Both are enforced in queries/analog/ and
+tested in tests/test_analog.py. Method, tuning and evaluation: `forecasttrail.analog.method`.
 """
 
 from __future__ import annotations
 
-from typing import Literal
-
 import numpy as np
-import pandas as pd
-import relate
 
+from forecasttrail.analog.method import (
+    GraphReader,
+    Launch,
+    Mode,
+    cold_start_curve,
+    find_analogs,
+)
 from forecasttrail.config import get_config
-
-Mode = Literal["day0", "week1"]
 
 
 def embed_descriptions(descriptions: list[str]) -> np.ndarray:
@@ -37,11 +42,11 @@ def embed_descriptions(descriptions: list[str]) -> np.ndarray:
     return out
 
 
-def find_analogs(conn: relate.Connection, sku: str, mode: Mode, k: int) -> pd.DataFrame:
-    """Run queries/analog/<mode>.cypher; columns: sku, score, and evidence columns."""
-    raise NotImplementedError("WP6")
-
-
-def cold_start_curve(analogs: pd.DataFrame, sales: pd.DataFrame, weeks: int) -> pd.DataFrame:
-    """Similarity-weighted shape x level over the first `weeks` weeks after launch."""
-    raise NotImplementedError("WP6")
+__all__ = [
+    "GraphReader",
+    "Launch",
+    "Mode",
+    "cold_start_curve",
+    "embed_descriptions",
+    "find_analogs",
+]

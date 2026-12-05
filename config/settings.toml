@@ -60,6 +60,20 @@ k = 10
 w_theme = 0.05
 w_price = 0.10                             # per unit of |log(launch price ratio)| (ADR-0005)
 curve_weeks = 8
+# WP6 (E4). k, w_theme, w_price above are defaults for ad-hoc analog search; the build step and
+# E4 re-tune them (and k_week1, mix) on validation launches only, over the grids below.
+day0_pool = 50                             # candidates re-ranked; = SEARCH LIMIT in analog/day0.cypher
+week1_pool = 200                           # customer-graph candidates per launch (analog/week1 $k)
+grid_w_theme = [0.0, 0.025, 0.05, 0.1, 0.2]
+grid_w_price = [0.0, 0.05, 0.1, 0.2, 0.4]
+grid_k = [3, 5, 10, 20]                    # day0 k, week1 k and vector-only kNN k
+grid_mix = [0.0, 0.25, 0.5, 0.75, 1.0]     # week-1 analog score: (1-mix)*day0 + mix*customer
+grid_shrink = [0.0, 0.25, 0.5, 0.75, 1.0]  # week-1 level, log1p blend: 0 = day-0 level, 1 = exact rescale
+bootstrap_resamples = 2000                 # E4 CIs: resample test launches with replacement
+bootstrap_seed = 2026
+ci_level = 0.95
+graph_split = "test"                       # launches that get cold-start Forecasts in the graph
+graph_based_on_top = 5                     # BASED_ON edges per cold-start Forecast (top analogs)
 
 [simulation]
 seed = 7
