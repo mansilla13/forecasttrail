@@ -13,6 +13,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from forecasttrail.agent.demo import demo
 from forecasttrail.config import get_config, get_secrets
 from forecasttrail.graph import apply_schema, open_store, run_query
 from forecasttrail.graph.build import StoreExistsError, prepare_store_path
@@ -29,6 +30,7 @@ from forecasttrail.steps import (
 )
 
 app = typer.Typer(help="ForecastTrail: forecasts that explain themselves (Relate by Neo4j).")
+app.command()(demo)
 console = Console()
 
 RELATE_PIN = "1.5.0"

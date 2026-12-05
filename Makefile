@@ -79,7 +79,9 @@ agent: ## Interactive planner agent (needs a key in .env)
 	$(RUN) ft agent
 
 .PHONY: serve
-serve: ## relate serve: Bolt 7687, HTTP 7474, MCP 7475 on the working store
+serve: ## relate serve: Bolt 7687, HTTP 7474, MCP 7475 on the working store (auth: FT_BOLT_TOKEN)
+	@AUTH="$$($(RUN) python -m forecasttrail.agent.bolt auth)"; \
+	if [ -n "$$AUTH" ]; then export RELATE_AUTH="$$AUTH"; fi; \
 	relate serve --database $(STORE_DIR) --bolt 7687 --http 7474 --mcp 7475
 
 .PHONY: writers

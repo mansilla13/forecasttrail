@@ -1,0 +1,21 @@
+{
+  "format": "forecasttrail.replay/v1",
+  "agent": "override",
+  "model": "hand-written (fixture)",
+  "recorded_at": "2026-12-04T18:05:00Z",
+  "context": {"planner": "Sam"},
+  "prompt": "Apply your persona's rule to the latest cycle.",
+  "tool_calls": [
+    {
+      "tool": "planner_profile",
+      "args": {},
+      "result": {"planner": "Sam", "persona": "sandbagger (simulated)"}
+    },
+    {
+      "tool": "record_override",
+      "args": {"sku": "85123A", "target_week": "2011-W33", "delta_pct": -0.1, "reason": "stock risk"},
+      "result": {"override_id": "ovr:Sam:85123A:2011-W31:2011-W33", "forecast_id": "85123A:2011-W31:2011-W33", "cycle": "2011-W31", "sku": "85123A", "target_week": "2011-W33", "planner": "Sam", "delta_pct": -0.1, "reason": "stock risk", "value": 18.356799, "adjusted_value": 16.5211191, "retries": 0}
+    }
+  ],
+  "answer": "As Sam (sandbagger, simulated) I cut 85123A for 2011-W33 by 10% (stock risk)."
+}

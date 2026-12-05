@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tomllib
 from collections.abc import Mapping
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -98,8 +99,12 @@ class SimulationCfg(BaseModel):
 
 
 class AgentCfg(BaseModel):
-    row_cap: int
-    statement_timeout_s: float
+    row_cap: int = Field(ge=1)
+    statement_timeout_s: float = Field(gt=0)
+    override_delta_min: float = Field(ge=-1)
+    override_delta_max: float = Field(gt=0)
+    bolt_user: str
+    analog_text_launch: date
 
 
 class GraphCfg(BaseModel):

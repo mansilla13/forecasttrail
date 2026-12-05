@@ -70,6 +70,10 @@ model_bump_cycle = 6
 [agent]
 row_cap = 100
 statement_timeout_s = 5
+override_delta_min = -0.9                  # record_override bounds; delta_pct is a fraction (0.2 = +20%)
+override_delta_max = 2.0
+bolt_user = "neo4j"                        # `relate serve --auth bolt_user:FT_BOLT_TOKEN` (token from .env)
+analog_text_launch = "2011-12-31"          # find_analogs(description=...): eligibility date (curve known by then)
 
 [graph]
 # Write-conflict retry (graph.with_retry; embedded and Bolt writers). 4 Dec spike: 3 attempts
