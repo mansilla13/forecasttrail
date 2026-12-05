@@ -51,6 +51,8 @@ version = "1"                              # Cycle.model_version = "lgbm-<object
 season_length = 52                         # lag_<season_length> is aligned to the target week
 christmas_weeks = [39, 48]                 # ISO weeks (inclusive) of the Christmas-season flag;
                                            # derived from 2010 data only (ADR-0008)
+christmas_derivation_window = 5            # elevated_season: centred rolling-mean window (weeks)
+christmas_derivation_baseline_weeks = 26   # elevated = above every level of ISO weeks 1..N
 theme_momentum_weeks = 4                   # window of features/theme_momentum (weeks up to the origin)
 n_estimators = 300
 learning_rate = 0.05
@@ -112,6 +114,12 @@ stockout_min_units = 20                    # prior mean (units/week) needed to f
 stockout_correction = 0.5                  # share of the gap to the prior mean the planner adds
 stockout_max_delta = 0.5
 random_delta = 0.10                        # random tweaker: +-10%
+stockout_min_delta = 0.01                  # stockout fixer skips SKUs needing a smaller correction
+# informed_planner: SIMULATED private information (reads realized actuals; positive FVA by
+# construction). Overrides only forecasts whose actual >= (1 + threshold) x forecast.
+informed_threshold = 0.5
+informed_fraction = 0.5                    # moves the forecast this share of the way to the actual
+informed_noise = 0.2                       # sigma of the lognormal multiplicative noise on the move
 
 [agent]
 row_cap = 100

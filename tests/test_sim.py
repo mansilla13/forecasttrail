@@ -7,6 +7,7 @@ simulated node labeled, apply_changes only touches its cycle (and later, as inte
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, timedelta
@@ -32,8 +33,10 @@ from forecasttrail.sim import (
     OVERRIDE_COLUMNS,
     apply_changes,
     christmas_lines,
+    informed_candidates,
     model_for_cycle,
     no_changes,
+    override_fva,
     persona_overrides,
     plan_changes,
     planners,
@@ -209,6 +212,7 @@ def _persona_frame(cycle: str) -> pd.DataFrame:
                     "value": 10.0 + i,
                     "christmas_line": i < 3,
                     "drop_prior": 40.0 if 3 <= i < 6 else np.nan,
+                    "actual": (10.0 + i) * (3.0 if 6 <= i < 10 else 1.0),
                 }
             )
     return pd.DataFrame(rows)
@@ -227,10 +231,10 @@ def test_persona_overrides_seeded_and_follow_the_personas() -> None:
     assert set(a["forecast_id"]) <= set(fc["id"])
     assert (a["simulated"] == True).all()  # noqa: E712
     assert a["reason"].str.startswith("Simulated: ").all()
-    assert a["persona"].str.startswith("simulated: ").all()
+    assert a["persona"].str.startswith("simulated").all()
     counts = a.groupby(["cycle", "planner"]).size()
     assert (counts == SIM.overrides_per_planner).all()
-    assert len(counts) == 3 * 3
+    assert len(counts) == 4 * 3
     by = {p: a.loc[a["planner"] == p] for p in a["planner"].unique()}
     xmas = by["christmas_booster"]
     assert xmas["sku"].isin(SKUS[:3]).all() and (xmas["delta_pct"] == SIM.christmas_uplift).all()
@@ -238,12 +242,26 @@ def test_persona_overrides_seeded_and_follow_the_personas() -> None:
     assert fix["sku"].isin(SKUS[3:6]).all()
     assert ((fix["delta_pct"] > 0) & (fix["delta_pct"] <= SIM.stockout_max_delta)).all()
     assert set(by["random_tweaker"]["delta_pct"].abs()) == {SIM.random_delta}
+    informed = by["informed_planner"]
+    assert informed["sku"].isin(SKUS[6:10]).all()  # only forecasts the actual beat by >= 50%
+    assert (informed["delta_pct"] > 0).all()
+    assert "positive FVA by construction" in informed["persona"].iloc[0]
+    # adding informed_planner (drawn last) leaves the three design personas' picks unchanged
+    three = a.loc[a["planner"] != "informed_planner"]
+    no_info = fc.assign(actual=0.0)
+    c = pd.concat([persona_overrides(no_info, x, SIM) for x in CYCLES[:3]], ignore_index=True)
+    assert_frame_equal(three.reset_index(drop=True), c)
+    # FVA (missing SOLD = 0): the informed planner helps by construction
+    fva = override_fva(a, fc).set_index("planner")
+    assert fva.loc["informed_planner", "fva"] > 0
+    assert int(fva["n"].sum()) == len(a)
+    assert informed_candidates(fc, SIM) == 4 * 4 * 3
 
 
 def test_planners_are_labeled_simulated() -> None:
     people = planners(SIM)
-    assert len(people) == 3 and len({p.name for p in people}) == 3
-    assert all(p.persona.startswith("simulated:") for p in people)
+    assert len(people) == 4 and len({p.name for p in people}) == 4
+    assert all(p.persona.startswith("simulated") for p in people)
     assert all(p.reason.startswith("Simulated:") for p in people)
 
 
@@ -301,7 +319,9 @@ def test_christmas_weeks_derived_from_2010_only() -> None:
     skus = pd.read_parquet(paths["forecast_set"])["sku"].astype(str).tolist()
     year = planning_cycles(CFG.cycles, CFG.model)[0].as_of.year - 1
     sales = sales.loc[sales["week_start"] < pd.Timestamp(year + 1, 1, 1)]  # nothing after 2010
-    assert elevated_season(sales, skus, year, 5, 26) == tuple(CFG.model.christmas_weeks)
+    m = CFG.model
+    window, baseline = m.christmas_derivation_window, m.christmas_derivation_baseline_weeks
+    assert elevated_season(sales, skus, year, window, baseline) == tuple(m.christmas_weeks)
 
 
 # ---------------------------------------------------------------- store (fixture slice)
@@ -376,7 +396,7 @@ def test_simulation_end_to_end_and_seeded_rerun_identical(
     assert len(per_cycle) == 2 * len(results)
 
     people = pd.DataFrame(first["sim/planners"])  # type: ignore[arg-type]
-    assert len(people) == 3 and people["persona"].str.startswith("simulated:").all()
+    assert len(people) == 4 and people["persona"].str.startswith("simulated").all()
     ovr = pd.DataFrame(first["sim/overrides"])  # type: ignore[arg-type]
     csv_ovr = pd.read_csv(a / OVERRIDES_CSV)
     assert set(ovr["id"]) == set(csv_ovr["id"]) and len(ovr) == len(csv_ovr) > 0
@@ -456,3 +476,78 @@ def test_built_store_simulation(built_store: relate.Connection) -> None:
     assert set(summary.loc[bumped, "model_version"]).isdisjoint(
         summary.loc[~bumped, "model_version"]
     )
+
+
+# ---------------------------------------------------------------- overrides stay out of the model
+
+
+def test_overrides_never_enter_features_or_training(
+    forecast_inputs: ForecastInputs, forecast_store: StoreFactory, tmp_path: Path
+) -> None:
+    """Overrides only adjust the final value used in FVA and explanations: cycles rerun on a
+    store holding overrides give the same features and forecasts as without them, and no
+    feature/training code path or forecast query reads Override or ADJUSTS."""
+    inp = forecast_inputs
+    cfg = _sim_cfg(inp)
+    conn = forecast_store(None)
+    stats = RetryStats()
+    plan, results = run_cycles(conn, cfg, inp.sales, inp.prices, inp.skus, stats)
+    before = pd.DataFrame(run_query(conn, "forecast/additivity")).sort_values(
+        "id", ignore_index=True
+    )
+    last = results[-1].cycle
+    feats_before = cycle_features(
+        conn, last, inp.sales, inp.prices, skus=inp.skus, cfg=cfg, changes=plan
+    )
+
+    sim = run_simulation(conn, inp.sales, inp.prices, inp.skus, cfg, tmp_path, stats)
+    assert len(sim.overrides) > 0
+    feats_after = cycle_features(
+        conn, last, inp.sales, inp.prices, skus=inp.skus, cfg=cfg, changes=plan
+    )
+    assert_frame_equal(feats_after.train, feats_before.train)
+    assert_frame_equal(feats_after.predict, feats_before.predict)
+    run_cycles(conn, cfg, inp.sales, inp.prices, inp.skus, stats)
+    after = pd.DataFrame(run_query(conn, "forecast/additivity")).sort_values(
+        "id", ignore_index=True
+    )
+    assert_frame_equal(after, before)  # identical forecasts with overrides in the store
+    assert len(run_query(conn, "sim/overrides")) == len(sim.overrides)  # cycles keep overrides
+
+    root = Path(__file__).resolve().parents[1]
+    model_paths = [
+        *sorted((root / "src/forecasttrail/forecast").glob("*.py")),
+        *sorted((root / "queries/features").glob("*.cypher")),
+        *sorted((root / "queries/forecast").glob("*.cypher")),
+        *(
+            root / "queries/load" / f"{q}.cypher"
+            for q in ("cycles", "forecasts", "driven_by", "revises")
+        ),
+    ]
+    for path in model_paths:
+        text = path.read_text()
+        assert "Override" not in text and "ADJUSTS" not in text, path
+
+
+# ---------------------------------------------------------------- goldens (built store)
+
+GOLDEN_DIR = CFG.paths.queries_dir / "golden"
+
+
+def _approx(rows: list[dict]) -> list[dict]:
+    return [
+        {k: (pytest.approx(v, rel=1e-9) if isinstance(v, float) else v) for k, v in r.items()}
+        for r in rows
+    ]
+
+
+@pytest.mark.parametrize("name", sorted(p.stem for p in GOLDEN_DIR.glob("sim_*.json")))
+def test_built_store_sim_goldens(built_store: relate.Connection, name: str) -> None:
+    """queries/golden/sim_*.json: {query, params, limit, total, rows}: the first `limit` rows of
+    the query on the built track-A store (after `ft build --step simulation`)."""
+    golden = json.loads((GOLDEN_DIR / f"{name}.json").read_text())
+    if not run_query(built_store, "sim/planners"):
+        pytest.skip("no simulation in the built store (run `ft build --step simulation`)")
+    rows = run_query(built_store, golden["query"], golden["params"])
+    assert len(rows) == golden["total"]
+    assert rows[: golden["limit"]] == _approx(golden["rows"])

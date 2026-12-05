@@ -270,6 +270,30 @@ def change_sources(changes: pd.DataFrame) -> list[str]:
 # ---------------------------------------------------------------- planner personas
 
 
+def informed_candidates(forecasts: pd.DataFrame, sim: SimulationCfg) -> int:
+    """Forecasts qualifying for informed_planner: actual >= (1 + informed_threshold) x value."""
+    return int((forecasts["actual"] >= (1.0 + sim.informed_threshold) * forecasts["value"]).sum())
+
+
+def override_fva(overrides: pd.DataFrame, forecasts: pd.DataFrame) -> pd.DataFrame:
+    """FVA per planner (owner rule: a missing SOLD row = 0 units, so every override counts).
+
+    overrides: OVERRIDE_COLUMNS; forecasts: id, value, actual. Returns planner, n, mae_model,
+    mae_final, fva (= mae_model - mae_final; positive = the override helped).
+    """
+    m = overrides.merge(
+        forecasts[["id", "value", "actual"]], left_on="forecast_id", right_on="id", how="left"
+    )
+    final = m["value"] * (1.0 + m["delta_pct"])
+    m = m.assign(err_model=(m["value"] - m["actual"]).abs(), err_final=(final - m["actual"]).abs())
+    g = m.groupby("planner", sort=True)
+    out = pd.DataFrame(
+        {"n": g.size(), "mae_model": g["err_model"].mean(), "mae_final": g["err_final"].mean()}
+    )
+    out["fva"] = out["mae_model"] - out["mae_final"]
+    return out.reset_index()
+
+
 @dataclass(frozen=True)
 class Planner:
     name: str
@@ -278,8 +302,9 @@ class Planner:
 
 
 def planners(sim: SimulationCfg) -> list[Planner]:
-    """The three simulated planner personas (design doc "Synthetic planners")."""
-    up, rnd = sim.christmas_uplift, sim.random_delta
+    """The simulated planner personas: the design doc's three "Synthetic planners" plus
+    informed_planner (owner decision 2026-12-05), which reads realized actuals."""
+    up, rnd, frac = sim.christmas_uplift, sim.random_delta, sim.informed_fraction
     return [
         Planner(
             "christmas_booster",
@@ -295,6 +320,13 @@ def planners(sim: SimulationCfg) -> list[Planner]:
             "random_tweaker",
             f"simulated: random +-{rnd:.0%} tweaks (expected neutral)",
             f"Simulated: random +-{rnd:.0%} tweak",
+        ),
+        Planner(
+            "informed_planner",
+            "simulated, informed by future outcomes; positive FVA by construction: moves "
+            f"~{frac:.0%} of the way toward the realized actual where it beat the forecast by "
+            f">= {sim.informed_threshold:.0%}",
+            "Simulated: informed by future outcomes (positive FVA by construction)",
         ),
     ]
 
@@ -350,18 +382,24 @@ def persona_overrides(forecasts: pd.DataFrame, cycle: str, sim: SimulationCfg) -
 
     forecasts: the cycle's statistical forecasts with columns id, sku, cycle, target_week,
     horizon, value, christmas_line (bool), drop_prior (prior mean units, NaN unless the SKU has
-    a stockout-like drop at the cycle). Each planner picks up to `overrides_per_planner`
+    a stockout-like drop at the cycle), actual (units sold in the target week, 0 when there is no
+    SOLD row; read only by informed_planner). Each planner picks up to `overrides_per_planner`
     forecasts of the cycle (seeded by seed and cycle; never one another planner already took):
     - christmas_booster: Christmas-themed lines, delta = +christmas_uplift;
     - stockout_fixer: drop SKUs, delta = stockout_correction x (prior / value - 1), capped at
       stockout_max_delta; skipped when the model already forecasts >= the prior level;
-    - random_tweaker: any forecast, delta = +-random_delta.
+    - random_tweaker: any forecast, delta = +-random_delta;
+    - informed_planner (SIMULATED private information, positive FVA by construction): forecasts
+      whose actual >= (1 + informed_threshold) x value, delta = informed_fraction x
+      (actual / value - 1) x lognormal(0, informed_noise).
+    Planners draw in that order from one seeded stream, so adding a later planner never changes
+    an earlier planner's picks.
     Override id = "ovr:<planner>:<forecast id>" (shared with track C's record_override).
     """
     rows = forecasts.loc[forecasts["cycle"] == cycle].sort_values("id", ignore_index=True)
     rng = _cycle_rng(sim.seed, cycle)
     n = sim.overrides_per_planner
-    christmas, stockout, tweaker = planners(sim)
+    christmas, stockout, tweaker, informed = planners(sim)
     taken: set[str] = set()
     out: list[dict[str, Any]] = []
 
@@ -397,11 +435,17 @@ def persona_overrides(forecasts: pd.DataFrame, cycle: str, sim: SimulationCfg) -
 
     gap = sim.stockout_correction * (rows["drop_prior"] / rows["value"] - 1.0)
     fix = rows.assign(delta=gap.clip(upper=sim.stockout_max_delta))
-    chosen = pick(fix.loc[fix["drop_prior"].notna() & (fix["delta"] >= 0.01)])
+    chosen = pick(fix.loc[fix["drop_prior"].notna() & (fix["delta"] >= sim.stockout_min_delta)])
     emit(stockout, chosen, chosen["delta"].tolist())
 
     chosen = pick(rows)
     signs = rng.choice([-1.0, 1.0], size=len(chosen))
     emit(tweaker, chosen, (sim.random_delta * signs).tolist())
+
+    ratio = rows["actual"] / rows["value"]
+    chosen = pick(rows.loc[(ratio >= 1.0 + sim.informed_threshold).to_numpy()])
+    noise = rng.lognormal(0.0, sim.informed_noise, size=len(chosen))
+    move = sim.informed_fraction * (chosen["actual"] / chosen["value"] - 1.0)
+    emit(informed, chosen, (move.to_numpy() * noise).tolist())
 
     return pd.DataFrame(out, columns=pd.Index(OVERRIDE_COLUMNS))

@@ -1,0 +1,32 @@
+{
+  "limit": 10,
+  "params": {},
+  "query": "sim/planners",
+  "rows": [
+    {
+      "name": "christmas_booster",
+      "overrides": 48,
+      "persona": "simulated: adds +20% to Christmas-themed lines (expected to hurt accuracy)",
+      "simulated": true
+    },
+    {
+      "name": "informed_planner",
+      "overrides": 48,
+      "persona": "simulated, informed by future outcomes; positive FVA by construction: moves ~50% of the way toward the realized actual where it beat the forecast by >= 50%",
+      "simulated": true
+    },
+    {
+      "name": "random_tweaker",
+      "overrides": 48,
+      "persona": "simulated: random +-10% tweaks (expected neutral)",
+      "simulated": true
+    },
+    {
+      "name": "stockout_fixer",
+      "overrides": 48,
+      "persona": "simulated: corrects SKUs with a recent stockout-like drop (expected to help)",
+      "simulated": true
+    }
+  ],
+  "total": 4
+}

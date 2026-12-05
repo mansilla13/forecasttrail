@@ -1,0 +1,73 @@
+{
+  "limit": 5,
+  "params": {},
+  "query": "sim/overrides",
+  "rows": [
+    {
+      "cycle": "2011-W31",
+      "delta_pct": 0.2,
+      "forecasts": [
+        "20829:2011-W31:2011-W35"
+      ],
+      "id": "ovr:christmas_booster:20829:2011-W31:2011-W35",
+      "planners": [
+        "christmas_booster"
+      ],
+      "reason": "Simulated: Christmas uplift +20%",
+      "simulated": true
+    },
+    {
+      "cycle": "2011-W34",
+      "delta_pct": 0.2,
+      "forecasts": [
+        "20961:2011-W34:2011-W35"
+      ],
+      "id": "ovr:christmas_booster:20961:2011-W34:2011-W35",
+      "planners": [
+        "christmas_booster"
+      ],
+      "reason": "Simulated: Christmas uplift +20%",
+      "simulated": true
+    },
+    {
+      "cycle": "2011-W37",
+      "delta_pct": 0.2,
+      "forecasts": [
+        "20963:2011-W37:2011-W40"
+      ],
+      "id": "ovr:christmas_booster:20963:2011-W37:2011-W40",
+      "planners": [
+        "christmas_booster"
+      ],
+      "reason": "Simulated: Christmas uplift +20%",
+      "simulated": true
+    },
+    {
+      "cycle": "2011-W40",
+      "delta_pct": 0.2,
+      "forecasts": [
+        "20963:2011-W40:2011-W41"
+      ],
+      "id": "ovr:christmas_booster:20963:2011-W40:2011-W41",
+      "planners": [
+        "christmas_booster"
+      ],
+      "reason": "Simulated: Christmas uplift +20%",
+      "simulated": true
+    },
+    {
+      "cycle": "2011-W31",
+      "delta_pct": 0.2,
+      "forecasts": [
+        "20978:2011-W31:2011-W34"
+      ],
+      "id": "ovr:christmas_booster:20978:2011-W31:2011-W34",
+      "planners": [
+        "christmas_booster"
+      ],
+      "reason": "Simulated: Christmas uplift +20%",
+      "simulated": true
+    }
+  ],
+  "total": 192
+}

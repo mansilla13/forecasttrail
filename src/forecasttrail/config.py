@@ -73,6 +73,8 @@ class ModelCfg(BaseModel):
     version: str
     season_length: int = Field(ge=2)
     christmas_weeks: tuple[int, int]
+    christmas_derivation_window: int = Field(ge=1)
+    christmas_derivation_baseline_weeks: int = Field(ge=1, le=52)
     theme_momentum_weeks: int = Field(ge=1)
     n_estimators: int = Field(ge=1)
     learning_rate: float = Field(gt=0)
@@ -154,6 +156,10 @@ class SimulationCfg(BaseModel):
     stockout_correction: float = Field(gt=0)
     stockout_max_delta: float = Field(gt=0)
     random_delta: float = Field(gt=0)
+    stockout_min_delta: float = Field(ge=0)
+    informed_threshold: float = Field(ge=0)
+    informed_fraction: float = Field(gt=0, le=1)
+    informed_noise: float = Field(ge=0)
 
 
 class AgentCfg(BaseModel):

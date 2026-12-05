@@ -1,0 +1,53 @@
+{
+  "limit": 5,
+  "params": {},
+  "query": "sim/statistical_forecasts",
+  "rows": [
+    {
+      "actual": 943,
+      "cycle": "2011-W30",
+      "horizon": 1,
+      "id": "15036:2011-W30:2011-W31",
+      "sku": "15036",
+      "target_week": "2011-W31",
+      "value": 593.2918758617102
+    },
+    {
+      "actual": 268,
+      "cycle": "2011-W30",
+      "horizon": 2,
+      "id": "15036:2011-W30:2011-W32",
+      "sku": "15036",
+      "target_week": "2011-W32",
+      "value": 479.0970036515131
+    },
+    {
+      "actual": 60,
+      "cycle": "2011-W30",
+      "horizon": 3,
+      "id": "15036:2011-W30:2011-W33",
+      "sku": "15036",
+      "target_week": "2011-W33",
+      "value": 340.3876704387295
+    },
+    {
+      "actual": 60,
+      "cycle": "2011-W30",
+      "horizon": 4,
+      "id": "15036:2011-W30:2011-W34",
+      "sku": "15036",
+      "target_week": "2011-W34",
+      "value": 473.3824114851501
+    },
+    {
+      "actual": 268,
+      "cycle": "2011-W31",
+      "horizon": 1,
+      "id": "15036:2011-W31:2011-W32",
+      "sku": "15036",
+      "target_week": "2011-W32",
+      "value": 508.9295934886307
+    }
+  ],
+  "total": 14400
+}

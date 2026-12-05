@@ -29,6 +29,8 @@ from forecasttrail.sim import (
     apply_changes,
     change_sources,
     christmas_lines,
+    informed_candidates,
+    override_fva,
     persona_overrides,
     plan_changes,
     planners,
@@ -45,6 +47,8 @@ class SimResult:
     changes: pd.DataFrame
     overrides: pd.DataFrame
     planners: pd.DataFrame
+    fva: pd.DataFrame  # sim.override_fva (missing SOLD = 0 units)
+    informed_candidates: int  # forecasts qualifying for informed_planner (all cycles)
     seconds: float
 
 
@@ -92,7 +96,8 @@ def persona_inputs(  # noqa: PLR0917
     skus: list[str],
     cfg: ProjectConfig,
 ) -> pd.DataFrame:
-    """Statistical forecasts from the graph + christmas_line and drop_prior (as known at the
+    """Statistical forecasts from the graph (with actual: target-week units, 0 without SOLD)
+    + christmas_line and drop_prior (as known at the
     forecast's cycle, with the cycle's simulated changes applied)."""
     sim = cfg.simulation
     fc = pd.DataFrame(run_query(conn, "sim/statistical_forecasts"))
@@ -164,7 +169,9 @@ def run_simulation(  # noqa: PLR0917
     out_dir.mkdir(parents=True, exist_ok=True)
     changes.to_csv(out_dir / CHANGES_CSV, index=False, lineterminator="\n")
     overrides.to_csv(out_dir / OVERRIDES_CSV, index=False, lineterminator="\n")
-    return SimResult(changes, overrides, people, time.perf_counter() - t0)
+    fva = override_fva(overrides, fc)
+    n_informed = informed_candidates(fc, sim)
+    return SimResult(changes, overrides, people, fva, n_informed, time.perf_counter() - t0)
 
 
 def read_changes_csv(path: Path) -> pd.DataFrame:
@@ -211,7 +218,7 @@ def check_simulation(conn: relate.Connection, out_dir: Path) -> SimCheck:
             if r["simulated"] and (len(r["planners"]) != 1 or len(r["forecasts"]) != 1)
         ),
         unlabeled_planners=sum(
-            1 for r in people if not str(r["persona"] or "").startswith("simulated:")
+            1 for r in people if not str(r["persona"] or "").startswith("simulated")
         ),
     )
 
@@ -234,7 +241,20 @@ def simulation(ctx: BuildContext) -> bool:
     for planner, n in res.overrides["planner"].value_counts().sort_index().items():
         table.add_row(f"Override by {planner}", str(n))
     table.add_row("Planner", str(len(res.planners)))
+    table.add_row("informed_planner qualifying forecasts", str(res.informed_candidates))
     console.print(table)
+    fva = Table(title="Override FVA per SIMULATED planner (missing SOLD = 0 units; scratch)")
+    for col in ("Planner", "n", "MAE model", "MAE final", "FVA"):
+        fva.add_column(col, justify="left" if col == "Planner" else "right")
+    for r in res.fva.to_dict("records"):
+        fva.add_row(
+            str(r["planner"]),
+            str(r["n"]),
+            f"{r['mae_model']:.2f}",
+            f"{r['mae_final']:.2f}",
+            f"{r['fva']:+.2f}",
+        )
+    console.print(fva)
     console.print(
         f"Wrote {cfg.paths.ground_truth_dir / CHANGES_CSV} and "
         f"{cfg.paths.ground_truth_dir / OVERRIDES_CSV}. Check: {check}. "

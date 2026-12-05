@@ -1,0 +1,73 @@
+{
+  "limit": 5,
+  "params": {},
+  "query": "sim/changes",
+  "rows": [
+    {
+      "affects": 1,
+      "cycle": "2011-W30",
+      "description": "Simulated: late-booked wholesale order revises 22079 sales in 2011-W27..2011-W29 (last 3 known weeks) by +57%",
+      "id": "chg:2011-W30:data_revision:22079",
+      "injected": true,
+      "kind": "data_revision",
+      "magnitude": 0.569,
+      "sku": "22079",
+      "sources": [
+        "sales_history"
+      ]
+    },
+    {
+      "affects": 1,
+      "cycle": "2011-W30",
+      "description": "Simulated: late-booked wholesale order revises 22356 sales in 2011-W28..2011-W29 (last 2 known weeks) by +37%",
+      "id": "chg:2011-W30:data_revision:22356",
+      "injected": true,
+      "kind": "data_revision",
+      "magnitude": 0.368,
+      "sku": "22356",
+      "sources": [
+        "sales_history"
+      ]
+    },
+    {
+      "affects": 1,
+      "cycle": "2011-W30",
+      "description": "Simulated: list price of 21447 changed by -15% from 2011-W30 on",
+      "id": "chg:2011-W30:price_change:21447",
+      "injected": true,
+      "kind": "price_change",
+      "magnitude": -0.15,
+      "sku": "21447",
+      "sources": [
+        "price_list"
+      ]
+    },
+    {
+      "affects": 1,
+      "cycle": "2011-W30",
+      "description": "Simulated: list price of 84077 changed by -15% from 2011-W30 on",
+      "id": "chg:2011-W30:price_change:84077",
+      "injected": true,
+      "kind": "price_change",
+      "magnitude": -0.15,
+      "sku": "84077",
+      "sources": [
+        "price_list"
+      ]
+    },
+    {
+      "affects": 1,
+      "cycle": "2011-W31",
+      "description": "Simulated: late-booked wholesale order revises 15056BL sales in 2011-W28..2011-W30 (last 3 known weeks) by +55%",
+      "id": "chg:2011-W31:data_revision:15056BL",
+      "injected": true,
+      "kind": "data_revision",
+      "magnitude": 0.546,
+      "sku": "15056BL",
+      "sources": [
+        "sales_history"
+      ]
+    }
+  ],
+  "total": 49
+}

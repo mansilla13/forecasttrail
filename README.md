@@ -70,6 +70,12 @@ Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` (or set `FT_LLM_PROVID
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `data/LICENSE` for the changes made.
   Planning events (data revisions, price changes, planner overrides) are **simulated** by this
   project and labeled as such.
+- Simulated planners (`Planner.persona`, `data/ground_truth/overrides.csv`): a Christmas booster,
+  a stockout fixer, a random tweaker and an **informed planner**. The informed planner is
+  simulated, informed by future outcomes; positive FVA by construction: it only adjusts forecasts
+  that the realized sales beat by a wide margin, and moves them part of the way toward the
+  actual. It shows what FVA looks like for a planner with real private information; the other
+  three use only data known at the cycle (see ADR-0008 and ADR-0011).
 
 ---
 

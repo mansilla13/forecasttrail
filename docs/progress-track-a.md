@@ -156,3 +156,44 @@ has no SOLD row (n 43-47 of 48); missing SOLD should count as 0 units.
 | `sim/overrides` | none | id, delta_pct, reason, cycle, simulated, planners, forecasts |
 | `sim/planners` | none | name, persona, simulated, overrides |
 | `forecast/clear_stale_driven_by` (replaces `forecast/clear_driven_by`) | rows (id, drivers) | (write) |
+
+## WP4 fix round (2026-12-05, on 1aae70e, not committed)
+
+- Milestone 1: informed_planner (4th persona) + `sim.override_fva` / `informed_candidates`;
+  `sim/statistical_forecasts` now returns `actual` (target-week SOLD, 0 when missing);
+  settings: informed_threshold/fraction/noise, stockout_min_delta,
+  christmas_derivation_window/baseline_weeks; tests: overrides-never-enter-training,
+  `_write_drivers` edge-set replacement, golden harness. Fixture tests green; real rerun next.
+- Milestone 2 (done): committed state = 70637d8 WP3, 7d29aa4 WP4, 1aae70e (test_load retry
+  test); this round is uncommitted on top of 1aae70e. `ft build --step simulation` rerun (6.1 s;
+  cycles not rerun: overrides never enter features or training). Rerun byte-identical; the
+  three design personas' overrides and changes.csv unchanged by the fourth persona.
+- Counts now: Change 49 (data_revision 24, price_change 24, model_bump 1), AFFECTS 348,
+  IN_SOURCE 49; Planner 4; Override 192 = christmas_booster 48, stockout_fixer 48,
+  random_tweaker 48, informed_planner 48 (4 per cycle; 2,878 qualifying forecasts:
+  actual >= 1.5 x forecast, missing SOLD = 0). `overrides.csv` 192 rows.
+- FVA per planner (owner rule: missing SOLD = 0 units; scratch, printed by the step; reported
+  FVA comes from WP5): christmas_booster -5.09, stockout_fixer -4.35, random_tweaker -1.49,
+  informed_planner +66.19 (by construction). ADR-0011 records the fixer's negative FVA and
+  the rule sweep (all 48 cells negative).
+- Reviewer notes fixed: (a) `test_write_drivers_replaces_the_edge_set`; (b) fixer minimum
+  delta -> `simulation.stockout_min_delta`, elevated_season window / baseline ->
+  `model.christmas_derivation_window` / `christmas_derivation_baseline_weeks` (used in
+  test_sim); (c) goldens `queries/golden/sim_{changes,overrides,planners,
+  statistical_forecasts,theme_skus}.json` ({query, params, limit, total, rows}, first rows by
+  the query's ORDER BY) checked by `test_built_store_sim_goldens`; (d) this entry.
+- New test `test_overrides_never_enter_features_or_training`: cycles rerun on a store with
+  overrides give identical features and forecasts, overrides survive the rerun, and no
+  forecast/ module, features/ or forecast/ query, or cycles load query mentions Override or
+  ADJUSTS.
+- README: short note on the four simulated planners (no numbers).
+- `make check` (built store): ruff, format, pyright clean; 350 passed, 2 deselected (llm/cli).
+
+**Plan §3 rows (draft, changed this round)**
+
+| Query | Params | Returns |
+| --- | --- | --- |
+| `sim/statistical_forecasts` | none | id, sku, cycle, target_week, horizon, value, actual (SOLD qty of the target week, 0 when missing) |
+
+Other WP4 rows unchanged (see the WP4 section above). Owner FVA rule for WP5: a missing SOLD
+row for the target week counts as 0 units (the DRAFT `fva/by_planner` still drops them).

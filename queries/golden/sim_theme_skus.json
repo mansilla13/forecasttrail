@@ -1,0 +1,18 @@
+{
+  "limit": 10,
+  "params": {
+    "skus": [
+      "22423",
+      "35961",
+      "85123A"
+    ],
+    "theme": "CHRISTMAS"
+  },
+  "query": "sim/theme_skus",
+  "rows": [
+    {
+      "sku": "35961"
+    }
+  ],
+  "total": 1
+}

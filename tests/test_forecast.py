@@ -28,6 +28,7 @@ from forecasttrail.forecast.calendar import (
     week_plus,
 )
 from forecasttrail.forecast.cycles import (
+    _write_drivers,
     check_graph,
     cycle_features,
     run_cycle,
@@ -306,3 +307,37 @@ def test_built_store_cycles_additivity(built_store: relate.Connection) -> None:
     n = CFG.cycles.count * CFG.scope.forecast_top_n * len(CFG.cycles.horizons)
     assert check.ok(n)
     assert len(check.summary) == CFG.cycles.count
+
+
+def test_write_drivers_replaces_the_edge_set(
+    forecast_inputs: ForecastInputs, forecast_store: StoreFactory
+) -> None:
+    """_write_drivers twice with different driver sets: the driver that left is gone, the new
+    one is there, values are the second call's, no duplicate edges (WP4 stale-edge clear)."""
+    inp = forecast_inputs
+    conn = forecast_store(None)
+    stats = RetryStats()
+    write_lineage(conn, inp.cfg, stats)
+    res = run_cycle(conn, _first_cycle(inp), inp.sales, inp.prices, skus=inp.skus, cfg=inp.cfg)
+    fid, other = res.forecasts[0]["id"], res.forecasts[1]["id"]
+
+    def group(drivers: list[str], shap: float) -> list[dict]:
+        return [
+            {"id": fid, "driver": d, "shap": shap, "rank": r, "feature_value": None}
+            for r, d in enumerate(drivers, start=1)
+        ]
+
+    def edges(forecast_id: str) -> list[tuple[str, float]]:
+        rows = conn.execute(
+            "MATCH (:Forecast {id: $id})-[x:DRIVEN_BY]->(d:Driver) "
+            "RETURN d.name AS d, x.shap AS s ORDER BY d",
+            {"id": forecast_id},
+        ).data()
+        return [(r["d"], r["s"]) for r in rows]
+
+    untouched = edges(other)
+    _write_drivers(conn, [group(["lag_1", "lag_2", OTHER], 0.1)], 5000, stats)
+    assert edges(fid) == [(OTHER, 0.1), ("lag_1", 0.1), ("lag_2", 0.1)]
+    _write_drivers(conn, [group(["lag_1", "price", OTHER], 0.2)], 5000, stats)
+    assert edges(fid) == [(OTHER, 0.2), ("lag_1", 0.2), ("price", 0.2)]  # lag_2 gone, no dups
+    assert edges(other) == untouched  # other forecasts keep their edges
