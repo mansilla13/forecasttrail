@@ -27,6 +27,11 @@ from forecasttrail.steps import (
 runner = CliRunner()
 
 
+def _flat(text: str) -> str:
+    """Collapse whitespace: Rich wraps CLI messages at the terminal width (path-length dependent)."""
+    return " ".join(text.split())
+
+
 @pytest.fixture
 def clean_config() -> Iterator[None]:
     get_config.cache_clear()
@@ -164,24 +169,24 @@ def test_cli_build_unknown_step(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "BUILD_STEPS", _fake_build_registry(implemented=("base",)))
     result = runner.invoke(app, ["build", "--step", "nope"])
     assert result.exit_code != 0
-    assert "unknown build step" in result.output
+    assert "unknown build step" in _flat(result.output)
 
 
 def test_cli_build_not_implemented_step(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "BUILD_STEPS", _fake_build_registry(implemented=("base",)))
     result = runner.invoke(app, ["build", "--step", "later"])
     assert result.exit_code != 0
-    assert "not implemented yet" in result.output
+    assert "not implemented yet" in _flat(result.output)
 
 
 def test_cli_build_later_step_needs_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "BUILD_STEPS", _fake_build_registry(implemented=("base", "later")))
     result = runner.invoke(app, ["build", "--step", "later", "--store", str(tmp_path / "s")])
     assert result.exit_code == 1
-    assert "run `ft build --step base` first" in result.output
+    assert "run `ft build --step base` first" in _flat(result.output)
     result = runner.invoke(app, ["build", "--step", "later", "--force"])
     assert result.exit_code == 1
-    assert "only valid when the base step runs" in result.output
+    assert "only valid when the base step runs" in _flat(result.output)
 
 
 def test_cli_build_runs_steps_in_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
