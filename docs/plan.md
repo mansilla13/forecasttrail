@@ -246,6 +246,14 @@ main after merge, entry in `docs/progress.md`, commit.
 | `fva/by_planner` | none | planner, reason, n, mae_model, mae_final, fva |
 | `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, score |
 | `analog/week1` | new, launch, launch_week, launch_week_plus_1, k | sku, description, shared_customers, overlap |
+| `agent/list_cycles` | none | cycle, as_of, model_version |
+| `agent/product` | sku | sku, description, first_sale, launch_price, is_launch |
+| `agent/analogs_by_text` | emb, dims, launch, themes, w_theme, k | sku, description, sim, shared_themes, score |
+| `agent/cold_start` | sku | cycle, target_week, horizon, value, p10, p90, analogs (list of {sku, description, weight, method, rank}) |
+| `agent/latest_forecasts` | planner | cycle, sku, target_week, horizon, value, p10, p90, override_delta_pct |
+| `agent/planner` | planner | planner, persona |
+| `agent/record_override` (write) | sku, target_week, planner, delta_pct, reason | override_id, forecast_id, cycle, value, adjusted_value |
+| `agent/writers_progress` (write, two-writer test) | run | commits |
 
 New queries add a row here in the same commit.
 

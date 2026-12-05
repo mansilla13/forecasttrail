@@ -11,6 +11,7 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP1 ingest | done, reviewed (fail → fix → pass) | 2558959 |
 | WP1.1 rule 7, launch price, curve_complete; retry policy; ADR-0005 | done, reviewed (pass) | 6dc1264 |
 | WP2 base graph + embeddings | done, reviewed (pass) | see git log |
+| WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
 
@@ -266,3 +267,27 @@ merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before T
 | WP4 forecasting-scientist | ft-track-a | running 5 Dec (slot 1); WP3 committed 6227a2b |
 | WP6 forecasting-scientist | ft-track-b | resumed 5 Dec (slot 2) |
 | WP7a re-review (fresh) | ft-track-c | running 5 Dec; first review FAIL (Bolt `tx.run` + `neo4j.Query` broke the @cli two-writer test), fixed in 43e1c15 (@cli 2 passed, `make check` 279 passed) |
+
+## WP7a: agent groundwork (track C, merged 2026-12-05)
+
+Full track log moved to `docs/progress-archive.md` ("Track C log"). Done: `agent/tools.py` (read
+tools + `record_override`, id `ovr:<planner>:<forecast id>`), `run_cypher` guard (tokenizer +
+EXPLAIN plan check, read-only connection, row cap and timeout from `[agent]`, clamped), replay
+format `forecasttrail.replay/v1` + `ft demo` (no key), MCP server (7 read tools, mcp 2.x
+`MCPServer`, `python -m forecasttrail.mcp_server`), Bolt writer + `@cli` two-writer test, ADR-0013.
+Review: FAIL (Bolt `tx.run` with `neo4j.Query` broke on neo4j 6.4.1; `make check` deselects
+`@cli`) → fixed → fresh re-review PASS. Tests: `make check` 279 passed, 8 skipped; `@cli`
+two-writer 2 passed. Plan §3 has the 8 `agent/*` rows.
+
+Open, carried to WP5 / track B / WP7b:
+- `explain/change` gives `source` only when a Change exists (drivers with lineage but no change
+  show null); `explain/history` doesn't filter `kind: 'statistical'` (WP5).
+- `analog/week1`: ISO-string week params and `description` (track B, in flight).
+- WP7b: give the planner agent a read-only GraphWorker; decide whether `record_override` on
+  the highest cycle that forecasts the week is intended; replay of `find_analogs(description=…)`
+  loads fastembed unless an embedder is injected (fresh-clone demo path); MCP name
+  (`forecasttrail-mcp` in the design vs module run) must match README/config snippet; rerun the
+  `@cli` test after any Bolt change.
+- Reviewer nits: timeout clamp untested; reject `row_cap`/`timeout_s` <= 0.
+- WASM: relate-wasm 1.5.0 has no API to open a `.rl` (only `opfs://` in a browser worker);
+  affects the WP8 viewer.
