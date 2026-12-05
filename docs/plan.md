@@ -216,6 +216,13 @@ main after merge, entry in `docs/progress.md`, commit.
   MCP config snippet tested in Claude Desktop or Claude Code
 - **Proving test:** `make demo` exits 0 without key; `@cli` test for two writers via Bolt;
   `@llm` smoke test (run only with my OK).
+- **Added ACs (owner, 2026-12-05, after the WP7a merge):**
+  - `run_cypher` is provably read-only: it always runs on a `read_only=True` connection (the
+    planner agent and MCP server get a read-only GraphWorker), and a test shows that `CREATE`,
+    `MERGE`, `SET`, `DELETE` and `DETACH DELETE` statements each fail with a clear error and
+    leave the store unchanged (node/relationship counts and a property checksum before = after).
+  - WP7a re-review notes: the `timeout_s` clamp has a test (a value above the setting runs with
+    the setting); `row_cap` / `timeout_s` <= 0 are rejected with a clear error.
 
 ### WP8: Export, viewer, LLM evals
 - **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b/c) · **Branch:** main
