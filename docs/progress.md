@@ -267,14 +267,14 @@ did not. Tracks still sit on the old ids. Merge procedure for each track, only w
 running in it: `git rebase --onto main <old base> track-x`, rewrite the track commits' author to
 the noreply address (`--exec 'git commit --amend --no-edit --reset-author --date=...'`), check
 `git log --format='%ae' main..track-x` shows only the noreply address, then merge.
-Old bases: track-a 706c5c9 (= main 08b6cfe), track-b f74bdcb (= main 7e6b975). track-c was
+Old bases: track-a 706c5c9 (= main 08b6cfe; done 5 Dec, now on main 11683da), track-b f74bdcb (= main 7e6b975). track-c was
 merged, then its worktree and branch were removed (owner, 5 Dec; its tree equalled main d9e21e8).
 
 ### In flight (update before/after every launch)
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| WP4 forecasting-scientist | ft-track-a | running 5 Dec (slot 1); WP3 committed 6227a2b |
+| WP4 reviewer (fresh) | ft-track-a | running 5 Dec on 1aae70e (WP3+WP4 rebased --onto new main, authors noreply, `make check` 343 passed with built store) |
 | WP6 forecasting-scientist (fix round) | ft-track-b | resumed 5 Dec: review FAIL on 9e94c86 (missing goldens for analog/curves, products, eligible, cold_start_counts) + nits; fresh re-review after |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
