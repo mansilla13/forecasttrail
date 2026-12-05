@@ -32,8 +32,10 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 - `ingest/raw.py` download timeout (120 s) hard-coded; move to `[data]` when next touched.
 - WP6 (optional): theme keyword false positives (~50 of 6,338: EGG CUP→EASTER, TEA TOWEL→TEA,
   LIGHT PINK→LIGHT, STAR WARS→STAR); a stop-phrase list if the theme bonus matters in tuning.
-- Store size: no snapshot format stores vectors compactly (SEAM spike); decide before WP8 whether
-  to leave `desc_emb` out of the committed `.rl` (10.1 MB without it) and recompute at load.
+- Store size: decided 5 Dec (owner), see plan WP8: embeddings stay in the committed `.rl`;
+  re-measure after the WP3 and WP6 merges; PCA-128 fallback only above 47 MB.
+- Vector score scale (owner-verified 5 Dec): Relate's cosine SEARCH score is (1 + cos) / 2;
+  unrelated products score 0.5. Analog weights use 2*score − 1 clipped at 0 (sent to WP6).
 - Open risks: WASM viewer, store size (test `.rl` 41.3 MB after WP2, dominated by JSON-encoded
   `desc_emb`; see WP2 entry), explain query speed (WP5).
 
@@ -227,7 +229,7 @@ assumes); `OTHER` has no COMPUTED_FROM; `DRIVEN_BY.rank` 1–5, OTHER rank 6, OT
 - Track logs: `docs/progress-track-<x>.md`; ADR number ranges A 0007–0009, B 0010–0012,
   C 0013–0015; new plan §3 rows reported in the track logs and added at merge time.
 - Pending owner decisions: IN_CYCLE rule for cold-start forecasts (applied, pending
-  confirmation); committed `.rl` without `desc_emb` vs `.npy` side file (needed by WP8).
+  confirmation).
 
 ## Usage-limit plan (2026-12-05)
 
@@ -235,8 +237,9 @@ The 5-hour usage limit hit on 4 Dec night with 4 Opus agents running at once (tr
 WP3 reviewer, ~1.5 h of wall time). Work in progress survived on disk in each worktree.
 
 **Rules from now on**
-1. At most 2 Opus agents at once. Track A (critical path WP3 → WP4 → WP5 → WP7b) always has a
-   slot; tracks B and C share the other.
+1. At most 2 builder agents at once. Track A (critical path WP3 → WP4 → WP5 → WP7b) always has a
+   slot; tracks B and C share the other. Fresh reviewers (read-only, short) may run alongside
+   (owner, 5 Dec).
 2. Resume an interrupted agent with SendMessage (it keeps its context) instead of starting a new
    one that rereads everything. Reviewers stay fresh, but their briefs name exact files/sections.
 3. Agents append to their `docs/progress-track-<x>.md` after each milestone, so an interruption
@@ -262,4 +265,4 @@ merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before T
 | --- | --- | --- |
 | WP4 forecasting-scientist | ft-track-a | running 5 Dec (slot 1); WP3 committed 6227a2b |
 | WP6 forecasting-scientist | ft-track-b | resumed 5 Dec (slot 2) |
-| WP7a reviewer (fresh) | ft-track-c | queued: next free slot; review commit c12afd5 (WP7a, rebased on main, `make check` 279 passed / 8 skipped) |
+| WP7a reviewer (fresh) | ft-track-c | running 5 Dec (reviewer, outside the builder cap); commit c12afd5 (rebased on main, `make check` 279 passed / 8 skipped) |

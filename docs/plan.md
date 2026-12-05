@@ -223,6 +223,12 @@ main after merge, entry in `docs/progress.md`, commit.
   `store`-marked tests enabled in CI.
 - **AC:** Viewer opens the committed store (or JSON fallback); E3 table complete
 - **Proving test:** `pytest -m store` against the `.rl`; size check; viewer smoke test.
+- **Store-size decision (owner, 2026-12-05):** the committed `.rl` keeps `Product.desc_emb` so it
+  is self-contained (MCP and the viewer can run analog search on it). Re-measure after the WP3
+  and WP6 merges (41.3 MB after WP2, embeddings ~31 MB of it). If it exceeds 47 MB, fallback: PCA
+  to 128 dims, fitted only on products launched before the validation window, accepted only if
+  every validation E4 metric changes by less than 2% (relative); otherwise stop and ask. The PCA
+  fit window, dims and threshold go in settings.toml; the vector index dims follow.
 
 ### WP9: README, video script, Devpost
 - **Owner:** orchestrator (me), reviewer checks every number traces to `eval/report.md`.
