@@ -265,7 +265,7 @@ merges, WP7b + review, WP8, WP9: about 16–18 runs, i.e. 5–6 windows before T
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
 | WP4 forecasting-scientist | ft-track-a | running 5 Dec (slot 1); WP3 committed 6227a2b |
-| WP6 reviewer (fresh) | ft-track-b | running 5 Dec on 9e94c86 (WP6 committed, rebased on main f74bdcb, `make check` 341 passed with built store) |
+| WP6 forecasting-scientist (fix round) | ft-track-b | resumed 5 Dec: review FAIL on 9e94c86 (missing goldens for analog/curves, products, eligible, cold_start_counts) + nits; fresh re-review after |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
@@ -288,5 +288,7 @@ Open, carried to WP5 / track B / WP7b:
   (`forecasttrail-mcp` in the design vs module run) must match README/config snippet; rerun the
   `@cli` test after any Bolt change.
 - Reviewer nits: timeout clamp untested; reject `row_cap`/`timeout_s` <= 0.
+- From the WP6 review: `agent/tools.py` maps week1 `score = overlap`, but `analog/week1` now
+  orders by `cosine`; switch the tool's score to `cosine` (WP7b).
 - WASM: relate-wasm 1.5.0 has no API to open a `.rl` (only `opfs://` in a browser worker);
   affects the WP8 viewer.
