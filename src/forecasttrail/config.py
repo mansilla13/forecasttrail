@@ -70,6 +70,18 @@ class ModelCfg(BaseModel):
     rolling_windows: list[int]
     shap_top_k: int
     seed: int
+    version: str
+    season_length: int = Field(ge=2)
+    christmas_weeks: tuple[int, int]
+    theme_momentum_weeks: int = Field(ge=1)
+    n_estimators: int = Field(ge=1)
+    learning_rate: float = Field(gt=0)
+    num_leaves: int = Field(ge=2)
+    min_child_samples: int = Field(ge=1)
+    tweedie_variance_power: float = Field(gt=1, lt=2)
+    num_threads: int = Field(ge=1)
+    quantiles: tuple[float, float]
+    conformal_weeks: int = Field(ge=2)
 
 
 class EmbeddingsCfg(BaseModel):

@@ -46,6 +46,19 @@ lags = [1, 2, 4, 52]
 rolling_windows = [4, 12]
 shap_top_k = 5
 seed = 42
+# WP3 (ADR-0007): one global model per cycle with horizon as a feature; split-conformal p10/p90.
+version = "1"                              # Cycle.model_version = "lgbm-<objective>-v<version>"
+season_length = 52                         # lag_<season_length> is aligned to the target week
+christmas_weeks = [38, 50]                 # ISO weeks (inclusive) of the Christmas-season flag
+theme_momentum_weeks = 4                   # window of features/theme_momentum (weeks up to the origin)
+n_estimators = 300
+learning_rate = 0.05
+num_leaves = 31
+min_child_samples = 20
+tweedie_variance_power = 1.3
+num_threads = 4                            # with deterministic = true in the LightGBM params
+quantiles = [0.1, 0.9]                     # p10, p90 (split-conformal on log1p residuals)
+conformal_weeks = 8                        # calibration window: last N target weeks before as_of
 
 [embeddings]
 model = "BAAI/bge-small-en-v1.5"

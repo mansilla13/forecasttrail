@@ -18,8 +18,24 @@ def plan_changes(skus: list[str], cycles: list[str], seed: int) -> pd.DataFrame:
     raise NotImplementedError("WP4")
 
 
-def apply_changes(sales: pd.DataFrame, prices: pd.DataFrame, changes: pd.DataFrame, cycle: str):
-    """Return (sales, prices) as known at `cycle`, with that cycle's changes applied."""
+CHANGE_COLUMNS = ("id", "cycle", "sku", "kind", "magnitude", "expected_driver", "description")
+
+
+def no_changes() -> pd.DataFrame:
+    """An empty changes frame (the columns of `plan_changes`)."""
+    return pd.DataFrame({c: pd.Series(dtype="object") for c in CHANGE_COLUMNS})
+
+
+def apply_changes(
+    sales: pd.DataFrame, prices: pd.DataFrame, changes: pd.DataFrame, cycle: str
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return (sales, prices) as known at `cycle`, with that cycle's changes applied.
+
+    WP3 calls this where a cycle's inputs are assembled. Only the empty-frame pass-through is
+    implemented (inputs returned unchanged); WP4 implements non-empty changes.
+    """
+    if changes.empty:
+        return sales, prices
     raise NotImplementedError("WP4")
 
 
