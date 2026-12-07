@@ -1,3 +1,5 @@
+# Vendored third-party files stay byte-identical to upstream.
+exclude: ^viewer/vendor/
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0

@@ -142,6 +142,14 @@ retry_max_wait_s = 5.0                     # cap on total sleep per call; then R
 # committed .rl keeps Product.desc_emb; above pca_trigger_mb stop and ask (PCA-128 fallback).
 max_mb = 50.0                              # hard limit for the committed .rl
 pca_trigger_mb = 47.0
+# Lean export (owner 2026-12-07, ADR-0019): properties removed from the exported .rl only (the
+# working store keeps them). Every entry must be unreferenced per `ft audit-properties`; `ft export`
+# refuses otherwise. 'Owner.key' with Owner a node label or relationship type.
+drop_properties = [
+    "BOUGHT.qty", "BOUGHT.n_orders",            # whole-period totals; week-1 analogs use first_week only
+    "SOLD.revenue", "SOLD.price",               # features read prices from parquet, not the graph
+    "Customer.country", "Theme.keywords",       # theme matching reads config/themes.toml
+]
 
 [viewer]
 # WP8: `ft export-json` -> paths.viewer_data (Cytoscape JSON; see viewer/README.md).

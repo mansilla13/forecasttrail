@@ -103,6 +103,8 @@ week-1 forecasts, and a validation/test overlap fixed with a purge gap.
 AI tools: Claude (design), Claude Code (implementation, tests, reviews).
 Third-party: pandas, pyarrow, LightGBM, mlforecast, statsforecast, SHAP, fastembed
 (BAAI/bge-small-en-v1.5), PydanticAI, MCP SDK, neo4j Python driver.
+Vendored: Cytoscape.js 3.30.2 (MIT, `viewer/vendor/cytoscape.min.js`, license in
+`viewer/vendor/cytoscape.LICENSE`), used by the static viewer.
 
 
 ## License

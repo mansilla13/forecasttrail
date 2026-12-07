@@ -287,6 +287,7 @@ main after merge, entry in `docs/progress.md`, commit.
 | `export/path_overrides` | sku, week | id, forecast, cycle, delta_pct, reason, simulated, planner, persona, planner_simulated |
 | `export/actuals` | sku, week_ids | week, qty |
 | `export/cold_start_candidates` | limit | sku, description, launch_week, weeks, total, analogs |
+| `export/drop_node_property`, `export/drop_rel_property` (write, export scratch copy only) | owner, key | none |
 
 New queries add a row here in the same commit.
 

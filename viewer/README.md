@@ -2,7 +2,7 @@
 
 Static, zero-install browser viewer (WP8, ADR-0019). relate-wasm 1.5.0 cannot open a `.rl` file,
 so the viewer uses the design doc's fallback: JSON subgraphs exported from the store and drawn with
-Cytoscape.js (pinned CDN script tag; no build step).
+Cytoscape.js 3.30.2, vendored in `vendor/` (MIT, `vendor/cytoscape.LICENSE`): no network, no build step.
 
 ```bash
 make export-json   # ft export-json: store -> viewer/data/{paths,fva,cold_start}.json

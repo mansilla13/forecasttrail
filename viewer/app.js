@@ -20,6 +20,7 @@ const STYLE = [
       width: 1.5, "line-color": "#aab", "target-arrow-color": "#aab",
       "target-arrow-shape": "triangle", "curve-style": "bezier",
       label: "data(rel)", "font-size": 8, color: "#667", "text-rotation": "autorotate" } },
+  { selector: "edge[?other_cycle]", style: { "line-style": "dotted", label: "ADJUSTS (other cycle)" } },
   { selector: "edge[rel = 'REVISES']", style: { width: 3, "line-color": "#3b6fd8",
       "target-arrow-color": "#3b6fd8" } },
   { selector: ":selected", style: { "overlay-opacity": 0.15, "overlay-color": "#000" } },
@@ -73,10 +74,21 @@ function showPath(sku) {
         .join("")}</table>`
     : "<p class=\"hint\">explain/change returned no rows.</p>";
   const actual = p.actuals.map((a) => `${esc(a.week)}: ${esc(a.qty)}`).join(", ") || "no sales";
+  // Each override is labeled with its own cycle ("override from cycle 2011-W38") and drawn on its
+  // own forecast; one from another cycle is never shown as an override of the displayed forecast.
+  const ovr = p.overrides.length
+    ? `<table><tr><th>override</th><th>planner</th><th>applies to</th><th>FVA (units)</th></tr>${p.overrides
+        .map((o) => `<tr><td>${esc(o.label)} <span class="tag-sim">SIMULATED</span></td>
+          <td>${esc(o.planner)}</td>
+          <td>${o.on_displayed_forecast ? "the displayed forecast" : `forecast of cycle ${esc(o.cycle)} (not the displayed forecast)`}</td>
+          <td>${esc(o.fva)}</td></tr>`).join("")}</table>`
+    : '<p class="hint">No planner override on this SKU and week.</p>';
   document.getElementById("summary").innerHTML =
     `<h2>${esc(p.sku)} ${esc(p.description)}</h2>
      <p>Target week <b>${esc(p.week)}</b>; change between cycles <b>${esc(p.c1)}</b> and
-     <b>${esc(p.c2)}</b>. Actual: ${actual}.</p><h3>explain/change</h3>${expl}`;
+     <b>${esc(p.c2)}</b> (displayed forecast ${esc(p.forecast)}). Actual: ${actual}.</p>
+     <h3>explain/change</h3>${expl}<h3>Overrides</h3>${ovr}
+     <p class="hint">FVA = |model - actual| - |final - actual|; positive means the override helped.</p>`;
 }
 
 function showCold(sku) {
@@ -113,6 +125,7 @@ function setView(view) {
   const items = view === "cold" ? state.data.cold.examples : state.data.paths.paths;
   select.innerHTML = items.map((x) => `<option value="${esc(x.sku)}">${esc(x.sku)} ${esc(x.description)}</option>`).join("");
   document.getElementById("selection").innerHTML = '<p class="hint">Click a node or edge for its properties.</p>';
+  if (view === "path" && state.data.paths.default_sku) select.value = state.data.paths.default_sku;
   if (view === "path") showPath(select.value);
   else if (view === "cold") showCold(select.value);
   else showFva();

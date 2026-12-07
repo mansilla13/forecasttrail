@@ -185,6 +185,7 @@ class ExportCfg(BaseModel):
 
     max_mb: float = Field(gt=0)
     pca_trigger_mb: float = Field(gt=0)
+    drop_properties: list[str] = Field(default_factory=list)  # 'Owner.key', export only
 
 
 class ViewerCfg(BaseModel):

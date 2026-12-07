@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import shutil
@@ -20,7 +21,9 @@ import relate
 
 from forecasttrail.config import ROOT, ProjectConfig, get_config
 from forecasttrail.graph import apply_schema, open_store, run_query
-from forecasttrail.graph.export import ExportError, export_store, store_counts
+from forecasttrail.graph.build_record import fingerprint, write_build_record
+from forecasttrail.graph.export import ExportError, export_store, store_counts, store_properties
+from forecasttrail.graph.property_audit import CypherRefs, audit, parse_drop_list, scan_cypher
 from forecasttrail.graph.viewer_json import FILES, build_viewer_data, dumps, write_viewer_data
 from tests.fixtures.trail import write_fixture_store
 from tests.goldens_track_d import compute_goldens, dump, golden_path
@@ -97,11 +100,16 @@ def _cfg_rooted_at(root: Path) -> ProjectConfig:
     return cfg.model_copy(update={"paths": paths})
 
 
+STEPS = ("fixture",)  # the clean-build record the fixture stores carry
+_export = functools.partial(export_store, clean_build_steps=STEPS)
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> tuple[Path, ProjectConfig, Path]:
-    """(fake repo root, settings rooted there, directory store with the fixture graph)."""
+    """(fake repo root, settings rooted there, clean-built directory store with the fixture)."""
     cfg = _cfg_rooted_at(tmp_path)
     src = write_fixture_store(cfg.paths.working_store)
+    write_build_record(src, STEPS)
     return tmp_path, cfg, src
 
 
@@ -115,7 +123,7 @@ def _assert_rl_matches(dst: Path, src: Path) -> None:
 @pytest.mark.skipif(not HAS_CLI, reason="Relate CLI not on PATH")
 def test_export_clone_counts_match(repo: tuple[Path, ProjectConfig, Path]) -> None:
     root, cfg, src = repo
-    res = export_store(src, cfg.paths.committed_store, cfg=cfg, root=root)
+    res = _export(src, cfg.paths.committed_store, cfg=cfg, root=root)
     assert res.method == "clone" and res.size_bytes > 0
     _assert_rl_matches(cfg.paths.committed_store, src)
     assert res.counts["nodes"]["Forecast"] > 0
@@ -124,7 +132,7 @@ def test_export_clone_counts_match(repo: tuple[Path, ProjectConfig, Path]) -> No
 def test_export_fallback_rebuild(repo: tuple[Path, ProjectConfig, Path]) -> None:
     root, cfg, src = repo
     dst = cfg.paths.tmp_stores / "x.rl"
-    res = export_store(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=write_fixture_store)
+    res = _export(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=write_fixture_store)
     assert res.method == "rebuild" and "Relate CLI not on PATH" in res.notes
     _assert_rl_matches(dst, src)
 
@@ -132,7 +140,7 @@ def test_export_fallback_rebuild(repo: tuple[Path, ProjectConfig, Path]) -> None
 def test_export_falls_back_when_clone_fails(repo: tuple[Path, ProjectConfig, Path]) -> None:
     root, cfg, src = repo
     dst = cfg.paths.tmp_stores / "x.rl"
-    res = export_store(
+    res = _export(
         src, dst, cfg=cfg, root=root, relate_exe="/bin/false", rebuild=write_fixture_store
     )
     assert res.method == "rebuild" and "relate clone failed" in res.notes[0]
@@ -142,7 +150,7 @@ def test_export_falls_back_when_clone_fails(repo: tuple[Path, ProjectConfig, Pat
 def test_export_count_mismatch_keeps_destination(repo: tuple[Path, ProjectConfig, Path]) -> None:
     root, cfg, src = repo
     dst = cfg.paths.tmp_stores / "x.rl"
-    export_store(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=write_fixture_store)
+    _export(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=write_fixture_store)
     before = dst.read_bytes()
 
     def partial_copy(target: Path) -> None:
@@ -152,7 +160,7 @@ def test_export_count_mismatch_keeps_destination(repo: tuple[Path, ProjectConfig
         conn.close()
 
     with pytest.raises(ExportError, match="counts differ"):
-        export_store(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=partial_copy)
+        _export(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=partial_copy)
     assert dst.read_bytes() == before
     assert not dst.with_name("x.partial.rl").exists()
 
@@ -160,13 +168,111 @@ def test_export_count_mismatch_keeps_destination(repo: tuple[Path, ProjectConfig
 def test_export_refuses_bad_destinations(repo: tuple[Path, ProjectConfig, Path]) -> None:
     root, cfg, src = repo
     with pytest.raises(ExportError, match=r"\.rl"):
-        export_store(src, cfg.paths.tmp_stores / "dir", cfg=cfg, root=root)
+        _export(src, cfg.paths.tmp_stores / "dir", cfg=cfg, root=root)
     with pytest.raises(ExportError, match="refusing"):
-        export_store(src, root / "elsewhere" / "x.rl", cfg=cfg, root=root)
+        _export(src, root / "elsewhere" / "x.rl", cfg=cfg, root=root)
     with pytest.raises(ExportError, match="no fallback"):
-        export_store(src, cfg.paths.tmp_stores / "y.rl", cfg=cfg, root=root, relate_exe="")
+        _export(src, cfg.paths.tmp_stores / "y.rl", cfg=cfg, root=root, relate_exe="")
     with pytest.raises(ExportError, match="no directory store"):
-        export_store(root / "missing", cfg.paths.tmp_stores / "y.rl", cfg=cfg, root=root)
+        _export(root / "missing", cfg.paths.tmp_stores / "y.rl", cfg=cfg, root=root)
+
+
+# ---------------------------------------------------------------- clean-build rule
+
+
+def test_export_refuses_without_clean_build_record(tmp_path: Path) -> None:
+    cfg = _cfg_rooted_at(tmp_path)
+    src = write_fixture_store(cfg.paths.working_store)
+    with pytest.raises(ExportError, match="no clean-build record"):
+        _export(src, cfg.paths.committed_store, cfg=cfg, root=tmp_path)
+
+
+def test_export_refuses_a_partial_build_record(repo: tuple[Path, ProjectConfig, Path]) -> None:
+    root, cfg, src = repo
+    write_build_record(src, ("base",))
+    with pytest.raises(ExportError, match="recorded build ran steps"):
+        _export(src, cfg.paths.committed_store, cfg=cfg, root=root)
+
+
+def test_read_only_open_keeps_the_record_valid(repo: tuple[Path, ProjectConfig, Path]) -> None:
+    _, _, src = repo
+    before = fingerprint(src)
+    conn = open_store(src, read_only=True)
+    run_query(conn, "meta/counts")
+    conn.close()
+    assert fingerprint(src) == before
+
+
+@pytest.mark.parametrize("writer", ["record_override", "writers_progress"])
+def test_export_refuses_a_store_written_after_its_build(
+    repo: tuple[Path, ProjectConfig, Path], writer: str
+) -> None:
+    """The agent's record_override and the two-writer demo workload invalidate the record."""
+    root, cfg, src = repo
+    conn = open_store(src)
+    if writer == "record_override":
+        rows = run_query(
+            conn,
+            "agent/record_override",
+            {"sku": "85123A", "target_week": "2011-W32", "planner": "Olivia",
+             "delta_pct": 0.1, "reason": "test"},
+        )  # fmt: skip
+        assert rows  # it did write
+    else:
+        run_query(conn, "agent/writers_progress", {"run": "t"})
+    conn.close()
+    with pytest.raises(ExportError, match="written after its clean build"):
+        _export(src, cfg.paths.committed_store, cfg=cfg, root=root)
+    assert not cfg.paths.committed_store.exists()
+
+
+# ---------------------------------------------------------------- lean export (drop list)
+
+
+@pytest.mark.skipif(not HAS_CLI, reason="Relate CLI not on PATH")
+def test_lean_export_drops_only_the_configured_properties(
+    repo: tuple[Path, ProjectConfig, Path],
+) -> None:
+    root, cfg, src = repo
+    drop = parse_drop_list(cfg.export.drop_properties)
+    before = store_properties(src)
+    assert {(o, k) for _, o, k in before} >= set(drop)  # the fixture carries every dropped one
+    res = _export(src, cfg.paths.committed_store, cfg=cfg, root=root, drop=drop)
+    assert res.method == "clone"
+    after = store_properties(cfg.paths.committed_store)
+    assert after == {k: v for k, v in before.items() if (k[1], k[2]) not in set(drop)}
+    assert store_counts(cfg.paths.committed_store) == store_counts(src)
+    assert store_properties(src) == before  # the working store keeps everything
+    assert not list(cfg.paths.committed_store.parent.glob("*partial*"))
+
+
+def test_lean_export_refuses_a_referenced_property(repo: tuple[Path, ProjectConfig, Path]) -> None:
+    root, cfg, src = repo
+    with pytest.raises(ExportError, match=r"Forecast\.value is referenced"):
+        _export(src, cfg.paths.committed_store, cfg=cfg, root=root, drop=[("Forecast", "value")])
+
+
+def test_drop_list_is_unreferenced_on_the_fixture(fixture_graph: relate.Connection) -> None:
+    items = {(i.owner, i.key): i for i in audit(fixture_graph, get_config().paths.queries_dir)}
+    for prop in parse_drop_list(get_config().export.drop_properties):
+        assert items[prop].status == "unreferenced", items[prop]
+    assert items[("Product", "desc_emb")].status == "read"  # owner rule: embeddings stay
+    assert items[("BOUGHT", "first_week")].status == "read"  # leakage rule L-a
+
+
+def test_audit_resolves_variables_to_labels() -> None:
+    refs = CypherRefs()
+    q = (
+        "UNWIND $rows AS r MATCH (p:Product {sku: r.sku})-[s:SOLD]->(w:Week) "
+        "MERGE (x:Thing {id: r.id}) SET x.qty = r.qty "
+        "WITH p, s, w MATCH (p)<-[:FOR]-(f) RETURN s.qty, w.iso, f.value"
+    )
+    scan_cypher(q, "q", refs)
+    assert ("SOLD", "qty") in refs.reads and ("Product", "sku") in refs.reads
+    assert ("Thing", "qty") in refs.writes and ("Thing", "id") in refs.writes
+    assert ("Thing", "qty") not in refs.reads
+    assert "value" in refs.unresolved  # f has no label: counts for every owner of "value"
+    assert "sku" not in refs.unresolved  # r is an UNWIND row, not an entity
 
 
 # ---------------------------------------------------------------- viewer JSON (fixture graph)
@@ -194,10 +300,49 @@ def test_viewer_json_simulated_labels(fixture_graph: relate.Connection) -> None:
 def test_viewer_page_loads_exported_files() -> None:
     html = (ROOT / "viewer" / "index.html").read_text(encoding="utf-8")
     js = (ROOT / "viewer" / "app.js").read_text(encoding="utf-8")
-    assert re.search(r"cytoscape@\d+\.\d+\.\d+/dist/cytoscape\.min\.js", html)  # pinned
-    assert 'src="app.js"' in html
+    assert 'src="vendor/cytoscape.min.js"' in html and 'src="app.js"' in html
     for name in FILES:
         assert f'"{name}"' in js
+
+
+def test_viewer_labels_overrides_by_cycle(fixture_graph: relate.Connection) -> None:
+    """An override from another cycle of the SKU/week carries its cycle in the JSON, is drawn on
+    its own forecast, and the viewer code renders its label and 'not the displayed forecast'."""
+    docs = build_viewer_data(fixture_graph, get_config())
+    for p in docs["paths.json"]["paths"]:
+        nodes = {n["data"]["id"]: n["data"] for n in p["elements"]["nodes"]}
+        adjusts = {e["data"]["source"]: e["data"] for e in p["elements"]["edges"]
+                   if e["data"]["rel"] == "ADJUSTS"}  # fmt: skip
+        for o in p["overrides"]:
+            assert o["label"].startswith(f"override from cycle {o['cycle']}")
+            assert o["on_displayed_forecast"] == (o["forecast"] == p["forecast"])
+            edge = adjusts[f"Override:{o['id']}"]
+            assert edge["target"] == f"Forecast:{o['forecast']}"  # its own forecast
+            assert nodes[edge["target"]]["cycle"] == o["cycle"]
+            assert edge["other_cycle"] == (not o["on_displayed_forecast"])
+            assert nodes[f"Override:{o['id']}"]["name"] == o["label"]
+    js = (ROOT / "viewer" / "app.js").read_text(encoding="utf-8")
+    assert "o.label" in js and "not the displayed forecast" in js and "other_cycle" in js
+
+
+def test_viewer_works_offline() -> None:
+    """No http(s) URL in the page; every local script, stylesheet and data file it loads exists."""
+    viewer = ROOT / "viewer"
+    html = (viewer / "index.html").read_text(encoding="utf-8")
+    js = (viewer / "app.js").read_text(encoding="utf-8")
+    assert not re.search(r"https?://", html)
+    assert not re.search(r"https?://", js)
+    local = re.findall(r'(?:src|href)="([^"]+)"', html)
+    assert "vendor/cytoscape.min.js" in local and "style.css" in local
+    data = [f"data/{name}" for name in FILES if f'"{name}"' in js]
+    assert len(data) == len(FILES)
+    for rel in [*local, *data]:
+        assert (viewer / rel).is_file(), rel
+    assert (
+        (viewer / "vendor" / "cytoscape.LICENSE")
+        .read_text(encoding="utf-8")
+        .startswith("Copyright")
+    )
 
 
 def test_committed_viewer_data_shape() -> None:
@@ -222,6 +367,21 @@ def test_viewer_json_built_store_deterministic(built_store: relate.Connection) -
     assert sum(len(v.encode()) for v in first.values()) < cfg.viewer.max_json_mb * 1024 * 1024
 
 
+def test_viewer_default_path_is_the_video_story(built_store: relate.Connection) -> None:
+    """Default SKU: explain/change names a logged data revision, and a later cycle of the same
+    SKU/week has an override, labeled with its own cycle and carrying its FVA."""
+    doc = build_viewer_data(built_store, get_config())["paths.json"]
+    path = doc["paths"][0]
+    assert doc["default_sku"] == path["sku"]
+    assert path["story"] == {"data_revision_explained": True, "later_override": True}
+    later = [o for o in path["overrides"] if o["cycle"] > path["c2"]]
+    assert later and all(not o["on_displayed_forecast"] for o in later)
+    assert all(o["label"].startswith(f"override from cycle {o['cycle']}") for o in later)
+    for o in later:  # FVA = |model - actual| - |final - actual| (rounded values in the JSON)
+        fva = abs(o["model_value"] - o["actual"]) - abs(o["final_value"] - o["actual"])
+        assert abs(o["fva"] - fva) < 1e-3
+
+
 def test_viewer_json_fva_rows_come_from_the_query(built_store: relate.Connection) -> None:
     docs = build_viewer_data(built_store, get_config())
     rows = run_query(built_store, "fva/by_planner")
@@ -244,7 +404,7 @@ def test_export_query_goldens(built_store: relate.Connection, name: str) -> None
 
 @pytest.mark.store
 def test_exported_store_size(exported_rl: Path) -> None:
-    assert exported_rl.stat().st_size < get_config().export.max_mb * 1024 * 1024
+    assert exported_rl.stat().st_size < get_config().export.max_mb * 1_000_000
 
 
 @pytest.mark.store

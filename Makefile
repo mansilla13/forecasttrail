@@ -57,7 +57,7 @@ build: ## All registered steps (base, cycles, simulation, analogs) -> FT_STORE o
 	$(RUN) ft build $(if $(STEP),--step $(STEP),) $(if $(FORCE),--force,)
 
 .PHONY: export
-export: ## WP8: working store (FT_STORE) -> stores/forecasttrail.rl, verified (OUT=path.rl)
+export: ## WP8: clean full build (FT_STORE, never one an agent/demo wrote to) -> lean stores/forecasttrail.rl (OUT=path.rl)
 	$(RUN) ft export $(if $(OUT),--out $(OUT),)
 
 .PHONY: export-json

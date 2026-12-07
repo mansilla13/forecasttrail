@@ -4,25 +4,28 @@ Primary path: `relate clone SOURCE DEST.rl` (Relate CLI). Fallback when the CLI 
 clone fails: a caller-supplied `rebuild(target)` that rebuilds the graph straight into the `.rl`
 (the CLI passes one that runs the registered build steps; ADR-0019). Either way the result is
 written to a sibling `*.partial.rl` first, opened read-only, and its node and relationship counts
-must equal the source's before it replaces DEST.
+must equal the source's (and its properties the source's minus `[export] drop_properties`)
+before it replaces DEST. The source must be an untouched clean full build (graph.build_record).
 """
 
 from __future__ import annotations
 
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from forecasttrail.config import ROOT, ProjectConfig
 from forecasttrail.graph.build import wipe_allowed
-from forecasttrail.graph.connection import open_store
+from forecasttrail.graph.build_record import clean_build_problems
+from forecasttrail.graph.connection import open_store, transaction
+from forecasttrail.graph.property_audit import Prop, audit, drop_conflicts
 from forecasttrail.graph.queries import run_query
 
 Counts = dict[str, dict[str, int]]
 
-MB = 1024 * 1024
+MB = 1_000_000  # decimal megabytes: the stricter reading of the 50 MB and 47 MB limits
 
 
 class ExportError(Exception):
@@ -40,6 +43,35 @@ class ExportResult:
     @property
     def size_mb(self) -> float:
         return self.size_bytes / MB
+
+
+def store_properties(path: Path) -> dict[tuple[str, str, str], str]:
+    """(kind, owner, key) -> value type(s) of every stored property (read-only)."""
+    conn = open_store(path, read_only=True)
+    try:
+        out: dict[tuple[str, str, str], str] = {}
+        for kind, query, col in (
+            ("node", "meta/node_property_types", "label"),
+            ("rel", "meta/rel_property_types", "type"),
+        ):
+            for r in run_query(conn, query):
+                k = (kind, r[col], r["key"])
+                out[k] = "|".join(sorted({*out.get(k, "").split("|"), r["value_type"]} - {""}))
+    finally:
+        conn.close()
+    return out
+
+
+def drop_properties(path: Path, drop: Sequence[Prop]) -> None:
+    """Remove each (owner, key) from the store at `path` (a scratch copy), one transaction each."""
+    conn = open_store(path)
+    try:
+        for owner, key in drop:
+            for query in ("export/drop_node_property", "export/drop_rel_property"):
+                with transaction(conn) as tx:
+                    run_query(tx, query, {"owner": owner, "key": key})
+    finally:
+        conn.close()
 
 
 def store_counts(path: Path) -> Counts:
@@ -90,19 +122,31 @@ def clone_with_cli(src: Path, dst: Path, relate_exe: str) -> None:
         raise ExportError(f"relate clone exited {proc.returncode}: {detail}")
 
 
-def export_store(
+def _check_lean(src: Path, dst: Path, drop: Sequence[Prop]) -> None:
+    """Same counts as the source; same properties minus the drop list; dropped ones gone."""
+    want, got = store_counts(src), store_counts(dst)
+    if got != want:
+        raise ExportError(f"counts differ after export: source {want}, export {got}")
+    dropped = set(drop)
+    want_props = {k: v for k, v in store_properties(src).items() if (k[1], k[2]) not in dropped}
+    got_props = store_properties(dst)
+    if got_props != want_props:
+        diff = sorted(set(got_props.items()) ^ set(want_props.items()))
+        raise ExportError(
+            f"properties differ after export (expected source minus drop list): {diff}"
+        )
+
+
+def _preflight(
     src: Path,
     dst: Path,
     *,
     cfg: ProjectConfig,
-    relate_exe: str | None = None,
-    rebuild: Callable[[Path], object] | None = None,
-    root: Path = ROOT,
-) -> ExportResult:
-    """Copy the directory store `src` to the single file `dst` and verify it (see module doc).
-
-    `relate_exe` None means "look it up on PATH"; pass "" to skip the CLI (tests, fallback only).
-    """
+    steps: Sequence[str],
+    drop: Sequence[Prop],
+    root: Path,
+) -> None:
+    """Refuse a bad destination, a source that is not an untouched clean build, a bad drop list."""
     if dst.suffix != ".rl":
         raise ExportError(f"destination must end in .rl: {dst}")
     if not export_allowed(dst, cfg, root=root):
@@ -112,6 +156,53 @@ def export_store(
         )
     if not (src / "manifest.json").is_file():
         raise ExportError(f"no directory store at {src} (run `make build`)")
+    if problems := clean_build_problems(src, steps):
+        raise ExportError("not a clean build: " + "; ".join(problems))
+    if drop:
+        conn = open_store(src, read_only=True)
+        try:
+            conflicts = drop_conflicts(audit(conn, cfg.paths.queries_dir), drop)  # repo code
+        finally:
+            conn.close()
+        if conflicts:
+            raise ExportError("drop_properties conflicts: " + "; ".join(conflicts))
+
+
+def _clone_lean(src: Path, partial: Path, exe: str, drop: Sequence[Prop]) -> None:
+    """relate clone; with a drop list: clone to a scratch directory, drop there, clone again (the
+    second clone writes a compacted .rl snapshot)."""
+    if not drop:
+        clone_with_cli(src, partial, exe)
+        return
+    scratch = partial.with_name(f"{partial.stem}-dir")
+    _remove(scratch)
+    try:
+        clone_with_cli(src, scratch, exe)
+        drop_properties(scratch, drop)
+        clone_with_cli(scratch, partial, exe)
+    finally:
+        _remove(scratch)
+
+
+def export_store(
+    src: Path,
+    dst: Path,
+    *,
+    cfg: ProjectConfig,
+    clean_build_steps: Sequence[str],
+    drop: Sequence[Prop] = (),
+    relate_exe: str | None = None,
+    rebuild: Callable[[Path], object] | None = None,
+    root: Path = ROOT,
+) -> ExportResult:
+    """Copy the directory store `src` to the single file `dst` and verify it (see module doc).
+
+    `src` must be an untouched clean full build (`clean_build_steps`, see build_record). The
+    properties in `drop` are removed from the export only (never from `src`); each must be
+    unreferenced per graph.property_audit. `relate_exe` None means "look it up on PATH"; pass ""
+    to skip the CLI (tests, fallback only).
+    """
+    _preflight(src, dst, cfg=cfg, steps=clean_build_steps, drop=drop, root=root)
     exe = shutil.which("relate") if relate_exe is None else relate_exe
     partial = _partial(dst)
     _remove(partial)
@@ -120,7 +211,7 @@ def export_store(
     method = ""
     if exe:
         try:
-            clone_with_cli(src, partial, exe)
+            _clone_lean(src, partial, exe, drop)
             method = "clone"
         except (ExportError, OSError) as err:
             notes.append(f"relate clone failed, falling back: {err}")
@@ -131,15 +222,16 @@ def export_store(
         if rebuild is None:
             raise ExportError("; ".join([*notes, "no fallback exporter given"]))
         rebuild(partial)
+        if drop:  # in place: removed values stay in the bundle's WAL, so the file is not smaller
+            drop_properties(partial, drop)
+            notes.append("fallback drops properties in place (no compaction without the CLI)")
         method = "rebuild"
     try:
-        want = store_counts(src)
-        got = store_counts(partial)
-        if got != want:
-            raise ExportError(f"counts differ after export: source {want}, export {got}")
+        _check_lean(src, partial, drop)
     except Exception:
         _remove(partial)
         raise
     _remove(dst)
     partial.replace(dst)
+    got = store_counts(dst)
     return ExportResult(dst=dst, method=method, size_bytes=size_of(dst), counts=got, notes=notes)

@@ -141,7 +141,10 @@ def explained_path(
         )
         for src in sorted(d["sources"]):
             g.edge("COMPUTED_FROM", d_id, g.node("Source", src, src))
+    revisions: set[str] = set()  # descriptions of the logged data revisions in (c1, c2]
     for ch in run_query(conn, "export/path_changes", {"sku": sku, "c1": c1, "c2": c2}):
+        if ch["kind"] == "data_revision":
+            revisions.add(ch["description"])
         ch_id = g.node(
             "Change",
             ch["id"],
@@ -155,17 +158,32 @@ def explained_path(
         g.edge("AFFECTS", ch_id, p_id)
         for src in sorted(ch["sources"]):
             g.edge("IN_SOURCE", ch_id, g.node("Source", src, src))
+    actuals = _actuals(conn, sku, [week], digits)
+    actual = sum(a["qty"] for a in actuals)  # FVA rule: a missing SOLD row counts as 0 units
+    value_of = {f["id"]: f["value"] for f in forecasts}
+    displayed = f"{sku}:{c2}:{week}"
+    overrides = []
     for o in run_query(conn, "export/path_overrides", {"sku": sku, "week": week}):
+        # An override is drawn on its own forecast (ADJUSTS), and its label always names its
+        # cycle, so one from another cycle never reads as an override of the displayed forecast.
+        on_displayed = o["forecast"] == displayed
+        label = f"override from cycle {o['cycle']}: {o['delta_pct']:+.0%}"
+        model = value_of[o["forecast"]]
+        final = model * (1 + o["delta_pct"])
+        fva = abs(model - actual) - abs(final - actual)  # > 0: the override helped
         o_id = g.node(
             "Override",
             o["id"],
-            f"{o['delta_pct']:+.0%} {o['reason']}",
+            label,
             cycle=o["cycle"],
             delta_pct=o["delta_pct"],
             reason=o["reason"],
+            forecast=o["forecast"],
+            on_displayed_forecast=on_displayed,
+            fva=fva,
             simulated=bool(o["simulated"]),
         )
-        g.edge("ADJUSTS", o_id, ids[o["forecast"]])
+        g.edge("ADJUSTS", o_id, ids[o["forecast"]], other_cycle=not on_displayed)
         pl_id = g.node(
             "Planner",
             o["planner"],
@@ -174,6 +192,23 @@ def explained_path(
             simulated=bool(o["planner_simulated"]),
         )
         g.edge("MADE", pl_id, o_id)
+        overrides.append(
+            {
+                "id": o["id"],
+                "label": label,
+                "cycle": o["cycle"],
+                "forecast": o["forecast"],
+                "on_displayed_forecast": on_displayed,
+                "planner": o["planner"],
+                "reason": o["reason"],
+                "delta_pct": o["delta_pct"],
+                "model_value": model,
+                "final_value": final,
+                "actual": actual,
+                "fva": fva,
+                "simulated": bool(o["simulated"]),
+            }
+        )
     explanation = []
     for row in run_query(conn, "explain/change", {"sku": sku, "week": week, "c1": c1, "c2": c2}):
         # collect(DISTINCT ...) order is not defined: sort list columns
@@ -187,10 +222,23 @@ def explained_path(
         "week": week,
         "c1": c1,
         "c2": c2,
+        "forecast": displayed,
         "explanation": plain(explanation, digits),
-        "actuals": _actuals(conn, sku, [week], digits),
+        "overrides": plain(sorted(overrides, key=lambda o: (o["cycle"], o["id"])), digits),
+        "actuals": actuals,
+        "story": story_flags(explanation, revisions, overrides, c2),
         "elements": g.elements(),
     }
+
+
+def story_flags(
+    explanation: list[dict[str, Any]], revisions: set[str], overrides: list[dict[str, Any]], c2: str
+) -> dict[str, bool]:
+    """The video story: (a) explain/change names a logged data revision of this window, and (b) a
+    later cycle of the same SKU/week has a planner override (its FVA is in `overrides`)."""
+    named = {str(c) for r in explanation for c in r.get("changes") or []}
+    later_override = any(o["cycle"] > c2 for o in overrides)  # ISO week ids sort as dates
+    return {"data_revision_explained": bool(named & revisions), "later_override": later_override}
 
 
 def cold_start_example(conn: relate.Connection, sku: str, digits: int) -> dict[str, Any]:
@@ -253,7 +301,7 @@ def build_viewer_data(
         seen.add(c["sku"])
         picks.append(c)
     if not skus:
-        picks = picks[: 4 * v.demo_paths]  # a few spare candidates for the ordering below
+        picks = picks[: 10 * v.demo_paths]  # spare candidates for the ordering below
     if skus and (missing := sorted(set(skus) - seen)):
         raise ViewerExportError(f"no explained change path for SKU(s) {missing}")
     if not picks:
@@ -264,6 +312,8 @@ def build_viewer_data(
     # paths whose explain/change rows name a source (the logged change is among the top drivers)
     # first: they read best in the demo; the stable sort keeps the candidate order otherwise
     paths.sort(key=lambda p: not any(r.get("source") for r in p["explanation"]))
+    if not skus:  # the video story (both flags) first: it is the viewer's default selection
+        paths.sort(key=lambda p: not all(p["story"].values()))
     if not skus:
         paths = paths[: v.demo_paths]
 
@@ -284,7 +334,7 @@ def build_viewer_data(
 
     meta = {"schema_version": SCHEMA_VERSION, "simulated_note": SIMULATED_NOTE}
     return {
-        "paths.json": {**meta, "paths": paths},
+        "paths.json": {**meta, "default_sku": paths[0]["sku"], "paths": paths},
         "fva.json": {**meta, "query": "fva/by_planner", "rows": plain(fva_rows, digits)},
         "cold_start.json": {**meta, "examples": colds},
     }

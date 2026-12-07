@@ -5,10 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ForecastTrail viewer</title>
   <link rel="stylesheet" href="style.css">
-  <!-- Cytoscape.js, pinned. TODO(WP8): add integrity="sha384-..." (SRI) once the file's hash is
-       computed from a downloaded copy (not done offline: no network in the build session). -->
-  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"
-          crossorigin="anonymous"></script>
+  <!-- Cytoscape.js 3.30.2 (MIT, vendor/cytoscape.LICENSE), vendored: the viewer needs no network -->
+  <script src="vendor/cytoscape.min.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>

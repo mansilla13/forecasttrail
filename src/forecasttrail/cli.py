@@ -17,6 +17,7 @@ from forecasttrail.agent.demo import demo
 from forecasttrail.config import get_config, get_secrets
 from forecasttrail.graph import apply_schema, open_store, run_query
 from forecasttrail.graph.build import StoreExistsError, prepare_store_path
+from forecasttrail.graph.build_record import clear_build_record, write_build_record
 from forecasttrail.ingest.pipeline import output_paths, run_ingest
 from forecasttrail.steps import (
     BUILD_STEPS,
@@ -201,6 +202,7 @@ def build(
     missing = [] if step else [n for n in BUILD_STEPS.names if n not in BUILD_STEPS.available()]
     if missing:
         console.print(f"[yellow]Not implemented yet, skipped:[/yellow] {', '.join(missing)}")
+    clear_build_record(target)  # any build run changes the store: only a full build re-records
     conn = open_store(target)
     try:
         for name in names:
@@ -210,6 +212,9 @@ def build(
                 raise _fail(f"step {name} failed its checks")
     finally:
         conn.close()
+    if names == BUILD_STEPS.names and target.is_dir():  # every declared step, base included
+        path = write_build_record(target, names)
+        console.print(f"Clean full build recorded in {_rel(path)} (`ft export` requires it).")
 
 
 @app.command("eval")
@@ -285,13 +290,21 @@ def export(
 ) -> None:
     """WP8: directory store -> single-file .rl (relate clone; rebuild fallback), verified."""
     from forecasttrail.graph.export import ExportError, export_store  # noqa: PLC0415
+    from forecasttrail.graph.property_audit import parse_drop_list  # noqa: PLC0415
 
     cfg = get_config()
     src = (store or cfg.paths.working_store).resolve()
     dst = (out or cfg.paths.committed_store).resolve()
+    drop = parse_drop_list(cfg.export.drop_properties)
     try:
         res = export_store(
-            src, dst, cfg=cfg, relate_exe="" if no_cli else None, rebuild=_rebuild_into
+            src,
+            dst,
+            cfg=cfg,
+            clean_build_steps=BUILD_STEPS.names,
+            drop=drop,
+            relate_exe="" if no_cli else None,
+            rebuild=_rebuild_into,
         )
     except ExportError as err:
         raise _fail(str(err)) from err
@@ -306,7 +319,7 @@ def export(
             table.add_row(kind, name, f"{n:,}")
     console.print(table)
     console.print(
-        f"Counts match the source. Size: {res.size_mb:.1f} MB "
+        f"Counts match the source. Size: {res.size_mb:.1f} MB ({res.size_bytes:,} bytes) "
         f"(limit {cfg.export.max_mb:.0f} MB, PCA trigger {cfg.export.pca_trigger_mb:.0f} MB)"
     )
     if res.size_mb > cfg.export.max_mb:
@@ -314,6 +327,55 @@ def export(
     if res.size_mb > cfg.export.pca_trigger_mb:
         console.print("[red]Over the PCA trigger: stop and ask the owner (docs/plan.md WP8).[/red]")
         raise typer.Exit(2)
+
+
+@app.command("audit-properties")
+def audit_properties(
+    store: Annotated[
+        Path | None,
+        typer.Option("--store", help="Store to audit (default: FT_STORE, else working store)."),
+    ] = None,
+    refs: bool = typer.Option(False, "--refs", help="List every referencing file."),
+) -> None:
+    """WP8: every stored property and who reads it; checks [export] drop_properties."""
+    from forecasttrail.graph.property_audit import (  # noqa: PLC0415
+        audit,
+        drop_conflicts,
+        parse_drop_list,
+    )
+
+    cfg = get_config()
+    src = (store or cfg.paths.working_store).resolve()
+    if not _store_exists(src):
+        raise _fail(f"no store at {_rel(src)}")
+    conn = open_store(src, read_only=True)
+    try:
+        items = audit(conn, cfg.paths.queries_dir)
+    finally:
+        conn.close()
+    drop = set(parse_drop_list(cfg.export.drop_properties))
+    table = Table(title=f"Property audit of {_rel(src)}")
+    for col in ("Property", "Type", "n", "Status", "Export", "Read by / mentioned in"):
+        table.add_column(col)
+    for it in items:
+        files = sorted(it.reads | it.unresolved | it.mentions)
+        shown = ", ".join(files if refs else files[:3]) + (
+            "" if refs or len(files) <= 3 else ", ..."
+        )
+        table.add_row(
+            it.name,
+            it.value_type,
+            f"{it.n:,}",
+            it.status,
+            "drop" if (it.owner, it.key) in drop else "keep",
+            shown or f"(written by {len(it.writes)} load queries only)",
+        )
+    console.print(table)
+    problems = drop_conflicts(items, drop)
+    for p in problems:
+        console.print(f"[red]drop list conflict: {p}[/red]")
+    if problems:
+        raise typer.Exit(1)
 
 
 @app.command("export-json")
@@ -359,7 +421,7 @@ def export_json(
     sizes = write_viewer_data(docs, (out or cfg.paths.viewer_data).resolve())
     for path, n in sizes.items():
         console.print(f"{_rel(path)}: {n / 1024:.1f} KB")
-    total_mb = sum(sizes.values()) / (1024 * 1024)
+    total_mb = sum(sizes.values()) / 1_000_000
     if total_mb > cfg.viewer.max_json_mb:
         raise _fail(f"viewer JSON is {total_mb:.2f} MB, over {cfg.viewer.max_json_mb} MB")
 

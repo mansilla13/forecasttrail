@@ -20,6 +20,7 @@ data/raw/*
 # Relate working stores (the committed artifact is stores/forecasttrail.rl)
 stores/planning/
 stores/tmp/
+stores/*.build.json
 *.relate.lock
 
 # Caches
