@@ -38,11 +38,15 @@ typecheck: ## pyright
 
 .PHONY: test
 test: ## pytest (no key, no CLI needed; slow tests excluded)
-	$(RUN) pytest -m "not llm and not cli and not slow"
+	$(RUN) pytest -m "not llm and not cli and not slow and not browser"
 
 .PHONY: test-full
 test-full: ## pytest including slow tests (full eval on a built store); still no llm/cli
-	$(RUN) pytest -m "not llm and not cli"
+	$(RUN) pytest -m "not llm and not cli and not browser"
+
+.PHONY: test-browser
+test-browser: ## pytest -m browser: the viewer in headless Chromium (needs `make browser`)
+	$(RUN) pytest -m browser
 
 .PHONY: check
 check: lint typecheck test ## Everything CI runs
@@ -105,6 +109,14 @@ serve: ## relate serve: Bolt 7687, HTTP 7474, MCP 7475 on the working store (aut
 .PHONY: writers
 writers: ## Two-writer demo through `relate serve` on a scratch copy (no LLM; simulated override writer)
 	$(RUN) ft writers
+
+.PHONY: browser
+browser: ## Download playwright's headless Chromium to ~/.cache/ms-playwright (no sudo)
+	$(RUN) playwright install chromium-headless-shell
+
+.PHONY: viewer-gif
+viewer-gif: ## WP8: viewer shots (a), (b) + GIF of [viewer.shots] -> docs/img/ (DATA=viewer JSON dir)
+	$(RUN) python -m forecasttrail.viewer_shots $(if $(DATA),--data $(DATA),)
 
 .PHONY: viewer
 viewer: ## Serve the browser viewer on http://localhost:8000

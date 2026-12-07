@@ -520,3 +520,22 @@ answer contains a phrase from settings [llm] `smoke_missing_phrases` (case-insen
 plus a stubbed-answer CLI test. Live run on local Ollama qwen3:8b (read-only tools): PASS, answer
 lists each cycle with its horizon. Not caught by the check: the same answer called W39's p10-p90
 "the narrowest" interval, which is wrong (it is the second widest).
+
+## WP8 final: viewer effect tests, browser check, README GIF (2026-12-08, branch wp8-final)
+
+Effect-field tests (follow-up from ADR-0023): tests/test_viewer_effect.py. JSON side on the fixture
+graph and `_evidence` (effect_cycle = booking cycle, on_displayed_forecast iff effect_cycle = c2,
+joint_with int >= 0, MOVED target in effect_cycle). JS side: app.js `effectText` read as text and,
+when `node` is on PATH, cut out and run on five cases ("this forecast", "the <cycle> forecast (where
+the change entered)", "together with N other change(s)", no effect, HTML escaping). Browser check
+(headless Chromium via playwright 1.65.3, dev dependency; `make browser` downloads
+chromium-headless-shell to ~/.cache/ms-playwright, no sudo): JSON exported read-only
+(`ft export-json --store <rebuilt store> --out stores/tmp/...`) from the rebuilt store. Shot (a):
+22139 / 2011-W40, cycles 2011-W36 -> 2011-W37, simulated data_revision (2011-W37) "moved this
+forecast ×1.37", MOVED edge drawn. Shot (b): christmas_booster override from cycle 2011-W38 (+20%,
+FVA -15.1266), SIMULATED, "forecast of cycle 2011-W38 (not the displayed forecast)". `make
+viewer-gif` (settings `[viewer.shots]`: SKU, week, cycles, override cycle, size, frame delay,
+out_dir, name) checks these texts and writes docs/img/viewer_22139_{a,b}.png and
+viewer_22139.gif (6 frames). New marker `browser` (excluded from `make test`, `test-full`, CI);
+`make test-browser`: 2 tests. The committed docs/img files come from that read-only export;
+rerun `make viewer-gif` after `make export-json` if viewer/data changes.

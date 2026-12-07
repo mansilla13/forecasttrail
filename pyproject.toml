@@ -44,6 +44,7 @@ dev = [
     "pytest-cov>=6.0",
     "hypothesis>=6.120",
     "pre-commit>=4.0",
+    "playwright>=1.65.3",
 ]
 
 [build-system]
@@ -79,5 +80,6 @@ markers = [
     "store: needs the committed .rl store (skipped until WP8 exports it)",
     "llm: needs an API key (skipped in CI)",
     "cli: needs the Relate CLI on PATH",
+    "browser: drives the viewer in headless Chromium (playwright dev dependency + `playwright install chromium-headless-shell`); excluded from `make check`, run by `make test-browser`",
     "slow: runs the full eval on a built store (minutes); excluded from `make check`, run by `make check-full`",
 ]

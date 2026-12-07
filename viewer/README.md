@@ -17,3 +17,6 @@ make viewer        # serve this folder on http://localhost:8000
 
 Simulated nodes (changes, planners, overrides) carry `simulated: true` and are drawn with a dashed
 border. Opening `index.html` from disk does not work (browsers block `fetch` of `file://`); serve it.
+
+`make viewer-gif` (WP8 part 2) drives this page in headless Chromium (`make browser` once) and
+writes the README screenshots and GIF of `[viewer.shots]` in config/settings.toml to docs/img/.

@@ -265,6 +265,21 @@ class ExportCfg(BaseModel):
     drop_properties: list[str] = Field(default_factory=list)  # 'Owner.key', export only
 
 
+class ViewerShotsCfg(BaseModel):
+    """WP8 part 2: viewer screenshots + GIF of one explanation path (`make viewer-gif`)."""
+
+    sku: str
+    week: str
+    cycle_from: str
+    cycle_to: str
+    override_cycle: str  # cycle of the (simulated) override shown in shot (b)
+    width: int = Field(ge=320)
+    height: int = Field(ge=240)
+    frame_delay_ms: int = Field(ge=100)
+    out_dir: Path  # relative to the repo root
+    name: str  # file stem: <name>.gif, <name>_a.png, <name>_b.png
+
+
 class ViewerCfg(BaseModel):
     """WP8 viewer JSON export (`ft export-json`)."""
 
@@ -272,6 +287,7 @@ class ViewerCfg(BaseModel):
     cold_start_examples: int = Field(ge=1)
     float_digits: int = Field(ge=1)
     max_json_mb: float = Field(gt=0)
+    shots: ViewerShotsCfg
 
 
 class ProjectConfig(BaseModel):

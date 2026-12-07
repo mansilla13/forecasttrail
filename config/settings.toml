@@ -228,3 +228,18 @@ demo_paths = 3                             # explained forecast changes exported
 cold_start_examples = 1                    # cold-start launches exported with their BASED_ON analogs
 float_digits = 4                           # floats rounded in the JSON (deterministic, small)
 max_json_mb = 2.0                          # size target for all viewer JSON together
+
+[viewer.shots]
+# WP8 part 2: `make viewer-gif` drives the viewer in headless Chromium (playwright, dev dependency)
+# and writes shot (a) (the explained change + its MOVED effect), shot (b) (the simulated override
+# of another cycle) and a GIF of the explanation path. Reads paths.viewer_data (DATA=dir overrides).
+sku = "22139"
+week = "2011-W40"
+cycle_from = "2011-W36"
+cycle_to = "2011-W37"
+override_cycle = "2011-W38"
+width = 1280
+height = 760
+frame_delay_ms = 1800                     # per GIF frame
+out_dir = "docs/img"
+name = "viewer_22139"
