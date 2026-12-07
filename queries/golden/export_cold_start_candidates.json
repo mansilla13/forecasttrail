@@ -1,0 +1,31 @@
+{
+ "params": {
+  "limit": 3
+ },
+ "rows": [
+  {
+   "analogs": 5,
+   "description": "SMALL CERAMIC TOP STORAGE JAR",
+   "launch_week": "2011-W19",
+   "sku": "23167",
+   "total": 5170.833123,
+   "weeks": 8
+  },
+  {
+   "analogs": 5,
+   "description": "LARGE CERAMIC TOP STORAGE JAR",
+   "launch_week": "2011-W19",
+   "sku": "23165",
+   "total": 4684.381304,
+   "weeks": 8
+  },
+  {
+   "analogs": 5,
+   "description": "ROUND STORAGE TIN VINTAGE LEAF",
+   "launch_week": "2011-W23",
+   "sku": "23244",
+   "total": 4227.20113,
+   "weeks": 8
+  }
+ ]
+}

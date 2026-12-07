@@ -57,9 +57,12 @@ build: ## All registered steps (base, cycles, simulation, analogs) -> FT_STORE o
 	$(RUN) ft build $(if $(STEP),--step $(STEP),) $(if $(FORCE),--force,)
 
 .PHONY: export
-export: ## WP8: working directory store -> single committed file
-	@if command -v relate >/dev/null; then relate clone $(STORE_DIR) $(STORE_RL); \
-	else $(RUN) ft export; fi
+export: ## WP8: working store (FT_STORE) -> stores/forecasttrail.rl, verified (OUT=path.rl)
+	$(RUN) ft export $(if $(OUT),--out $(OUT),)
+
+.PHONY: export-json
+export-json: ## WP8: viewer JSON (paths, FVA, cold start) -> viewer/data/ (STORE=path to read)
+	$(RUN) ft export-json $(if $(STORE),--store $(STORE),)
 
 .PHONY: eval
 eval: ## WP5-WP6: E1, E2, E3(a), E4, FVA -> eval/report.md (no key)

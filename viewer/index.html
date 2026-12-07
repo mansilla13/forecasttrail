@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ForecastTrail viewer</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Cytoscape.js, pinned. TODO(WP8): add integrity="sha384-..." (SRI) once the file's hash is
+       computed from a downloaded copy (not done offline: no network in the build session). -->
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"
+          crossorigin="anonymous"></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>ForecastTrail</h1>
+    <p class="sub">Every forecast explains itself. Data exported from the Relate store by
+      <code>ft export-json</code>.</p>
+    <p class="sim" id="simulated-note"></p>
+  </header>
+  <nav>
+    <button data-view="path" class="active">Explained change</button>
+    <button data-view="cold">Cold start</button>
+    <button data-view="fva">FVA by planner</button>
+    <label id="sku-picker">SKU <select id="sku"></select></label>
+  </nav>
+  <main>
+    <section id="graph-pane">
+      <div id="cy"></div>
+      <div id="legend"></div>
+    </section>
+    <aside id="details">
+      <div id="summary"></div>
+      <div id="selection"><p class="hint">Click a node or edge for its properties.</p></div>
+    </aside>
+    <section id="fva-pane" hidden>
+      <table id="fva"><thead></thead><tbody></tbody></table>
+    </section>
+  </main>
+  <p id="error" hidden></p>
+</body>
+</html>

@@ -250,6 +250,120 @@ def eval_(
     console.print(f"Report: {_rel(report)}")
 
 
+def _rebuild_into(target: Path) -> None:
+    """Fallback exporter (ADR-0019): run every implemented build step into `target` (.rl)."""
+    cfg = get_config()
+    conn = open_store(target)
+    try:
+        for name in BUILD_STEPS.available():
+            console.rule(f"export fallback: ft build --step {name} -> {_rel(target)}")
+            if not BUILD_STEPS.get(name)(BuildContext(cfg, target, conn, console)):
+                raise _fail(f"step {name} failed its checks")
+    finally:
+        conn.close()
+
+
+@app.command("export")
+def export(
+    store: Annotated[
+        Path | None,
+        typer.Option(
+            "--store",
+            help="Directory store to export (default: FT_STORE, else "
+            "settings.paths.working_store).",
+        ),
+    ] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(
+            "--out",
+            help="Destination .rl (default: settings.paths.committed_store; "
+            "otherwise only a store under stores/tmp).",
+        ),
+    ] = None,
+    no_cli: bool = typer.Option(False, "--no-cli", help="Skip `relate clone`; use the fallback."),
+) -> None:
+    """WP8: directory store -> single-file .rl (relate clone; rebuild fallback), verified."""
+    from forecasttrail.graph.export import ExportError, export_store  # noqa: PLC0415
+
+    cfg = get_config()
+    src = (store or cfg.paths.working_store).resolve()
+    dst = (out or cfg.paths.committed_store).resolve()
+    try:
+        res = export_store(
+            src, dst, cfg=cfg, relate_exe="" if no_cli else None, rebuild=_rebuild_into
+        )
+    except ExportError as err:
+        raise _fail(str(err)) from err
+    for note in res.notes:
+        console.print(f"[yellow]{note}[/yellow]")
+    table = Table(title=f"Export {_rel(src)} -> {_rel(dst)} ({res.method})")
+    table.add_column("Kind")
+    table.add_column("Name")
+    table.add_column("Count", justify="right")
+    for kind, counts in res.counts.items():
+        for name, n in sorted(counts.items()):
+            table.add_row(kind, name, f"{n:,}")
+    console.print(table)
+    console.print(
+        f"Counts match the source. Size: {res.size_mb:.1f} MB "
+        f"(limit {cfg.export.max_mb:.0f} MB, PCA trigger {cfg.export.pca_trigger_mb:.0f} MB)"
+    )
+    if res.size_mb > cfg.export.max_mb:
+        raise _fail(f"{_rel(dst)} is over the {cfg.export.max_mb:.0f} MB limit")
+    if res.size_mb > cfg.export.pca_trigger_mb:
+        console.print("[red]Over the PCA trigger: stop and ask the owner (docs/plan.md WP8).[/red]")
+        raise typer.Exit(2)
+
+
+@app.command("export-json")
+def export_json(
+    store: Annotated[
+        Path | None,
+        typer.Option(
+            "--store",
+            help="Store to read, directory or .rl (default: FT_STORE, else "
+            "settings.paths.working_store).",
+        ),
+    ] = None,
+    out: Annotated[
+        Path | None, typer.Option("--out", help="Output folder (default: paths.viewer_data).")
+    ] = None,
+    sku: Annotated[
+        list[str] | None,
+        typer.Option("--sku", help="Explained-change SKU(s) to export (default: automatic picks)."),
+    ] = None,
+    cold_sku: Annotated[
+        list[str] | None,
+        typer.Option("--cold-sku", help="Cold-start launch SKU(s) (default: automatic pick)."),
+    ] = None,
+) -> None:
+    """WP8: write the viewer's JSON subgraphs (paths, FVA, cold start) from the store."""
+    from forecasttrail.graph.viewer_json import (  # noqa: PLC0415
+        ViewerExportError,
+        build_viewer_data,
+        write_viewer_data,
+    )
+
+    cfg = get_config()
+    src = (store or cfg.paths.working_store).resolve()
+    if not _store_exists(src):
+        raise _fail(f"no store at {_rel(src)}")
+    conn = open_store(src, read_only=True)
+    try:
+        docs = build_viewer_data(conn, cfg, skus=sku, cold_skus=cold_sku)
+    except ViewerExportError as err:
+        raise _fail(str(err)) from err
+    finally:
+        conn.close()
+    sizes = write_viewer_data(docs, (out or cfg.paths.viewer_data).resolve())
+    for path, n in sizes.items():
+        console.print(f"{_rel(path)}: {n / 1024:.1f} KB")
+    total_mb = sum(sizes.values()) / (1024 * 1024)
+    if total_mb > cfg.viewer.max_json_mb:
+        raise _fail(f"viewer JSON is {total_mb:.2f} MB, over {cfg.viewer.max_json_mb} MB")
+
+
 def _mark(ok: bool, *, warn: bool = False) -> str:
     if ok:
         return "[green]ok[/green]"

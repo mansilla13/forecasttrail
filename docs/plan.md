@@ -280,6 +280,13 @@ main after merge, entry in `docs/progress.md`, commit.
 | `agent/planner` | planner | planner, persona |
 | `agent/record_override` (write) | sku, target_week, planner, delta_pct, reason | override_id, forecast_id, cycle, value, adjusted_value |
 | `agent/writers_progress` (write, two-writer test) | run | commits |
+| `export/demo_candidates` | limit | sku, week, c1, c2, delta, changes, overrides |
+| `export/path_forecasts` | sku, week | id, cycle, horizon, value, p10, p90, revises, delta, model_version |
+| `export/path_drivers` | sku, week | forecast, driver, rank, shap, feature_value, sources |
+| `export/path_changes` | sku, c1, c2 | id, kind, cycle, magnitude, description, injected, sources |
+| `export/path_overrides` | sku, week | id, forecast, cycle, delta_pct, reason, simulated, planner, persona, planner_simulated |
+| `export/actuals` | sku, week_ids | week, qty |
+| `export/cold_start_candidates` | limit | sku, description, launch_week, weeks, total, analogs |
 
 New queries add a row here in the same commit.
 

@@ -14,6 +14,7 @@ tmp_stores = "stores/tmp"                  # scratch stores; `ft build --force` 
 fastembed_cache = ".fastembed_cache"       # fastembed model weights (git-ignored)
 replay_dir = "runs/replay"
 eval_dir = "eval/results"
+viewer_data = "viewer/data"              # JSON subgraphs for the static viewer (`ft export-json`)
 
 [data]
 uci_id = 502                               # Online Retail II
@@ -135,3 +136,16 @@ analog_text_launch = "2011-12-31"          # find_analogs(description=...): elig
 retry_attempts = 10
 retry_backoff_s = 0.05                     # full jitter: sleep ~ U(0, base * 2**(n-1)) before retry n
 retry_max_wait_s = 5.0                     # cap on total sleep per call; then RetryGaveUpError is raised, chained to the last error
+
+[export]
+# WP8: `ft export` (relate clone directory store -> single .rl). Owner decision 2026-12-05: the
+# committed .rl keeps Product.desc_emb; above pca_trigger_mb stop and ask (PCA-128 fallback).
+max_mb = 50.0                              # hard limit for the committed .rl
+pca_trigger_mb = 47.0
+
+[viewer]
+# WP8: `ft export-json` -> paths.viewer_data (Cytoscape JSON; see viewer/README.md).
+demo_paths = 3                             # explained forecast changes exported (selectable by SKU)
+cold_start_examples = 1                    # cold-start launches exported with their BASED_ON analogs
+float_digits = 4                           # floats rounded in the JSON (deterministic, small)
+max_json_mb = 2.0                          # size target for all viewer JSON together

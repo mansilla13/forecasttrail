@@ -30,6 +30,7 @@ class Paths(BaseModel):
     fastembed_cache: Path
     replay_dir: Path
     eval_dir: Path
+    viewer_data: Path
 
     def resolved(self) -> Paths:
         """Return a copy with every path made absolute against the repo root."""
@@ -179,6 +180,22 @@ class GraphCfg(BaseModel):
     retry_max_wait_s: float = Field(ge=0)
 
 
+class ExportCfg(BaseModel):
+    """WP8 single-file export: size limit and the owner's PCA trigger (docs/plan.md WP8)."""
+
+    max_mb: float = Field(gt=0)
+    pca_trigger_mb: float = Field(gt=0)
+
+
+class ViewerCfg(BaseModel):
+    """WP8 viewer JSON export (`ft export-json`)."""
+
+    demo_paths: int = Field(ge=1)
+    cold_start_examples: int = Field(ge=1)
+    float_digits: int = Field(ge=1)
+    max_json_mb: float = Field(gt=0)
+
+
 class ProjectConfig(BaseModel):
     paths: Paths
     data: DataCfg
@@ -191,6 +208,8 @@ class ProjectConfig(BaseModel):
     simulation: SimulationCfg
     agent: AgentCfg
     graph: GraphCfg
+    export: ExportCfg
+    viewer: ViewerCfg
 
 
 class Secrets(BaseSettings):

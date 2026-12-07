@@ -1,0 +1,333 @@
+{
+ "actuals": [
+  {
+   "qty": 104,
+   "week": "2011-W36"
+  }
+ ],
+ "params": {
+  "c1": "2011-W34",
+  "c2": "2011-W35",
+  "sku": "21137",
+  "week": "2011-W36"
+ },
+ "path_changes": [
+  {
+   "cycle": "2011-W35",
+   "description": "Simulated: model upgrade to version 2 (learning_rate=0.08, min_child_samples=10, num_leaves=63) for all forecast-set SKUs from 2011-W35 on",
+   "id": "chg:2011-W35:model_bump",
+   "injected": true,
+   "kind": "model_bump",
+   "magnitude": null,
+   "sources": [
+    "model"
+   ]
+  },
+  {
+   "cycle": "2011-W35",
+   "description": "Simulated: list price of 21137 changed by +10% from 2011-W35 on",
+   "id": "chg:2011-W35:price_change:21137",
+   "injected": true,
+   "kind": "price_change",
+   "magnitude": 0.1,
+   "sources": [
+    "price_list"
+   ]
+  }
+ ],
+ "path_drivers": [
+  {
+   "driver": "rolling_12",
+   "feature_value": 195.833333,
+   "forecast": "21137:2011-W32:2011-W36",
+   "rank": 1,
+   "shap": 0.449351,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "price",
+   "feature_value": 3.39,
+   "forecast": "21137:2011-W32:2011-W36",
+   "rank": 2,
+   "shap": -0.409154,
+   "sources": [
+    "price_list"
+   ]
+  },
+  {
+   "driver": "lag_52",
+   "feature_value": 128.0,
+   "forecast": "21137:2011-W32:2011-W36",
+   "rank": 3,
+   "shap": 0.124335,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "week_of_year",
+   "feature_value": 36.0,
+   "forecast": "21137:2011-W32:2011-W36",
+   "rank": 4,
+   "shap": 0.098407,
+   "sources": [
+    "calendar"
+   ]
+  },
+  {
+   "driver": "lag_1",
+   "feature_value": 0.0,
+   "forecast": "21137:2011-W32:2011-W36",
+   "rank": 5,
+   "shap": -0.087475,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "OTHER",
+   "feature_value": null,
+   "forecast": "21137:2011-W32:2011-W36",
+   "rank": 6,
+   "shap": -0.012702,
+   "sources": []
+  },
+  {
+   "driver": "rolling_12",
+   "feature_value": 198.916667,
+   "forecast": "21137:2011-W33:2011-W36",
+   "rank": 1,
+   "shap": 0.430019,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "price",
+   "feature_value": 3.39,
+   "forecast": "21137:2011-W33:2011-W36",
+   "rank": 2,
+   "shap": -0.28421,
+   "sources": [
+    "price_list"
+   ]
+  },
+  {
+   "driver": "lag_52",
+   "feature_value": 128.0,
+   "forecast": "21137:2011-W33:2011-W36",
+   "rank": 3,
+   "shap": 0.216009,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "week_of_year",
+   "feature_value": 36.0,
+   "forecast": "21137:2011-W33:2011-W36",
+   "rank": 4,
+   "shap": 0.144166,
+   "sources": [
+    "calendar"
+   ]
+  },
+  {
+   "driver": "sku_age",
+   "feature_value": 92.0,
+   "forecast": "21137:2011-W33:2011-W36",
+   "rank": 5,
+   "shap": -0.102401,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "OTHER",
+   "feature_value": null,
+   "forecast": "21137:2011-W33:2011-W36",
+   "rank": 6,
+   "shap": -0.021645,
+   "sources": []
+  },
+  {
+   "driver": "rolling_12",
+   "feature_value": 221.416667,
+   "forecast": "21137:2011-W34:2011-W36",
+   "rank": 1,
+   "shap": 0.595088,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "price",
+   "feature_value": 3.39,
+   "forecast": "21137:2011-W34:2011-W36",
+   "rank": 2,
+   "shap": -0.223601,
+   "sources": [
+    "price_list"
+   ]
+  },
+  {
+   "driver": "theme_momentum",
+   "feature_value": 860.5,
+   "forecast": "21137:2011-W34:2011-W36",
+   "rank": 3,
+   "shap": 0.153463,
+   "sources": [
+    "product_graph",
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "week_of_year",
+   "feature_value": 36.0,
+   "forecast": "21137:2011-W34:2011-W36",
+   "rank": 4,
+   "shap": 0.145135,
+   "sources": [
+    "calendar"
+   ]
+  },
+  {
+   "driver": "lag_1",
+   "feature_value": 270.0,
+   "forecast": "21137:2011-W34:2011-W36",
+   "rank": 5,
+   "shap": 0.134361,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "OTHER",
+   "feature_value": null,
+   "forecast": "21137:2011-W34:2011-W36",
+   "rank": 6,
+   "shap": 0.238198,
+   "sources": []
+  },
+  {
+   "driver": "rolling_12",
+   "feature_value": 181.083333,
+   "forecast": "21137:2011-W35:2011-W36",
+   "rank": 1,
+   "shap": 0.458426,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "lag_52",
+   "feature_value": 128.0,
+   "forecast": "21137:2011-W35:2011-W36",
+   "rank": 2,
+   "shap": 0.295386,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "price",
+   "feature_value": 4.125,
+   "forecast": "21137:2011-W35:2011-W36",
+   "rank": 3,
+   "shap": -0.205378,
+   "sources": [
+    "price_list"
+   ]
+  },
+  {
+   "driver": "theme_momentum",
+   "feature_value": 870.25,
+   "forecast": "21137:2011-W35:2011-W36",
+   "rank": 4,
+   "shap": 0.139065,
+   "sources": [
+    "product_graph",
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "rolling_4",
+   "feature_value": 90.75,
+   "forecast": "21137:2011-W35:2011-W36",
+   "rank": 5,
+   "shap": -0.131289,
+   "sources": [
+    "sales_history"
+   ]
+  },
+  {
+   "driver": "OTHER",
+   "feature_value": null,
+   "forecast": "21137:2011-W35:2011-W36",
+   "rank": 6,
+   "shap": -0.172039,
+   "sources": []
+  }
+ ],
+ "path_forecasts": [
+  {
+   "cycle": "2011-W32",
+   "delta": null,
+   "horizon": 4,
+   "id": "21137:2011-W32:2011-W36",
+   "model_version": "lgbm-tweedie-v1",
+   "p10": 11.683056,
+   "p90": 176.851723,
+   "revises": null,
+   "value": 70.164803
+  },
+  {
+   "cycle": "2011-W33",
+   "delta": 16.924176,
+   "horizon": 3,
+   "id": "21137:2011-W33:2011-W36",
+   "model_version": "lgbm-tweedie-v1",
+   "p10": 13.801066,
+   "p90": 184.218245,
+   "revises": "21137:2011-W32:2011-W36",
+   "value": 87.088979
+  },
+  {
+   "cycle": "2011-W34",
+   "delta": 82.542291,
+   "horizon": 2,
+   "id": "21137:2011-W34:2011-W36",
+   "model_version": "lgbm-tweedie-v1",
+   "p10": 29.959648,
+   "p90": 415.109305,
+   "revises": "21137:2011-W33:2011-W36",
+   "value": 169.63127
+  },
+  {
+   "cycle": "2011-W35",
+   "delta": -89.91256,
+   "horizon": 1,
+   "id": "21137:2011-W35:2011-W36",
+   "model_version": "lgbm-tweedie-v2",
+   "p10": 14.50485,
+   "p90": 219.464269,
+   "revises": "21137:2011-W34:2011-W36",
+   "value": 79.71871
+  }
+ ],
+ "path_overrides": [
+  {
+   "cycle": "2011-W33",
+   "delta_pct": 0.2,
+   "forecast": "21137:2011-W33:2011-W36",
+   "id": "ovr:christmas_booster:21137:2011-W33:2011-W36",
+   "persona": "simulated: adds +20% to Christmas-themed lines (expected to hurt accuracy)",
+   "planner": "christmas_booster",
+   "planner_simulated": true,
+   "reason": "Simulated: Christmas uplift +20%",
+   "simulated": true
+  }
+ ]
+}

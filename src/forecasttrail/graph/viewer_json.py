@@ -1,0 +1,302 @@
+"""WP8: compact, deterministic JSON subgraphs for the static viewer (viewer/, Cytoscape.js).
+
+Every value comes from the store through named queries (queries/export/*, plus existing queries
+used by name: explain/change, fva/by_planner, sim/planners, agent/product, agent/cold_start).
+No embeddings are exported. Nodes and edges carry `simulated: true` when the graph marks them
+SIMULATED (Change.injected, Override.simulated, Planner.simulated).
+
+Files (all under settings.paths.viewer_data):
+- paths.json       explained forecast changes, one entry per SKU (the viewer's SKU selector)
+- fva.json         fva/by_planner rows as stored (+ planner persona), no hand-typed numbers
+- cold_start.json  cold-start launch curves with their BASED_ON analogs and actual sales
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+import relate
+
+from forecasttrail.analog.method import iso_week_plus
+from forecasttrail.config import ProjectConfig
+from forecasttrail.graph.queries import run_query
+
+SCHEMA_VERSION = 1
+FILES = ("paths.json", "fva.json", "cold_start.json")
+SIMULATED_NOTE = (
+    "Changes, planners and overrides are SIMULATED (injected for evaluation); forecasts, drivers "
+    "and sales come from the model and Online Retail II (UCI, CC BY 4.0)."
+)
+
+
+class ViewerExportError(Exception):
+    """The store lacks what the viewer needs (e.g. no explained change path)."""
+
+
+def plain(value: Any, digits: int) -> Any:
+    """JSON-safe, deterministic value: floats rounded, dates ISO, lists/dicts recursed."""
+    if isinstance(value, float):
+        rounded = round(value, digits)
+        out: Any = 0.0 if rounded == 0 else rounded  # no "-0.0"
+    elif isinstance(value, date | datetime):
+        out = value.isoformat()
+    elif isinstance(value, dict):
+        out = {str(k): plain(v, digits) for k, v in value.items()}
+    elif isinstance(value, list | tuple):
+        out = [plain(v, digits) for v in value]
+    elif value is None or isinstance(value, bool | int | str):
+        out = value
+    elif hasattr(value, "item"):  # numpy scalar
+        out = plain(value.item(), digits)
+    else:
+        out = str(value)
+    return out
+
+
+def dumps(doc: dict[str, Any]) -> str:
+    """Canonical JSON: sorted keys, no whitespace, UTF-8 text, trailing newline."""
+    return json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+
+
+class _Graph:
+    """Cytoscape elements, deduplicated by id, emitted sorted for byte-stable output."""
+
+    def __init__(self, digits: int) -> None:
+        self.digits = digits
+        self.nodes: dict[str, dict[str, Any]] = {}
+        self.edges: dict[str, dict[str, Any]] = {}
+
+    def node(self, kind: str, key: str, name: str, **props: Any) -> str:
+        nid = f"{kind}:{key}"
+        data = self.nodes.setdefault(nid, {"id": nid, "kind": kind, "name": name})
+        data.update({k: plain(v, self.digits) for k, v in props.items()})
+        return nid
+
+    def edge(self, rel: str, source: str, target: str, **props: Any) -> None:
+        eid = f"{rel}:{source}->{target}"
+        data = {"id": eid, "rel": rel, "source": source, "target": target}
+        data.update({k: plain(v, self.digits) for k, v in props.items()})
+        self.edges[eid] = data
+
+    def elements(self) -> dict[str, list[dict[str, Any]]]:
+        return {
+            "nodes": [{"data": self.nodes[k]} for k in sorted(self.nodes)],
+            "edges": [{"data": self.edges[k]} for k in sorted(self.edges)],
+        }
+
+
+def _product(conn: relate.Connection, sku: str) -> dict[str, Any]:
+    rows = run_query(conn, "agent/product", {"sku": sku})
+    if not rows:
+        raise ViewerExportError(f"no product {sku!r}")
+    return rows[0]
+
+
+def _actuals(conn: relate.Connection, sku: str, weeks: list[str], digits: int) -> list[Any]:
+    rows = run_query(conn, "export/actuals", {"sku": sku, "week_ids": sorted(set(weeks))})
+    return plain(rows, digits)
+
+
+def explained_path(
+    conn: relate.Connection, sku: str, week: str, c1: str, c2: str, *, digits: int
+) -> dict[str, Any]:
+    """One forecast's revision chain with drivers, sources, changes and overrides."""
+    g = _Graph(digits)
+    prod = _product(conn, sku)
+    p_id = g.node("Product", sku, f"{sku} {prod['description']}", sku=sku)
+    forecasts = run_query(conn, "export/path_forecasts", {"sku": sku, "week": week})
+    if not forecasts:
+        raise ViewerExportError(f"no statistical forecasts for {sku} / {week}")
+    ids = {}
+    for f in forecasts:
+        ids[f["id"]] = g.node(
+            "Forecast",
+            f["id"],
+            f"{f['cycle']}: {f['value']:.1f}",
+            cycle=f["cycle"],
+            horizon=f["horizon"],
+            value=f["value"],
+            p10=f["p10"],
+            p90=f["p90"],
+            model_version=f["model_version"],
+            target_week=week,
+            explained=f["cycle"] in (c1, c2),
+        )
+        g.edge("FOR", ids[f["id"]], p_id)
+    for f in forecasts:
+        if f["revises"] in ids:
+            g.edge("REVISES", ids[f["id"]], ids[f["revises"]], delta=f["delta"])
+    for d in run_query(conn, "export/path_drivers", {"sku": sku, "week": week}):
+        d_id = g.node("Driver", d["driver"], d["driver"])
+        g.edge(
+            "DRIVEN_BY",
+            ids[d["forecast"]],
+            d_id,
+            shap=d["shap"],
+            rank=d["rank"],
+            feature_value=d["feature_value"],
+        )
+        for src in sorted(d["sources"]):
+            g.edge("COMPUTED_FROM", d_id, g.node("Source", src, src))
+    for ch in run_query(conn, "export/path_changes", {"sku": sku, "c1": c1, "c2": c2}):
+        ch_id = g.node(
+            "Change",
+            ch["id"],
+            f"{ch['kind']} ({ch['cycle']})",
+            change_kind=ch["kind"],
+            cycle=ch["cycle"],
+            magnitude=ch["magnitude"],
+            description=ch["description"],
+            simulated=bool(ch["injected"]),
+        )
+        g.edge("AFFECTS", ch_id, p_id)
+        for src in sorted(ch["sources"]):
+            g.edge("IN_SOURCE", ch_id, g.node("Source", src, src))
+    for o in run_query(conn, "export/path_overrides", {"sku": sku, "week": week}):
+        o_id = g.node(
+            "Override",
+            o["id"],
+            f"{o['delta_pct']:+.0%} {o['reason']}",
+            cycle=o["cycle"],
+            delta_pct=o["delta_pct"],
+            reason=o["reason"],
+            simulated=bool(o["simulated"]),
+        )
+        g.edge("ADJUSTS", o_id, ids[o["forecast"]])
+        pl_id = g.node(
+            "Planner",
+            o["planner"],
+            o["planner"],
+            persona=o["persona"],
+            simulated=bool(o["planner_simulated"]),
+        )
+        g.edge("MADE", pl_id, o_id)
+    explanation = []
+    for row in run_query(conn, "explain/change", {"sku": sku, "week": week, "c1": c1, "c2": c2}):
+        # collect(DISTINCT ...) order is not defined: sort list columns
+        explanation.append(
+            {k: sorted(v, key=str) if isinstance(v, list) else v for k, v in row.items()}
+        )
+    explanation.sort(key=lambda r: json.dumps(plain(r, digits), sort_keys=True))
+    return {
+        "sku": sku,
+        "description": prod["description"],
+        "week": week,
+        "c1": c1,
+        "c2": c2,
+        "explanation": plain(explanation, digits),
+        "actuals": _actuals(conn, sku, [week], digits),
+        "elements": g.elements(),
+    }
+
+
+def cold_start_example(conn: relate.Connection, sku: str, digits: int) -> dict[str, Any]:
+    """A launch product's cold-start curve, its BASED_ON analogs and the actual launch sales."""
+    g = _Graph(digits)
+    prod = _product(conn, sku)
+    p_id = g.node("Product", sku, f"{sku} {prod['description']}", sku=sku, launch=True)
+    rows = run_query(conn, "agent/cold_start", {"sku": sku})
+    if not rows:
+        raise ViewerExportError(f"no cold-start forecasts for {sku}")
+    curve = []
+    for r in rows:
+        fid = f"{sku}:{r['cycle']}:{r['target_week']}"
+        f_id = g.node(
+            "Forecast",
+            fid,
+            f"wk {r['horizon']}: {r['value']:.1f}",
+            forecast_kind="cold_start",
+            cycle=r["cycle"],
+            target_week=r["target_week"],
+            horizon=r["horizon"],
+            value=r["value"],
+            p10=r["p10"],
+            p90=r["p90"],
+        )
+        g.edge("FOR", f_id, p_id)
+        for a in sorted(r["analogs"], key=lambda a: (a["rank"], a["sku"])):
+            a_id = g.node("Product", a["sku"], f"{a['sku']} {a['description']}", sku=a["sku"])
+            g.edge("BASED_ON", f_id, a_id, weight=a["weight"], method=a["method"], rank=a["rank"])
+        curve.append({k: r[k] for k in ("target_week", "horizon", "value", "p10", "p90")})
+    launch_week = rows[0]["cycle"]
+    weeks = [iso_week_plus(launch_week, i) for i in range(len(rows) + 1)]
+    return {
+        "sku": sku,
+        "description": prod["description"],
+        "launch_week": launch_week,
+        "first_sale": plain(prod["first_sale"], digits),
+        "curve": plain(curve, digits),
+        "actuals": _actuals(conn, sku, weeks, digits),
+        "elements": g.elements(),
+    }
+
+
+def build_viewer_data(
+    conn: relate.Connection,
+    cfg: ProjectConfig,
+    *,
+    skus: list[str] | None = None,
+    cold_skus: list[str] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """File name -> JSON document. `skus` / `cold_skus` override the automatic picks."""
+    v = cfg.viewer
+    digits = v.float_digits
+    candidates = run_query(conn, "export/demo_candidates", {"limit": 50 * v.demo_paths})
+    picks: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for c in candidates:  # one path per SKU, best-ranked first
+        if c["sku"] in seen or (skus and c["sku"] not in skus):
+            continue
+        seen.add(c["sku"])
+        picks.append(c)
+    if not skus:
+        picks = picks[: 4 * v.demo_paths]  # a few spare candidates for the ordering below
+    if skus and (missing := sorted(set(skus) - seen)):
+        raise ViewerExportError(f"no explained change path for SKU(s) {missing}")
+    if not picks:
+        raise ViewerExportError("no forecast with an override and a logged change on its path")
+    paths = [
+        explained_path(conn, c["sku"], c["week"], c["c1"], c["c2"], digits=digits) for c in picks
+    ]
+    # paths whose explain/change rows name a source (the logged change is among the top drivers)
+    # first: they read best in the demo; the stable sort keeps the candidate order otherwise
+    paths.sort(key=lambda p: not any(r.get("source") for r in p["explanation"]))
+    if not skus:
+        paths = paths[: v.demo_paths]
+
+    planners = {p["name"]: p for p in run_query(conn, "sim/planners")}
+    fva_rows = []
+    for row in run_query(conn, "fva/by_planner"):
+        pl = planners.get(row.get("planner", ""), {})
+        fva_rows.append(
+            {"persona": pl.get("persona"), "simulated": bool(pl.get("simulated")), **row}
+        )
+
+    if not cold_skus:
+        cold = run_query(conn, "export/cold_start_candidates", {"limit": v.cold_start_examples})
+        cold_skus = [c["sku"] for c in cold]
+    if not cold_skus:
+        raise ViewerExportError("no cold-start forecasts in the store (run the analogs step)")
+    colds = [cold_start_example(conn, s, digits) for s in cold_skus]
+
+    meta = {"schema_version": SCHEMA_VERSION, "simulated_note": SIMULATED_NOTE}
+    return {
+        "paths.json": {**meta, "paths": paths},
+        "fva.json": {**meta, "query": "fva/by_planner", "rows": plain(fva_rows, digits)},
+        "cold_start.json": {**meta, "examples": colds},
+    }
+
+
+def write_viewer_data(docs: dict[str, dict[str, Any]], out_dir: Path) -> dict[Path, int]:
+    """Write each document canonically; returns path -> bytes."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sizes = {}
+    for name in sorted(docs):
+        text = dumps(docs[name])
+        path = out_dir / name
+        path.write_text(text, encoding="utf-8")
+        sizes[path] = len(text.encode("utf-8"))
+    return sizes
