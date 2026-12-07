@@ -24,7 +24,7 @@
     {
       "name": "stockout_fixer",
       "overrides": 48,
-      "persona": "simulated: corrects SKUs with a recent stockout-like drop (expected to help)",
+      "persona": "simulated: corrects SKUs with a recent stockout-like drop (design expectation: help; measured: hurts, ADR-0011)",
       "simulated": true
     }
   ],

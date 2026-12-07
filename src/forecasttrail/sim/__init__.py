@@ -272,7 +272,8 @@ def change_sources(changes: pd.DataFrame) -> list[str]:
 
 def informed_candidates(forecasts: pd.DataFrame, sim: SimulationCfg) -> int:
     """Forecasts qualifying for informed_planner: actual >= (1 + informed_threshold) x value."""
-    return int((forecasts["actual"] >= (1.0 + sim.informed_threshold) * forecasts["value"]).sum())
+    qualifies = forecasts["actual"] >= (1.0 + sim.informed_threshold) * forecasts["value"]
+    return int((qualifies & (forecasts["value"] > 0)).sum())
 
 
 def override_fva(overrides: pd.DataFrame, forecasts: pd.DataFrame) -> pd.DataFrame:
@@ -313,7 +314,8 @@ def planners(sim: SimulationCfg) -> list[Planner]:
         ),
         Planner(
             "stockout_fixer",
-            "simulated: corrects SKUs with a recent stockout-like drop (expected to help)",
+            "simulated: corrects SKUs with a recent stockout-like drop "
+            "(design expectation: help; measured: hurts, ADR-0011)",
             "Simulated: correct a stockout-like drop",
         ),
         Planner(
@@ -442,8 +444,9 @@ def persona_overrides(forecasts: pd.DataFrame, cycle: str, sim: SimulationCfg) -
     signs = rng.choice([-1.0, 1.0], size=len(chosen))
     emit(tweaker, chosen, (sim.random_delta * signs).tolist())
 
-    ratio = rows["actual"] / rows["value"]
-    chosen = pick(rows.loc[(ratio >= 1.0 + sim.informed_threshold).to_numpy()])
+    positive = rows["value"] > 0  # the ratio is undefined for a zero forecast
+    ratio = rows["actual"] / rows["value"].where(positive)
+    chosen = pick(rows.loc[(positive & (ratio >= 1.0 + sim.informed_threshold)).to_numpy()])
     noise = rng.lognormal(0.0, sim.informed_noise, size=len(chosen))
     move = sim.informed_fraction * (chosen["actual"] / chosen["value"] - 1.0)
     emit(informed, chosen, (move.to_numpy() * noise).tolist())
