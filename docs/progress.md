@@ -20,6 +20,7 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP5.3 week-level lineage (ADR-0022) | done; criteria S1/S2 FAILED as pre-registered; reviewed (pass), merged 7 Dec, v1 stays default | 9ae4a44 |
 | WP7b agent integration (no-LLM demo, local model, MCP, list_scope, tool CLI) | done, reviewed (pass), merged 8 Dec | e29f114 |
 | E4 follow-ups (gated gain sentence, sensitivity tests) | done, reviewed (pass), merged 8 Dec | 857c379 |
+| Explanation evidence (MOVED effect edges, ADR-0023; v2 callable) | done, reviewed (fail → fix → pass), merged 8 Dec | c27a0a1 |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
@@ -321,7 +322,7 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| explanation evidence (MOVED, ADR-0023; also v2 callable) | ../ft-moved, branch moved-effect | running |
+| agent clarity (self-describing history/explain fields, glossary, agent-smoke check) | ../ft-clarity, branch agent-clarity | running |
 | WP5.3 report additions + review cleanup | ../ft-wp5-lineage, branch wp53-cleanup | running |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
@@ -468,3 +469,20 @@ the E4 follow-ups, also PASS). At merge the orchestrator fixed width-dependent t
 demo tables (57ea53d: identifiers and numbers are never cut; only free text wraps); `make
 check-full` on 57ea53d: 623 passed, 4 skipped; `pytest -m cli`: 3 passed. Store copies must include
 `.relate.lock` and `.relate.writer` (a read_only open needs them).
+
+## Explanation evidence: MOVED effect edges (ADR-0023, merged 2026-12-08)
+
+Full log in `docs/progress-archive.md`. `(Change)-[:MOVED {effect}]->(Forecast)` written in the
+simulation step from the ADR-0020 counterfactual (same code as E3a; effect = (value - value_cf) /
+value, shown as ×value/value_cf), only for real changes with a nonzero effect: 1,375 edges
+(data_revision 96, price_change 79, model_bump 1,200; 4 price changes moved no forecast of their
+cycle). Build +~93 s (12 refits, max refit error 0). Both explainers return each named change as
+{description, effect, effect_cycle, joint_with}; tool, MCP, `ft explain`, `make demo` and the viewer
+show "this change moved this forecast ×r", or for a window wider than one cycle "moved the <cycle>
+forecast (where the change entered) ×r". v2 (`explain/change_lineage`) callable, v1 default. E3a CSVs
+unchanged. Review: FAIL (wide-window label said "this forecast") → fix → PASS. Gate on the fix:
+`make check-full` 636 passed, 4 skipped; `pytest -m cli` 3 passed. Future work (ADR-0023): effect on
+the explained forecast itself needs per-cycle refits (build cost). Non-blocking follow-ups: viewer
+evidence keys untested in test_export; the wide-window built-store test can skip silently if the
+seed changes; no query-level test with joint_with > 0. The committed `.rl` and `viewer/data` predate
+MOVED: regenerate from one clean rebuild (`make build`, `make export`, `make export-json`).
