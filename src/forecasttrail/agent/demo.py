@@ -57,6 +57,19 @@ def driver_sentence(d: DriverChange) -> str:
     return text
 
 
+FREE_TEXT_COLUMNS = ("persona", "description")
+
+
+def no_truncation(t: Table) -> Table:
+    """Keep identifiers and numbers whole at any terminal width; only free text wraps."""
+    for col in t.columns:
+        if str(col.header) in FREE_TEXT_COLUMNS:
+            continue
+        col.no_wrap = True
+        col.min_width = max([len(str(col.header)), *(len(str(c)) for c in col.cells)])
+    return t
+
+
 def history_table(h: ForecastHistory) -> Table:
     t = Table(title=f"Forecast for SKU {h.sku}, week {h.target_week}, per planning cycle")
     for col in ("cycle", "forecast", "p10", "p90"):
@@ -68,7 +81,7 @@ def history_table(h: ForecastHistory) -> Table:
             "" if p.p10 is None else f"{p.p10:,.1f}",
             "" if p.p90 is None else f"{p.p90:,.1f}",
         )
-    return t
+    return no_truncation(t)
 
 
 def explain_text(h: ForecastHistory, e: ChangeExplanation) -> str:
@@ -102,7 +115,7 @@ def fva_table(report: FvaReport, personas: dict[str, PlannerProfile]) -> Table:
             f"{r.mae_final:,.2f}",
             f"{r.fva:+,.2f}",
         )
-    return t
+    return no_truncation(t)
 
 
 def cold_start_tables(c: ColdStartForecast) -> tuple[Table, Table]:
@@ -128,7 +141,7 @@ def cold_start_tables(c: ColdStartForecast) -> tuple[Table, Table]:
             a.method or "",
             f"{a.weight:.3f}",
         )
-    return curve, analogs
+    return no_truncation(curve), no_truncation(analogs)
 
 
 def run_demo(worker: GraphWorker, picks: DemoCfg) -> None:
