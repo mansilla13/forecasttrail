@@ -260,6 +260,10 @@ main after merge, entry in `docs/progress.md`, commit.
   here and in docs/progress.md. If WP5.3 succeeds, both explainer versions stay callable
   (v1 source-level `explain/change`, v2 week-level `explain/change_lineage`) so the demo can show
   v1 vs v2 on the same question.
+- **Default at merge (owner, 2026-12-07):** if WP5.3 passes its criteria (S1, S2), the explain
+  default switches to v2 at its merge (agent tool, MCP, `ft explain`, `make demo`); v1 stays
+  available for the comparison. If it fails, v1 stays the default and the README does not
+  mention the v2 option.
 
 ### WP8: Export, viewer, LLM evals
 - **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b, optional) · **Branch:** main
