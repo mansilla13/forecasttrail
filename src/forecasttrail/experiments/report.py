@@ -142,6 +142,16 @@ def _e3a(df: pd.DataFrame) -> list[str]:
          "Median abs effect"],
         _e3a_rows(strat, ["top1", "top3", "via_expected", "median_abs_effect"]),
     )  # fmt: skip
+    zero = r0.get("price_pairs_zero_effect")
+    if zero is not None and not pd.isna(zero) and int(zero) > 0:
+        out += [
+            "",
+            f"In {int(zero)} of {int(r0['price_pairs'])} price-change pairs "
+            f"({int(r0['price_changes_zero_effect'])} changes) the change moved the price "
+            "feature but not the forecast (counterfactual effect exactly 0: the model does not "
+            "split on price there); the explainer still named the change as top-1 in "
+            f"{int(r0['price_pairs_zero_effect_named'])} of them.",
+        ]
     out += [
         "",
         "### False attribution on decoys",
@@ -150,7 +160,10 @@ def _e3a(df: pd.DataFrame) -> list[str]:
         "forecast moved for other reasons (a +0% list-price change; a revision of one week "
         f"{int(r0['decoy_revision_offset'])} weeks before the cycle's last known week, outside "
         "every feature window), written only into a scratch copy of the store. False "
-        "attribution at k = share of decoys named among the top-k causes.",
+        "attribution at k = share of decoys named among the top-k causes. Decoys are never "
+        "applied to any data (sales, prices and forecasts are untouched), so they are no-ops "
+        "whatever the revision offset; the offset only matters for a future week-level "
+        "lineage, which could then rule them out.",
         "",
     ]
     out += _table(

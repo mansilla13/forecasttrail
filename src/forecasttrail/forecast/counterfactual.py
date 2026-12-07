@@ -39,9 +39,27 @@ class RefitError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Refit:
+    """A cycle's model refit with the cycles-step recipe (changes booked up to it applied)."""
+
+    cycle: Cycle  # with the cycle's model_version
+    model: ModelCfg  # the cycle's model settings (bumped from the model_bump cycle on)
+    feats: CycleFeatures  # training and prediction rows as known at as_of
+    booster: Any
+    predicted: pd.DataFrame  # sku, target_week, value
+
+
+@dataclass(frozen=True)
 class CycleEffects:
     effects: pd.DataFrame  # change_id, kind, sku, target_week, value, value_cf, effect
-    refit: dict[str, Any]  # cycle, n, max_rel_diff, ok
+    refit: dict[str, Any]  # cycle, n, n_stored, max_rel_diff, tolerance, ok
+    # Diagnostics (tests, ADR-0020): prediction rows with and without the changes booked at the
+    # cycle, the SKU-change counterfactual for every SKU, and the bump counterfactual's inputs.
+    rows: pd.DataFrame
+    rows_cf: pd.DataFrame | None = None
+    sku_cf: pd.DataFrame | None = None  # sku, target_week, value, value_cf (all SKUs)
+    bump_model: ModelCfg | None = None
+    bump_rows: pd.DataFrame | None = None
 
 
 def _predict(booster: Any, feats: CycleFeatures) -> pd.DataFrame:
@@ -58,6 +76,42 @@ def _predict(booster: Any, feats: CycleFeatures) -> pd.DataFrame:
     )
 
 
+def refit_cycle(  # noqa: PLR0917
+    conn: relate.Connection,
+    cfg: ProjectConfig,
+    cycle: Cycle,
+    sales: pd.DataFrame,
+    prices: pd.DataFrame,
+    skus: list[str],
+    changes: pd.DataFrame,
+    tm_cache: dict[date, pd.DataFrame] | None = None,
+) -> Refit:
+    """Refit `cycle` exactly as the cycles step fits it (no check; see `check_refit`)."""
+    model: ModelCfg = model_for_cycle(cfg.model, changes, cycle.id, cfg.simulation)
+    c = replace(cycle, model_version=model_version(model))
+    ccfg = cfg.model_copy(update={"model": model})
+    feats = cycle_features(
+        conn, c, sales, prices, skus=skus, cfg=ccfg, changes=changes, cache=tm_cache
+    )
+    booster = fit(feats.train, feats.features, model)
+    return Refit(c, model, feats, booster, _predict(booster, feats))
+
+
+def check_refit(
+    refit: pd.DataFrame, stored: pd.DataFrame, cycle: str, tol: float
+) -> dict[str, Any]:
+    """Compare refit and stored values (sku, target_week, value); RefitError beyond `tol`."""
+    check = refit.merge(stored, on=["sku", "target_week"], suffixes=("", "_stored"))
+    rel = np.abs(check["value"].to_numpy() / check["value_stored"].to_numpy() - 1.0)
+    max_rel = float(rel.max()) if len(rel) else float("nan")
+    info = {"cycle": cycle, "n": len(check), "n_stored": len(stored),
+            "max_rel_diff": max_rel, "tolerance": tol,
+            "ok": len(check) == len(stored) == len(refit) and max_rel <= tol}  # fmt: skip
+    if not info["ok"]:
+        raise RefitError(f"refit of {cycle} does not reproduce the stored forecasts: {info}")
+    return info
+
+
 def cycle_effects(  # noqa: PLR0917
     conn: relate.Connection,
     cfg: ProjectConfig,
@@ -68,46 +122,39 @@ def cycle_effects(  # noqa: PLR0917
     changes: pd.DataFrame,
     stored: pd.DataFrame,
     tm_cache: dict[date, pd.DataFrame] | None = None,
+    refit: Refit | None = None,
 ) -> CycleEffects:
-    """Refit cycle `cycle`, check it against `stored` (sku, target_week, value of that cycle),
-    then return the counterfactual effect of every change booked at the cycle."""
-    model: ModelCfg = model_for_cycle(cfg.model, changes, cycle.id, cfg.simulation)
-    c = replace(cycle, model_version=model_version(model))
-    ccfg = cfg.model_copy(update={"model": model})
-    feats = cycle_features(
-        conn, c, sales, prices, skus=skus, cfg=ccfg, changes=changes, cache=tm_cache
-    )
-    booster = fit(feats.train, feats.features, model)
-    refit = _predict(booster, feats)
-    check = refit.merge(stored, on=["sku", "target_week"], suffixes=("", "_stored"))
-    rel = np.abs(check["value"].to_numpy() / check["value_stored"].to_numpy() - 1.0)
-    max_rel = float(rel.max()) if len(rel) else float("nan")
-    tol = cfg.eval.e3a_refit_tolerance
-    info = {"cycle": cycle.id, "n": len(check), "n_stored": len(stored),
-            "max_rel_diff": max_rel, "tolerance": tol,
-            "ok": len(check) == len(stored) == len(refit) and max_rel <= tol}  # fmt: skip
-    if not info["ok"]:
-        raise RefitError(f"refit of {cycle.id} does not reproduce the stored forecasts: {info}")
+    """Refit cycle `cycle` (or reuse `refit`), check it against `stored` (sku, target_week,
+    value of that cycle; RefitError otherwise), then return the counterfactual effect of every
+    change booked at the cycle."""
+    if refit is None:
+        refit = refit_cycle(conn, cfg, cycle, sales, prices, skus, changes, tm_cache)
+    info = check_refit(refit.predicted, stored, cycle.id, cfg.eval.e3a_refit_tolerance)
+    c, feats, booster, predicted = refit.cycle, refit.feats, refit.booster, refit.predicted
+    ccfg = cfg.model_copy(update={"model": refit.model})
 
     at_c = changes.loc[changes["cycle"].astype(str) == cycle.id]
     parts = []
+    rows_cf = sku_cf = bump_model = bump_rows = None
     sku_changes = at_c.loc[at_c["kind"] != MODEL_KIND]
     if not sku_changes.empty:
         rest = changes.loc[~changes["id"].isin(sku_changes["id"])]
         feats_cf = cycle_features(
             conn, c, sales, prices, skus=skus, cfg=ccfg, changes=rest, cache=tm_cache
         )
+        rows_cf = feats_cf.predict
         cf = _predict(booster, feats_cf).rename(columns={"value": "value_cf"})
-        sub = refit.merge(cf, on=["sku", "target_week"])
+        sku_cf = predicted.merge(cf, on=["sku", "target_week"])
         for ch in sku_changes.to_dict("records"):
-            rows = sub.loc[sub["sku"] == str(ch["sku"])]
+            rows = sku_cf.loc[sku_cf["sku"] == str(ch["sku"])]
             parts.append(rows.assign(change_id=ch["id"], kind=ch["kind"]))
     bump = at_c.loc[at_c["kind"] == MODEL_KIND]
     if not bump.empty:
         before = changes.loc[changes["kind"] != MODEL_KIND]
-        pre = model_for_cycle(cfg.model, before, cycle.id, cfg.simulation)
-        cf = _predict(fit(feats.train, feats.features, pre), feats)
-        sub = refit.merge(cf.rename(columns={"value": "value_cf"}), on=["sku", "target_week"])
+        bump_model = model_for_cycle(cfg.model, before, cycle.id, cfg.simulation)
+        bump_rows = feats.predict  # the same rows the cycle's model predicted
+        cf = _predict(fit(feats.train, feats.features, bump_model), feats)
+        sub = predicted.merge(cf.rename(columns={"value": "value_cf"}), on=["sku", "target_week"])
         parts.append(sub.assign(change_id=str(bump["id"].iloc[0]), kind=MODEL_KIND))
     cols = ["change_id", "kind", "sku", "target_week", "value", "value_cf"]
     if parts:
@@ -115,7 +162,7 @@ def cycle_effects(  # noqa: PLR0917
     else:
         effects = pd.DataFrame(columns=pd.Index(cols))
     effects["effect"] = (effects["value"] - effects["value_cf"]) / effects["value"]
-    return CycleEffects(effects, info)
+    return CycleEffects(effects, info, feats.predict, rows_cf, sku_cf, bump_model, bump_rows)
 
 
 def change_effects(  # noqa: PLR0917

@@ -130,3 +130,28 @@ Rejected variants: history via `Forecast(sku)` index 14,400 hits / 15 ms; fva wi
   2 deselected (44 s).
 - queries/README.md gets an `eval/` row; plan §3 should add `eval/decoy_changes` (write, rows:
   id, kind, cycle, sku, magnitude, description, source) and `eval/decoy_count` (-> n).
+
+# Round 3 (review of c7591d3: FAIL, counterfactual.py untested)
+
+## R3 milestone: counterfactual tests, decoy refusal, report lines (done)
+- `forecast/counterfactual.py` split into `refit_cycle` (cycles-step recipe), `check_refit`
+  (RefitError beyond eval.e3a_refit_tolerance) and `cycle_effects(..., refit=None)` (reuses a
+  refit when given); `CycleEffects` carries diagnostics (rows with/without the cycle's changes,
+  SKU counterfactual for all SKUs, bump model and rows). Behaviour unchanged: e3a.csv numbers
+  identical to round 2 (only 4 new columns).
+- `tests/test_counterfactual.py` (built store, skipped without simulation; one cycle: the
+  model_bump cycle, which also has revisions and price changes): (a) refit = stored within
+  tolerance; (b) stored x 1.001 -> RefitError (refit reused, no extra fit); (c) feature diff only
+  on changed SKUs, lags/rolling (not lag_52) for revisions, price only for price changes;
+  (d) counterfactual = stored exactly for unchanged SKUs; (e) bump: configured (pre-bump)
+  settings, the same prediction rows object, effects for every forecast. ~65 s (one refit + the
+  pre-bump fit + theme_momentum queries).
+- `experiments/e3a.assert_no_decoys` (used before reading the store and after the scratch run, on
+  the source store); `test_decoys_are_written_only_into_a_scratch_copy` asserts the refusal on
+  the scratch copy and that the source is unmodified. `scratch_store` docstring: the forbidden
+  check is defence in depth.
+- Report: derived sentence on price changes with effect exactly 0 (10 of 66 pairs, 4 changes,
+  4 still named top-1, from e3a.csv columns); sentence that decoys are never applied to data, so
+  the offset only matters for week-level lineage. ADR-0020 accepted, runtime 72-80 s measured.
+- `ft eval e3a`: 1 min 44 s. `FT_STORE=stores/tmp/track-a make check`: ruff + pyright clean,
+  446 passed, 1 skipped, 2 deselected (88 s; +65 s from the counterfactual tests).

@@ -368,7 +368,11 @@ def test_make_decoys_is_seeded_with_distinct_skus() -> None:
 
 
 def test_decoys_are_written_only_into_a_scratch_copy(tmp_path) -> None:
-    from forecasttrail.experiments.e3a import _write_decoys, scratch_store  # noqa: PLC0415
+    from forecasttrail.experiments.e3a import (  # noqa: PLC0415
+        _write_decoys,
+        assert_no_decoys,
+        scratch_store,
+    )
     from tests.fixtures.trail import write_fixture_store  # noqa: PLC0415
 
     src = write_fixture_store(tmp_path / "src")
@@ -383,10 +387,17 @@ def test_decoys_are_written_only_into_a_scratch_copy(tmp_path) -> None:
         finally:
             conn.close()
         assert "d" in ex.top(3)  # the decoy rides on the moved price driver
+        conn = open_store(scratch, read_only=True)
+        try:  # E3a refuses to read a store that holds decoys
+            with pytest.raises(RuntimeError, match="decoy changes"):
+                assert_no_decoys(conn)
+        finally:
+            conn.close()
     assert not scratch.exists()
     conn = open_store(src, read_only=True)
     try:
         assert run_query(conn, "eval/decoy_count") == [{"n": 0}]
+        assert_no_decoys(conn)  # the source is unmodified
     finally:
         conn.close()
 

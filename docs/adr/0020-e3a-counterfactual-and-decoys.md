@@ -1,6 +1,6 @@
 # ADR-0020: E3a counterfactual effect sizes and decoy changes
 
-- Status: proposed (WP5 round 2; protocol written before any number below was computed)
+- Status: accepted (WP5 round 2 review; protocol written before any number was computed)
 - Date: 2026-12-07
 
 ## Context
@@ -77,6 +77,8 @@ explainer and not the query's AFFECTS filter.
 
 ## Consequences
 - E3a now refits every cycle with a booked change (12, the first cycle's effects are unused)
-  with two feature builds each, plus one pre-bump model: about 75 s more (measured).
+  with two feature builds each, plus one pre-bump model: 72-80 s more (measured over two runs).
+- Decoys are never applied to data, so they are no-ops whatever the revision offset; the
+  offset only matters for a future week-level lineage.
 - Expected weakness made visible: source-level lineage lets a decoy data revision ride on any
   sales_history driver that moved. A fix (change-level week lineage) is out of WP5 scope.

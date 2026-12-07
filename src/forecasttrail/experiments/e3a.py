@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import relate
 
 from forecasttrail.config import EvalCfg, ModelCfg, SimulationCfg
 from forecasttrail.experiments import backtest_runs
@@ -243,8 +244,11 @@ def decoy_cases(decoys: pd.DataFrame, candidates: pd.DataFrame) -> pd.DataFrame:
 
 @contextmanager
 def scratch_store(src: Path, tmp_root: Path, forbidden: Sequence[Path]) -> Iterator[Path]:
-    """A throwaway copy of the store `src` under tmp_root (removed afterwards). Refuses a target
-    that resolves to one of `forbidden` (the working and committed stores)."""
+    """A throwaway copy of the store `src` under tmp_root (removed afterwards).
+
+    The target is always a fresh temporary directory, so it can never be the working or
+    committed store; the `forbidden` check is defence in depth against a future change of the
+    target. Callers check afterwards that `src` holds no decoy (`assert_no_decoys`)."""
     tmp_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="e3a-decoys-", dir=tmp_root) as tmp:
         target = Path(tmp) / "store"
@@ -368,11 +372,31 @@ def _write_decoys(path: Path, decoys: pd.DataFrame) -> int:
         conn.close()
 
 
+def assert_no_decoys(conn: relate.Connection) -> None:
+    """Raise if the store behind `conn` holds decoy changes (E3a reads only decoy-free stores;
+    decoys belong in a scratch copy, ADR-0020)."""
+    n = int(run_query(conn, "eval/decoy_count")[0]["n"])
+    if n:
+        raise RuntimeError(
+            f"the store holds {n} decoy changes; decoys belong in a scratch copy (ADR-0020)"
+        )
+
+
 def score_decoys(ctx: EvalContext, decoys: pd.DataFrame, cases: pd.DataFrame) -> pd.DataFrame:
-    """Write the decoys into a scratch copy of the store, explain their pairs there."""
+    """Write the decoys into a scratch copy of the store, explain their pairs there, then check
+    that the source store is unmodified (no decoy in it)."""
     paths = ctx.cfg.paths
     forbidden = [paths.working_store, paths.committed_store, ctx.store]
-    with scratch_store(ctx.store, paths.tmp_stores, forbidden) as scratch:
+    scored = _score_in_scratch(ctx.store, paths.tmp_stores, forbidden, decoys, cases)
+    with ctx.read_store() as conn:
+        assert_no_decoys(conn)
+    return scored
+
+
+def _score_in_scratch(
+    src: Path, tmp_root: Path, forbidden: Sequence[Path], decoys: pd.DataFrame, cases: pd.DataFrame
+) -> pd.DataFrame:
+    with scratch_store(src, tmp_root, forbidden) as scratch:
         n = _write_decoys(scratch, decoys)
         if n != len(decoys):
             raise RuntimeError(f"scratch store holds {n} decoys, expected {len(decoys)}")
@@ -409,8 +433,7 @@ def e3a(ctx: EvalContext) -> pd.DataFrame:
     with ctx.read_store() as conn:
         forecasts = pd.DataFrame(run_query(conn, "sim/statistical_forecasts"))
         forecasts["sku"] = forecasts["sku"].astype(str)
-        if run_query(conn, "eval/decoy_count")[0]["n"]:
-            raise RuntimeError("the store holds decoy changes; decoys belong in a scratch copy")
+        assert_no_decoys(conn)
         skus = sorted(forecasts["sku"].unique())
         cases, unscoreable = injected_cases(changes, cycles, skus, cfg.cycles.horizons)
         candidates = organic_candidates(forecasts, changes, cycles, ev)
@@ -443,6 +466,8 @@ def e3a(ctx: EvalContext) -> pd.DataFrame:
     prev = dict(zip(cycles[1:], cycles, strict=False))
     bump_window = f"{prev[bump.iloc[0]]} -> {bump.iloc[0]}" if len(bump) else ""
     first = cases.groupby("unit").size()
+    price = injected.loc[injected["group"] == "price_change"]
+    zero = price["effect"].to_numpy(dtype=float) == 0.0  # price moved, forecast did not
     table = pd.concat(
         [summarize(injected, unscoreable, ev), stratify(injected, ev),
          decoy_summary(scored_decoys, ev),
@@ -461,6 +486,10 @@ def e3a(ctx: EvalContext) -> pd.DataFrame:
         decoy_revision_offset=ev.e3a_decoy_revision_offset,
         refit_max_rel_diff=float(refit["max_rel_diff"].max()),
         refit_cycles=len(refit),
+        price_pairs=len(price),
+        price_pairs_zero_effect=int(zero.sum()),
+        price_changes_zero_effect=int(price.loc[zero, "unit"].nunique()),
+        price_pairs_zero_effect_named=int(price.loc[zero, "top1"].astype(bool).sum()),
     ).reset_index(drop=True)
     cols = ["section", "group", "stratum", "n_units", "n_pairs", "top1", "top3"]
     ctx.console.print(table[cols].round(3).to_string(index=False))

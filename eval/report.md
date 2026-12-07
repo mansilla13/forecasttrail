@@ -91,9 +91,11 @@ Effect = (forecast - counterfactual) / forecast: the cycle's model refit (max |r
 | model_bump | \|effect\| > 0.05 | 296 | 717 | 0.990 [0.976, 1.000] | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 0.198 |
 | model_bump | \|effect\| <= 0.05 | 136 | 183 | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 1.000 [1.000, 1.000] | 0.026 |
 
+In 10 of 66 price-change pairs (4 changes) the change moved the price feature but not the forecast (counterfactual effect exactly 0: the model does not split on price there); the explainer still named the change as top-1 in 4 of them.
+
 ### False attribution on decoys
 
-50 seeded no-op logged changes per kind on SKUs whose forecast moved for other reasons (a +0% list-price change; a revision of one week 24 weeks before the cycle's last known week, outside every feature window), written only into a scratch copy of the store. False attribution at k = share of decoys named among the top-k causes.
+50 seeded no-op logged changes per kind on SKUs whose forecast moved for other reasons (a +0% list-price change; a revision of one week 24 weeks before the cycle's last known week, outside every feature window), written only into a scratch copy of the store. False attribution at k = share of decoys named among the top-k causes. Decoys are never applied to any data (sales, prices and forecasts are untouched), so they are no-ops whatever the revision offset; the offset only matters for a future week-level lineage, which could then rule them out.
 
 | Decoys | Stratum | Units | Pairs | False attribution top-1 | False attribution top-3 |
 | --- | --- | --- | --- | --- | --- |
