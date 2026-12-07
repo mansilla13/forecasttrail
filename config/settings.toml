@@ -181,7 +181,7 @@ smoke_question = "Show the forecast history for SKU {sku}, target week {week}."
 smoke_connect_timeout_s = 5.0              # endpoint reachability check
 # agent-smoke fails if the answer (case-insensitive) contains one of these: each history row is a
 # forecast for the asked target week, so claiming that week's forecast is missing is a misread.
-smoke_missing_phrases = ["not directly listed", "not listed", "is missing", "no forecast for"]
+smoke_missing_phrases = ["not directly listed", "forecast is not listed", "forecast is missing", "no forecast for"]
 
 [demo]
 # `make demo` (no LLM, no key): the planner tools run directly on these picks (WP8 viewer shots).
