@@ -306,6 +306,8 @@ main after merge, entry in `docs/progress.md`, commit.
 | `sim/changes` | none | id, kind, cycle, sku, magnitude, description, injected, sources, affects |
 | `sim/overrides` | none | id, delta_pct, reason, cycle, simulated, planners, forecasts |
 | `sim/planners` | none | name, persona, simulated, overrides |
+| `eval/decoy_changes` (write; scratch store only, ADR-0020) | rows: id, kind, cycle, sku, magnitude, description, source | none |
+| `eval/decoy_count` | none | n |
 | `agent/list_cycles` | none | cycle, as_of, model_version |
 | `agent/product` | sku | sku, description, first_sale, launch_price, is_launch |
 | `agent/analogs_by_text` | emb, dims, launch, themes, w_theme, k | sku, description, sim, shared_themes, score |

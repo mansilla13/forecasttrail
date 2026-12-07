@@ -15,6 +15,7 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP4 simulation, four planners (track A) | done, reviewed (pass; fix round re-reviewed pass), merged 7 Dec | see git log |
 | WP6 analogs, cold start, E4 (track B) | done, reviewed (fail → fix → pass; fix round re-reviewed pass), merged 7 Dec | see git log |
 | WP8 part 1 export, lean store, viewer (track D) | done, reviewed (pass), merged 7 Dec | see git log |
+| WP5 explain/FVA queries, E1, E2, E3a, FVA | done, reviewed (fail → R2 fail → R3 pass), merged 7 Dec | 46bdb5a |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
@@ -316,7 +317,7 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| WP5 forecasting-scientist (+ graph-engineer rules for queries) | main checkout, FT_STORE=stores/tmp/track-a | launched 7 Dec |
+| none (WP5 merged 7 Dec; next: full store build into stores/planning in the background + ADR-0022 for WP5.3) | | |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
@@ -385,3 +386,22 @@ Open follow-ups: viewer not yet opened in a real browser; compare the vendored f
 with jsDelivr's; the track-d store's build record is invalid after the fingerprint change
 (rebuild from scratch before the final export, which is planned anyway). CI note: store tests
 skip in GitHub CI until the committed `.rl` exists. CI green on 804b56c (owner, 7 Dec).
+
+## WP5: explain/FVA queries, E1, E2, E3a, FVA (merged 2026-12-07)
+
+Full log moved to `docs/progress-archive.md` ("WP5 log"). Final `explain/*` and `fva/by_planner`
+queries with goldens; Cypher-only explainer (up to 3 drivers + a base_value row, horizon
+excluded, ADR-0016); E1/E2/E3a/FVA with bootstrap CIs in `eval/report.md`, every number
+generated from `eval/results/*.csv`. E3a scored per ADR-0017 as amended by ADR-0020: exact
+counterfactual refit per cycle (max refit error 0.0 on all 12 cycles), effect strata, decoys
+written only into a scratch copy of the store (decoy revisions named 89% of the time: the
+explainer matches at source level, which WP5.3 lineage addresses). `ft eval e3a` ~1 min 44 s.
+Reviews: round 1 FAIL (by-construction E3a numbers) → round 2 FAIL (counterfactual.py untested)
+→ round 3 PASS. `make check` on the rebased tree (full track-d store): 485 passed, 4 skipped (no
+exported `.rl`), 2 deselected. Follow-ups for WP5.3 (non-blocking review notes):
+`tests/test_counterfactual.py` derives the mismatch factor from `e3a_refit_tolerance` and the
+horizon count from `cycles.horizons` instead of 1.001 and 4; test (d) compares with the stored
+forecast directly; optional independent refit in (e); report wording "the price shift crossed no
+split threshold" instead of "the model does not split on price". With track-a, 4 WP8 viewer tests
+fail (no cold-start forecasts), so `make check` needs a full store: the next step builds one into
+`stores/planning`.
