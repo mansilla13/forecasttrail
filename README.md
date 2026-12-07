@@ -81,10 +81,21 @@ E3 explanation accuracy, E4 cold-start accuracy, FVA)._
 See `CLAUDE.md` for conventions and the work-package map. Decisions are recorded in `docs/adr/`.
 
 ## Tools and AI use (rules §3, §4)
+## How this was built (AI use, per rules §3–4)
 
+I own the problem framing, dataset choice, design decisions and evaluation protocol. I used
+Claude (Anthropic) as a design partner for brainstorming and drafting the technical design, and Claude Code as an AI coding agent to implement it, one work package at a time.
+
+My role: defining scope and acceptance criteria, making the modeling and data decisions
+(recorded in `docs/adr/`), and gating every package through automated tests and an independent
+review step before merging. Several issues caught in review changed the design: forecast-set
+leakage, a date-type mismatch that silently broke vector search, week-2 information leaking into
+week-1 forecasts, and a validation/test overlap fixed with a purge gap.
+
+AI tools: Claude (design), Claude Code (implementation, tests, reviews).
 Third-party: pandas, pyarrow, LightGBM, mlforecast, statsforecast, SHAP, fastembed
-(`BAAI/bge-small-en-v1.5`), PydanticAI, MCP SDK, neo4j Python driver.
-AI tools: built with Claude Code from a written design; _TODO: describe significant AI use._
+(BAAI/bge-small-en-v1.5), PydanticAI, MCP SDK, neo4j Python driver.
+
 
 ## License
 
