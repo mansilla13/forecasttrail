@@ -10,6 +10,8 @@ One Cypher query per `.cypher` file, always parameterized (`$name`). Loaded by n
 | `features/` | Graph features fed to the model | WP3 |
 | `explain/` | Why a forecast changed; revision history | WP5 |
 | `fva/` | Forecast value added of overrides | WP5 |
+| `forecast/` | Cycle bookkeeping: driver rewrite, additivity and IN_CYCLE checks, summaries | WP3 |
+| `sim/` | Simulated changes, planners and overrides: clears, reads and checks | WP4 |
 | `analog/` | Day-0 and week-1 analog search | WP6 |
 | `agent/` | Agent tool reads, `record_override` and the two-writer workload write | WP7a |
 | `fixture/` | Forecast/cause-layer loads for the test fixture graph (`tests/fixtures/trail.py`) only | SEAM |

@@ -13,12 +13,12 @@ PARAMS: dict[str, Any] = {
     # keys of load/cold_start_forecasts and load/based_on rows not already in params_base
     "rows": [
         {
-            "cycle": "2011-W09",
-            "target_week": "2011-W10",
-            "horizon": 2,
-            "value": 3.0,
-            "p10": 1.0,
-            "p90": 6.0,
+            "cycle": "2011-W30",
+            "target_week": "2011-W31",
+            "horizon": 1,
+            "value": 1.0,
+            "p10": 0.5,
+            "p90": 2.0,
             "analog": "B",
             "weight": 0.5,
             "method": "day0",

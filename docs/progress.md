@@ -11,6 +11,8 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP1 ingest | done, reviewed (fail → fix → pass) | 2558959 |
 | WP1.1 rule 7, launch price, curve_complete; retry policy; ADR-0005 | done, reviewed (pass) | 6dc1264 |
 | WP2 base graph + embeddings | done, reviewed (pass) | see git log |
+| WP3 cycles, LightGBM, SHAP (track A) | done, reviewed (fail on base flake → fix → pass), merged 7 Dec | see git log |
+| WP4 simulation, four planners (track A) | done, reviewed (pass; fix round re-reviewed pass), merged 7 Dec | see git log |
 | WP6 analogs, cold start, E4 (track B) | done, reviewed (fail → fix → pass; fix round re-reviewed pass), merged 7 Dec | see git log |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
@@ -313,7 +315,6 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| WP4 re-review (fresh) | ft-track-a | running 5 Dec on a22d725 (fix round committed, rebased on main 9a6b755, `make check` 350 passed with built store) |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
@@ -353,3 +354,18 @@ and scores week1 by `cosine`); purge gap (validation launches to 2010-11-04: 459
 491 test / 214 none). Review: FAIL (missing goldens) → fix round → fresh re-review PASS.
 Tests: `make check` 346 passed with the track B store. E4 numbers live in
 `eval/results/e4.csv` (README takes numbers only from `make eval`).
+
+## WP3 + WP4: cycles, model, SHAP, simulation (track A, merged 2026-12-07)
+
+Full track log moved to `docs/progress-archive.md` ("Track A log"). WP3: 12 weekly cycles
+(2011-W30..W41), one LightGBM tweedie model per cycle with horizon as a feature, conformal
+p10/p90, SHAP top-5 + OTHER on the log scale with `Cycle.base_value` (ADR-0007). WP4: 49
+injected changes (24 data revisions, 24 price changes, 1 model bump at W35 affecting all 300
+SKUs), applied as known at each cycle; four simulated planners with 48 overrides each
+(christmas_booster, stockout_fixer, random_tweaker, informed_planner; ADR-0008, ADR-0011);
+christmas_weeks re-derived from 2010 only ([39, 48]); cycles rewrite 1,654 s → 108 s (stale
+DRIVEN_BY cleared in its own transaction). Reviews: WP3 FAIL only on a base flake (fixed on
+main) → PASS; WP4 PASS, four-planner fix round re-reviewed PASS; at merge the fixer persona text
+now states its measured result and the informed ratio skips zero forecasts. Design doc planner
+section and plan §3 rows updated at merge. Tests: combined tree 408 passed (track A store) and
+402 passed (track B store). FVA numbers come from WP5 / `make eval`.

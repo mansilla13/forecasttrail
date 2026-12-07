@@ -259,6 +259,19 @@ main after merge, entry in `docs/progress.md`, commit.
 | `analog/cold_start_counts` | none | forecasts, based_on, in_cycle, bad_identity |
 | `load/analog/cold_start_forecasts` (write) | rows: id, sku, cycle, target_week, horizon, value, p10, p90 | none |
 | `load/analog/based_on` (write) | rows: id, analog, weight, method, rank | none |
+| `features/theme_momentum` | skus, from, as_of, weeks | sku, theme_momentum |
+| `forecast/additivity` | none | id, cycle, value, base_value, shap_sum, n_drivers |
+| `forecast/in_cycle_counts` | none | id, n_in_cycle |
+| `forecast/cycle_summary` | none | cycle, as_of, model_version, base_value, forecasts, revises |
+| `forecast/clear_stale_driven_by` (write) | rows: id, drivers | none |
+| `load/{sources,drivers,cycles,forecasts,driven_by,revises}` (write) | rows | none |
+| `load/{changes,change_affects,planners,overrides}` (write) | rows | none |
+| `sim/clear_changes`, `sim/clear_overrides` (write) | none | none |
+| `sim/statistical_forecasts` | none | id, sku, cycle, target_week, horizon, value, actual (SOLD qty of the target week, 0 when missing) |
+| `sim/theme_skus` | theme, skus | sku |
+| `sim/changes` | none | id, kind, cycle, sku, magnitude, description, injected, sources, affects |
+| `sim/overrides` | none | id, delta_pct, reason, cycle, simulated, planners, forecasts |
+| `sim/planners` | none | name, persona, simulated, overrides |
 | `agent/list_cycles` | none | cycle, as_of, model_version |
 | `agent/product` | sku | sku, description, first_sale, launch_price, is_launch |
 | `agent/analogs_by_text` | emb, dims, launch, themes, w_theme, k | sku, description, sim, shared_themes, score |

@@ -11,7 +11,7 @@ from datetime import date
 from typing import Any
 
 PARAMS: dict[str, Any] = {
-    "skus": ["A"],
+    "skus": ["A", "B"],
     "weeks": 4,
     "theme": "CHRISTMAS",
     "ids": ["A:2011-W30:2011-W31"],
