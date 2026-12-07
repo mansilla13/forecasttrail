@@ -32,6 +32,11 @@ class ExportError(Exception):
     """The export could not be produced or did not verify; DEST is left untouched."""
 
 
+class OverPcaTriggerError(ExportError):
+    """The export verified but is over [export] pca_trigger_mb: stop and ask the owner (plan WP8).
+    DEST is left untouched."""
+
+
 @dataclass
 class ExportResult:
     dst: Path
@@ -228,10 +233,19 @@ def export_store(
         method = "rebuild"
     try:
         _check_lean(src, partial, drop)
+        # Size limits are checked BEFORE the partial file replaces DEST (DEST untouched on failure).
+        mb = size_of(partial) / MB
+        if mb > cfg.export.max_mb:
+            raise ExportError(f"export is {mb:.1f} MB, over the {cfg.export.max_mb:.0f} MB limit")
+        if mb > cfg.export.pca_trigger_mb:
+            raise OverPcaTriggerError(
+                f"export is {mb:.1f} MB, over the {cfg.export.pca_trigger_mb:.0f} MB PCA trigger"
+            )
     except Exception:
         _remove(partial)
         raise
-    _remove(dst)
-    partial.replace(dst)
+    if dst.is_dir():
+        _remove(dst)
+    partial.replace(dst)  # atomic for files
     got = store_counts(dst)
     return ExportResult(dst=dst, method=method, size_bytes=size_of(dst), counts=got, notes=notes)

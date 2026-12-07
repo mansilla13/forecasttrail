@@ -17,7 +17,13 @@ from collections.abc import Sequence
 from pathlib import Path
 
 RECORD_VERSION = 1
-_DATA_ENTRIES = ("manifest.json", "nodes", "relationships", "wal")  # not .relate* lock files
+_DATA_ENTRIES = (
+    "manifest.json",
+    "nodes",
+    "relationships",
+    "wal",
+    ".relate/schema",
+)  # no lock files
 
 
 def record_path(store: Path) -> Path:

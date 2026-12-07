@@ -289,7 +289,7 @@ def export(
     no_cli: bool = typer.Option(False, "--no-cli", help="Skip `relate clone`; use the fallback."),
 ) -> None:
     """WP8: directory store -> single-file .rl (relate clone; rebuild fallback), verified."""
-    from forecasttrail.graph.export import ExportError, export_store  # noqa: PLC0415
+    from forecasttrail.graph.export import ExportError, OverPcaTriggerError, export_store  # noqa: PLC0415
     from forecasttrail.graph.property_audit import parse_drop_list  # noqa: PLC0415
 
     cfg = get_config()
@@ -306,6 +306,9 @@ def export(
             relate_exe="" if no_cli else None,
             rebuild=_rebuild_into,
         )
+    except OverPcaTriggerError as err:
+        console.print(f"[red]{err}: stop and ask the owner (docs/plan.md WP8).[/red]")
+        raise typer.Exit(2) from err
     except ExportError as err:
         raise _fail(str(err)) from err
     for note in res.notes:

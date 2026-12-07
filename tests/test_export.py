@@ -21,8 +21,14 @@ import relate
 
 from forecasttrail.config import ROOT, ProjectConfig, get_config
 from forecasttrail.graph import apply_schema, open_store, run_query
-from forecasttrail.graph.build_record import fingerprint, write_build_record
-from forecasttrail.graph.export import ExportError, export_store, store_counts, store_properties
+from forecasttrail.graph.build_record import clean_build_problems, fingerprint, write_build_record
+from forecasttrail.graph.export import (
+    ExportError,
+    OverPcaTriggerError,
+    export_store,
+    store_counts,
+    store_properties,
+)
 from forecasttrail.graph.property_audit import CypherRefs, audit, parse_drop_list, scan_cypher
 from forecasttrail.graph.viewer_json import FILES, build_viewer_data, dumps, write_viewer_data
 from tests.fixtures.trail import write_fixture_store
@@ -163,6 +169,37 @@ def test_export_count_mismatch_keeps_destination(repo: tuple[Path, ProjectConfig
         _export(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=partial_copy)
     assert dst.read_bytes() == before
     assert not dst.with_name("x.partial.rl").exists()
+
+
+@pytest.mark.parametrize(
+    ("limits", "error"),
+    [({"max_mb": 1e-9}, "over the"), ({"pca_trigger_mb": 1e-9}, "PCA trigger")],
+    ids=["over-limit", "over-pca-trigger"],
+)
+def test_export_size_limits_keep_destination(
+    repo: tuple[Path, ProjectConfig, Path], limits: dict[str, float], error: str
+) -> None:
+    """Size limits are checked before the partial file replaces DEST: DEST stays as it was."""
+    root, cfg, src = repo
+    dst = cfg.paths.tmp_stores / "x.rl"
+    _export(src, dst, cfg=cfg, root=root, relate_exe="", rebuild=write_fixture_store)
+    before = dst.read_bytes()
+    tight = cfg.model_copy(update={"export": cfg.export.model_copy(update=limits)})
+    expected = OverPcaTriggerError if "pca_trigger_mb" in limits else ExportError
+    with pytest.raises(expected, match=error):
+        _export(src, dst, cfg=tight, root=root, relate_exe="", rebuild=write_fixture_store)
+    assert dst.read_bytes() == before
+    assert not dst.with_name("x.partial.rl").exists()
+
+
+def test_schema_write_changes_the_fingerprint(repo: tuple[Path, ProjectConfig, Path]) -> None:
+    """A schema-only write (e.g. CREATE INDEX) invalidates the clean-build record."""
+    _, _, src = repo
+    assert clean_build_problems(src, STEPS) == []
+    conn = open_store(src)
+    conn.execute("CREATE INDEX extra_idx IF NOT EXISTS FOR (p:Planner) ON (p.persona)")
+    conn.close()
+    assert clean_build_problems(src, STEPS) != []
 
 
 def test_export_refuses_bad_destinations(repo: tuple[Path, ProjectConfig, Path]) -> None:
