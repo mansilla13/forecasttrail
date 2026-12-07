@@ -315,6 +315,7 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
+| WP5 forecasting-scientist (+ graph-engineer rules for queries) | main checkout, FT_STORE=stores/tmp/track-a | launched 7 Dec |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
