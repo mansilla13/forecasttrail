@@ -286,7 +286,7 @@ The agent is thin on purpose: the reasoning lives in the graph queries, and the 
 
 Owner decision 2026-12-07: the project uses no paid API key.
 - Primary AI-agent path: the `forecasttrail-mcp` server with Claude Code as the MCP client (`claude mcp add forecasttrail -- uv run forecasttrail-mcp`), plus a Claude Desktop config snippet in the README. The demo video uses Claude Code.
-- Planner agent (PydanticAI): default provider is an OpenAI-compatible local endpoint (Ollama), model `qwen2.5:7b`; base URL and model live in `config/settings.toml`. Anthropic and OpenAI are optional providers for judges who have keys: they choose the provider and enter their key in `.env` (template in the committed `.env.example`); no keys in the repo.
+- Planner agent (PydanticAI): default provider is an OpenAI-compatible local endpoint (Ollama at `http://localhost:11434/v1`), model `qwen3:8b` with `qwen3.5:latest` as the documented fallback, thinking disabled for agent calls (and `<think>` blocks stripped); base URL and model live in `config/settings.toml`; `make agent-smoke` (not in `make check`) checks the endpoint and that the model returns a tool call. Anthropic and OpenAI are optional providers for judges who have keys: they choose the provider and enter their key in `.env` (template in the committed `.env.example`); no keys in the repo.
 - `make demo` needs no key and no LLM: it runs the Cypher-only explainer, FVA and the cold-start forecast through the planner tools and prints the answers. There are no recorded agent sessions. Tests use a stubbed model; nothing in `make check` needs a model or the network.
 - If you already work in LangGraph, it is a fine substitute: the tool layer is plain functions, so the framework choice doesn't touch the graph code.
 
@@ -359,6 +359,7 @@ forecasttrail/
 | `make eval` | E1, E2, E4 and the Cypher-only part of E3; writes `eval/report.md` | No |
 | `make eval-llm` | E3b with the local model (optional, if time allows) | Local model (Ollama), no key |
 | `make agent` | Interactive planner agent | Local model (Ollama) by default; optional key for Anthropic/OpenAI |
+| `make agent-smoke` | Checks the local endpoint is reachable and the model returns a tool call (not in `make check`) | Local model (Ollama), no key |
 | `make serve` / `make writers` | `relate serve`; then cycle runner + override writer concurrently | No (the override writer is the simulated persona, labelled simulated) |
 | `make viewer` | Serves `viewer/` locally | No |
 | `make check` | ruff, pyright, pytest, golden Cypher tests | No |

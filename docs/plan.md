@@ -228,8 +228,8 @@ main after merge, entry in `docs/progress.md`, commit.
 - **Scope change (owner, 2026-12-07: no API key, none will be bought):**
   1. `make demo` uses no LLM: it runs the Cypher-only explainer, FVA and the cold-start forecast
      through the planner tools and prints the answers. No replay recordings; no recording command.
-  2. The planner agent's default provider is an OpenAI-compatible local endpoint (Ollama, e.g.
-     `qwen2.5:7b`, configured in settings.toml); Anthropic/OpenAI are optional providers via `.env`
+  2. The planner agent's default provider is an OpenAI-compatible local endpoint (Ollama, `qwen3:8b`, fallback
+     `qwen3.5:latest`, thinking off, `make agent-smoke` outside `make check`; configured in settings.toml); Anthropic/OpenAI are optional providers via `.env`
      for judges with keys. Tests use the stubbed model; nothing in `make check` needs a model or the
      network.
   3. `forecasttrail-mcp` is the primary "AI agent" path: README documents
@@ -293,7 +293,7 @@ main after merge, entry in `docs/progress.md`, commit.
     tuned method (both CIs include 0) and still beats vector-only search because the price penalty
     stays; the method is unchanged.
   - Rules §4 statement: the planner agent's default provider is a local OpenAI-compatible model
-    (Ollama, `qwen2.5:7b`); judges with keys can pick Anthropic or OpenAI and enter the key in
+    (Ollama, `qwen3:8b`, fallback `qwen3.5:latest`); judges with keys can pick Anthropic or OpenAI and enter the key in
     `.env` (see `.env.example`); `make demo` needs no key and no LLM. The primary AI-agent path is
     `forecasttrail-mcp` with Claude Code (`claude mcp add forecasttrail -- uv run forecasttrail-mcp`)
     or Claude Desktop (config snippet).
