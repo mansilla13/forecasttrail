@@ -16,6 +16,7 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP6 analogs, cold start, E4 (track B) | done, reviewed (fail → fix → pass; fix round re-reviewed pass), merged 7 Dec | see git log |
 | WP8 part 1 export, lean store, viewer (track D) | done, reviewed (pass), merged 7 Dec | see git log |
 | WP5 explain/FVA queries, E1, E2, E3a, FVA | done, reviewed (fail → R2 fail → R3 pass), merged 7 Dec | 46bdb5a |
+| E4 docs round (ADR-0005 decomposition, negative finding, themes-forced-on sensitivity) | done, reviewed (pass), merged 7 Dec | ef45a09 |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
@@ -317,7 +318,8 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| none (WP5 merged 7 Dec; next: full store build into stores/planning in the background + ADR-0022 for WP5.3) | | |
+| WP5.3 phase B (lineage; forecasting-scientist) | ../ft-wp5-lineage, branch wp5-lineage, own store stores/tmp/lineage | running |
+| WP7b (agent-engineer) | ../ft-wp7b, branch wp7b, store copy stores/tmp/wp7b | running; recording replays blocked on the owner's key |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
@@ -405,3 +407,19 @@ forecast directly; optional independent refit in (e); report wording "the price 
 split threshold" instead of "the model does not split on price". With track-a, 4 WP8 viewer tests
 fail (no cold-start forecasts), so `make check` needs a full store: the next step builds one into
 `stores/planning`.
+
+## E4 docs round (merged 2026-12-07)
+
+Full log in `docs/progress-archive.md` ("E4 docs round log"). ADR-0005 records the analytic
+decomposition (with tuned values fixed, day-0 analogs and vector-only kNN differ only by the
+launch-price penalty; theme weight 0; shrink is week-1 only), the negative week-1 customer-overlap
+finding (tuned mix 0; design query 4 kept as an explored option) and the pre-committed
+"themes forced on" sensitivity row (committed alone as 67727a3 before any run). Result
+(eval/report.md E4): forcing w_theme = 0.025 changes nothing measurable vs the full method (both
+CIs include 0) and still beats vector-only kNN (price penalty kept); method unchanged. Tuned values
+and the six original E4 rows identical. `stores/planning` fingerprint VALID after `ft eval e4`.
+Review: PASS. Follow-ups (non-blocking, queued for a small round): gate the decomposition sentence
+in report.py `_e4` also on w_price > 0 and on the vector_knn - analog CI excluding 0; tests assert
+the forced curves use the forced params (differ from analog on a launch with shared themes) and
+that the sensitivity CIs use the same draws as the main table. Cytoscape vendored file sha256
+matches jsDelivr 3.30.2 (WP8 follow-up closed).
