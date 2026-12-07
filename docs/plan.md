@@ -237,6 +237,16 @@ main after merge, entry in `docs/progress.md`, commit.
      config snippet. The video uses Claude Code as the MCP client.
   4. E3b with the local model only if time allows after the must-haves; E3c dropped.
   5. The explain tool is switched to `explain/change_lineage` only if WP5.3 passes (separate commit).
+- **Added ACs (owner, 2026-12-07):**
+  - Discovery tool `list_scope` (planner tool + MCP tool + CLI command): forecast SKUs with
+    descriptions, cycles, horizons, launch products (validation/test), planners (simulated), so
+    agents find valid inputs without reading docs.
+  - CLI commands with arguments mirroring the planner tools (same tool functions), e.g.
+    `ft explain --sku 21916 --week 2011-W40 --from 2011-W36 --to 2011-W37`, `ft history --sku ...`,
+    `ft fva --by planner`, `ft analogs --sku ... --mode day0`.
+  - Out-of-scope inputs (unknown SKU, SKU not in the forecast set, unknown cycle) return a clear
+    message naming the valid scope and pointing to `list_scope`, never an empty result; a test for
+    each case.
 
 ### WP8: Export, viewer, LLM evals
 - **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b, optional) · **Branch:** main
@@ -297,6 +307,7 @@ main after merge, entry in `docs/progress.md`, commit.
     `.env` (see `.env.example`); `make demo` needs no key and no LLM. The primary AI-agent path is
     `forecasttrail-mcp` with Claude Code (`claude mcp add forecasttrail -- uv run forecasttrail-mcp`)
     or Claude Desktop (config snippet).
+  - The tools work with any MCP client, not only Claude.
 - **Stretch after WP7b:** split-conformal scaling of p10/p90 fitted on validation launches only,
   coverage reported on test launches.
 - **Proving test:** fresh-clone run timed; a script that checks every number in the README Results section appears in
