@@ -47,10 +47,15 @@ OVERRIDE_TOOLS = (*OVERRIDE_READ_TOOLS, *WRITE_TOOLS)
 
 PLANNER_INSTRUCTIONS = """\
 You help a demand planner understand forecasts in the ForecastTrail planning graph.
+Glossary:
+- cycle: a weekly planning run (id = its ISO week, e.g. 2011-W37) that produces forecasts.
+- target week: the week being forecast; many cycles forecast the same target week.
+- horizon: weeks from the cycle's week to the target week (target week = cycle week + horizon).
 Answer only from tool results; every number you state must come from a tool call.
 Use list_scope to find valid SKUs, cycles, weeks, launch products and planners; a tool error
 that names the valid scope means the input was outside it. Use list_cycles to find cycle ids,
-forecast_history for a forecast's revisions,
+forecast_history for a forecast's revisions (every row is a forecast for the asked target
+week, made in a different cycle),
 explain_change for why it moved between two cycles, fva_report for whether overrides helped,
 find_analogs and cold_start_forecast for new products. Use run_cypher (read-only) only when no
 other tool fits. SHAP factors are multiplicative (factor 0.64 = -36%). explain_change may
@@ -121,7 +126,8 @@ async def list_cycles(ctx: RunContext[GraphWorker]) -> CycleList:
 async def forecast_history(
     ctx: RunContext[GraphWorker], sku: str, target_week: str
 ) -> ForecastHistory:
-    """Forecast value (and p10/p90) per cycle for one SKU and target week (ISO, 2011-W32)."""
+    """Forecasts for one SKU and target week (ISO, 2011-W32), one row per cycle that made one
+    (made_in_cycle, horizon_weeks, value, p10/p90): how that week's forecast was revised."""
     args = {"sku": sku, "target_week": target_week}
     return _typed(await _call(ctx.deps, "forecast_history", args, PLANNER_TOOLS), ForecastHistory)
 
@@ -137,7 +143,7 @@ async def explain_change(  # noqa: PLR0917 - tool arguments
     """Why the forecast for sku/target_week changed between two cycles: top drivers with
     multiplicative factors, their data sources, logged changes (with change_effects, each
     change's counterfactual effect on the forecast of the cycle in change_effect_cycles, where
-    it entered: this forecast only when that is cycle_to) and planner overrides.
+    it entered: this forecast only when that is to_cycle) and planner overrides.
     version: v1 (source-level, default) or v2 (week-level lineage, for comparison); omit for the
     configured default."""
     args = {

@@ -6,7 +6,8 @@ analog tools add a key lookup (`agent/product`) for the launch date. The agent f
 (PydanticAI, MCP) wraps these functions and can be swapped without touching them.
 
 Column contracts (docs/plan.md §3) are the only thing the tools rely on:
-explain/history -> cycle, value, p10, p90; explain/change -> driver, factor, source, changes,
+explain/history -> cycle, value, p10, p90 (returned as made_in_cycle, horizon_weeks, ...);
+explain/change -> driver, factor, source, changes,
 overrides; fva/by_planner -> planner, reason, n, mae_model, mae_final, fva; analog/day0 -> sku,
 description, sim, shared_themes, score; analog/week1 -> sku, shared_customers, overlap, cosine
 (score = cosine). Queries under queries/agent/ are listed in docs/plan.md §3.
@@ -32,6 +33,7 @@ from forecasttrail.agent.cypher_guard import check_read_only
 from forecasttrail.agent.errors import ToolError
 from forecasttrail.config import ProjectConfig, get_config, get_themes
 from forecasttrail.explain import change_items
+from forecasttrail.forecast.calendar import week_monday
 from forecasttrail.graph import RetryStats, run_query, transaction, with_retry
 from forecasttrail.graph.build import theme_matches
 
@@ -95,7 +97,10 @@ class CycleList(BaseModel):
 
 
 class HistoryPoint(BaseModel):
-    cycle: str
+    made_in_cycle: str = Field(description="Planning cycle that produced this forecast")
+    horizon_weeks: int = Field(
+        description="Weeks from the cycle's own week to the target week (target = cycle + h)"
+    )
     value: float
     p10: float | None
     p90: float | None
@@ -103,8 +108,11 @@ class HistoryPoint(BaseModel):
 
 class ForecastHistory(BaseModel):
     sku: str
-    target_week: str
-    points: list[HistoryPoint] = Field(description="Value per cycle, newest cycle first")
+    for_target_week: str = Field(description="The week every row forecasts")
+    meaning: str = Field(description="How to read the rows")
+    points: list[HistoryPoint] = Field(
+        description="One forecast of for_target_week per cycle that made it, newest cycle first"
+    )
 
 
 class DriverChange(BaseModel):
@@ -119,12 +127,12 @@ class DriverChange(BaseModel):
         "value_cf) / value from (Change)-[:MOVED {effect}]->(Forecast), ADR-0020/0023; value / "
         "value_cf = 1 / (1 - effect). It is the effect on the forecast of the cycle in "
         "change_effect_cycles (the cycle where the change entered): this forecast only when "
-        "that equals cycle_to. null = no measurable effect",
+        "that equals to_cycle. null = no measurable effect",
     )
     change_effect_cycles: list[str | None] | None = Field(
         default=None,
         description="Per change: the cycle whose forecast (same SKU and target week) its effect "
-        "refers to; equal to cycle_to means this forecast",
+        "refers to; equal to to_cycle means this forecast",
     )
     change_effects_joint_with: list[int] | None = Field(
         default=None,
@@ -135,9 +143,10 @@ class DriverChange(BaseModel):
 
 class ChangeExplanation(BaseModel):
     sku: str
-    target_week: str
-    cycle_from: str
-    cycle_to: str
+    for_target_week: str = Field(description="The week both compared forecasts are for")
+    from_cycle: str = Field(description="Cycle that made the earlier forecast")
+    to_cycle: str = Field(description="Cycle that made the later forecast")
+    meaning: str = Field(description="How to read the drivers")
     version: str = Field(description="Explainer version: v1 source-level, v2 week-level lineage")
     drivers: list[DriverChange]
 
@@ -441,7 +450,23 @@ def forecast_history(conn: relate.Connection, sku: str, target_week: str) -> For
     if not rows:
         raise _out_of_scope(conn, f"no cycle forecasts SKU {sku} for target week {target_week}")
     return ForecastHistory(
-        sku=sku, target_week=target_week, points=[HistoryPoint(**r) for r in rows]
+        sku=sku,
+        for_target_week=target_week,
+        meaning=(
+            f"Each row is the forecast for target week {target_week} as produced in planning "
+            "cycle made_in_cycle, horizon_weeks ahead; together they show how the forecast for "
+            "that week was revised."
+        ),
+        points=[_history_point(r, target_week) for r in rows],
+    )
+
+
+def _history_point(r: Mapping[str, Any], target_week: str) -> HistoryPoint:
+    """explain/history row (cycle, value, p10, p90; plan §3) with self-describing names.
+    horizon_weeks = target week - cycle week (calendar convention: target = cycle week + h)."""
+    h = (week_monday(target_week) - week_monday(r["cycle"])).days // 7
+    return HistoryPoint(
+        made_in_cycle=r["cycle"], horizon_weeks=h, value=r["value"], p10=r["p10"], p90=r["p90"]
     )
 
 
@@ -483,7 +508,7 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
     if cycle_from == cycle_to:
         raise ToolError(f"cycle_from and cycle_to are both {cycle_from}; give two cycles")
     history = forecast_history(conn, sku, target_week)
-    have = sorted(p.cycle for p in history.points)
+    have = sorted(p.made_in_cycle for p in history.points)
     missing = [c for c in (cycle_from, cycle_to) if c not in have]
     if missing:
         raise _out_of_scope(
@@ -495,9 +520,15 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
     rows = run_query(conn, query, {**params, **EXPLAIN_PARAMS[v](get_config())})
     return ChangeExplanation(
         sku=sku,
-        target_week=target_week,
-        cycle_from=cycle_from,
-        cycle_to=cycle_to,
+        for_target_week=target_week,
+        from_cycle=cycle_from,
+        to_cycle=cycle_to,
+        meaning=(
+            f"Why the forecast for target week {target_week} moved between the forecast made in "
+            f"cycle {cycle_from} and the one made in cycle {cycle_to}: each driver's factor is its "
+            "multiplicative effect on that move (1.14 = +14%); change_effects are measured on "
+            "the forecast of the cycle in change_effect_cycles."
+        ),
         version=v,
         drivers=[_driver_change(r) for r in rows],
     )

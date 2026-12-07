@@ -89,7 +89,7 @@ agent: ## Planner agent (LLM from settings [llm]: local Ollama by default; Q="qu
 	$(RUN) ft agent $(if $(Q),"$(Q)",)
 
 .PHONY: agent-smoke
-agent-smoke: ## Manual LLM check (not in check/CI): endpoint up, one question -> a valid tool call
+agent-smoke: ## Manual LLM check (not in check/CI): endpoint up, one question -> a valid tool call, no "forecast missing" misread
 	$(RUN) ft agent-smoke
 
 .PHONY: mcp

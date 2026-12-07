@@ -100,12 +100,16 @@ def no_truncation(t: Table) -> Table:
 
 
 def history_table(h: ForecastHistory) -> Table:
-    t = Table(title=f"Forecast for SKU {h.sku}, week {h.target_week}, per planning cycle")
-    for col in ("cycle", "forecast", "p10", "p90"):
-        t.add_column(col, justify="left" if col == "cycle" else "right")
-    for p in sorted(h.points, key=lambda p: p.cycle):
+    t = Table(
+        title=f"Forecast for SKU {h.sku}, target week {h.for_target_week}, "
+        "as made in each planning cycle"
+    )
+    for col in ("made in cycle", "horizon (weeks)", "forecast", "p10", "p90"):
+        t.add_column(col, justify="left" if col == "made in cycle" else "right")
+    for p in sorted(h.points, key=lambda p: p.made_in_cycle):
         t.add_row(
-            p.cycle,
+            p.made_in_cycle,
+            str(p.horizon_weeks),
             f"{p.value:,.1f}",
             "" if p.p10 is None else f"{p.p10:,.1f}",
             "" if p.p90 is None else f"{p.p90:,.1f}",
@@ -114,15 +118,16 @@ def history_table(h: ForecastHistory) -> Table:
 
 
 def explain_text(h: ForecastHistory, e: ChangeExplanation) -> str:
-    values = {p.cycle: p.value for p in h.points}
-    v1, v2 = values.get(e.cycle_from), values.get(e.cycle_to)
-    head = f"Why did the forecast for SKU {e.sku}, week {e.target_week} change from cycle "
-    head += f"{e.cycle_from} to {e.cycle_to}? (explainer {e.version})"
+    values = {p.made_in_cycle: p.value for p in h.points}
+    v1, v2 = values.get(e.from_cycle), values.get(e.to_cycle)
+    head = f"Why did the forecast for SKU {e.sku}, target week {e.for_target_week} change from "
+    head += f"the one made in cycle {e.from_cycle} to the one made in cycle {e.to_cycle}? "
+    head += f"(explainer {e.version})"
     if v1 is not None and v2 is not None and v1 > 0:
         head += f"\n  {v1:,.1f} -> {v2:,.1f} units ({pct(v2 / v1)})."
     if not e.drivers:
         return head + "\n  No driver moved enough to explain (no rows from explain_change)."
-    lines = [f"  {i}. {driver_sentence(d, e.cycle_to)}" for i, d in enumerate(e.drivers, 1)]
+    lines = [f"  {i}. {driver_sentence(d, e.to_cycle)}" for i, d in enumerate(e.drivers, 1)]
     return "\n".join([head, "  Top drivers (multiplicative effect on the forecast):", *lines])
 
 

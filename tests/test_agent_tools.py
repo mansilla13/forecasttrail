@@ -26,7 +26,12 @@ def test_list_cycles(ro_fixture: relate.Connection) -> None:
 
 def test_forecast_history_newest_first(ro_fixture: relate.Connection) -> None:
     out = tools.forecast_history(ro_fixture, "85123A", "2011-W32")
-    assert [p.cycle for p in out.points] == ["2011-W31", "2011-W30"]
+    assert out.for_target_week == "2011-W32"
+    assert [(p.made_in_cycle, p.horizon_weeks) for p in out.points] == [
+        ("2011-W31", 1),
+        ("2011-W30", 2),
+    ]
+    assert out.meaning.startswith("Each row is the forecast for target week 2011-W32 as produced")
     w31 = math.exp(CYCLES["2011-W31"] + sum(TOP5[("85123A", "2011-W31")].values()) + 0.02)
     assert out.points[0].value == pytest.approx(w31, rel=1e-6)
     assert out.points[0].p10 < out.points[0].value < out.points[0].p90  # type: ignore[operator]
@@ -39,6 +44,13 @@ def test_forecast_history_unknown_sku_names_the_scope(ro_fixture: relate.Connect
 
 def test_explain_change_top_driver_is_the_price_change(ro_fixture: relate.Connection) -> None:
     out = tools.explain_change(ro_fixture, "85123A", "2011-W32", "2011-W30", "2011-W31")
+    assert (out.for_target_week, out.from_cycle, out.to_cycle) == (
+        "2011-W32",
+        "2011-W30",
+        "2011-W31",
+    )
+    assert "target week 2011-W32" in out.meaning and "cycle 2011-W30" in out.meaning
+    assert not {"target_week", "cycle_from", "cycle_to"} & set(out.model_dump())
     # top 3 drivers (horizon excluded) + the base_value row (model; ADR-0016)
     assert [d.driver for d in out.drivers] == ["price", "lag_1", "rolling_4", "base_value"]
     assert out.drivers[3].source == "model" and out.drivers[3].changes == []

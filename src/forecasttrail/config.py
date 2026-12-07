@@ -226,6 +226,7 @@ class LlmCfg(BaseModel):
     request_timeout_s: float = Field(gt=0)
     smoke_question: str
     smoke_connect_timeout_s: float = Field(gt=0)
+    smoke_missing_phrases: list[str] = Field(default_factory=list)
 
 
 class DemoCfg(BaseModel):

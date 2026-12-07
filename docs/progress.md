@@ -502,3 +502,21 @@ same value, same CSV text). Pair-deltas golden restricted to the 4 SKUs of the l
 Fingerprint test uses only the working store (FT_STORE / settings). ADR-0022 phase-B note: sku_age
 paragraph titled "Erratum" with "interpreted as" wording, read-week decoy decisions recorded;
 pre-registered text and status unchanged. New tests: tests/test_report_lineage.py.
+
+## Agent clarity: self-describing history / explain output (2026-12-08, branch agent-clarity)
+
+Owner: qwen3:8b read `forecast_history` for 22139 / 2011-W40 and said "the forecast for 2011-W40
+itself is not directly listed" (every row is a W40 forecast made in another cycle). Fixed in the
+tool layer (CLI, MCP, planner agent and demo all share it). `forecast_history` now returns
+`for_target_week`, a one-line `meaning`, and points with `made_in_cycle`, `horizon_weeks`
+(target week - cycle week, the calendar convention target = cycle week + h; equals Forecast.horizon),
+value, p10, p90. `explain_change` returns `for_target_week`, `from_cycle`, `to_cycle`, `meaning`;
+the MOVED per-change fields (`change_effects`, `change_effect_cycles`,
+`change_effects_joint_with`) are unchanged. Tool inputs keep their names (`target_week`,
+`cycle_from`, `cycle_to`); query columns (plan §3) unchanged, so no query goldens changed.
+Planner prompt gained a 3-line glossary (cycle, target week, horizon). `ft history` / demo table
+columns: "made in cycle", "horizon (weeks)". `make agent-smoke` also fails (exit 1) when the
+answer contains a phrase from settings [llm] `smoke_missing_phrases` (case-insensitive); unit test
+plus a stubbed-answer CLI test. Live run on local Ollama qwen3:8b (read-only tools): PASS, answer
+lists each cycle with its horizon. Not caught by the check: the same answer called W39's p10-p90
+"the narrowest" interval, which is wrong (it is the second widest).

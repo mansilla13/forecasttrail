@@ -272,8 +272,8 @@ The agent is thin on purpose: the reasoning lives in the graph queries, and the 
 | --- | --- | --- |
 | `list_scope` | optional page offsets | Valid inputs: forecast SKUs with descriptions, cycles, horizons, launch products (validation/test), planners (simulated); paged, flags truncation |
 | `list_cycles` | — | Cycle ids, dates, model versions |
-| `forecast_history` | `sku`, `target_week` | The `REVISES` chain: value per cycle |
-| `explain_change` | `sku`, `target_week`, `cycle_from`, `cycle_to`, `version` (`v1` default, `v2` week-level lineage, ADR-0022) | Top drivers with factors, sources, logged changes, overrides |
+| `forecast_history` | `sku`, `target_week` | The `REVISES` chain: one row per cycle that forecast the week (`made_in_cycle`, `horizon_weeks`, value, p10/p90) under `for_target_week`, plus a one-line `meaning` |
+| `explain_change` | `sku`, `target_week`, `cycle_from`, `cycle_to`, `version` (`v1` default, `v2` week-level lineage, ADR-0022) | Top drivers with factors, sources, logged changes, overrides; output names the cycles `from_cycle` / `to_cycle` and the week `for_target_week`, plus a one-line `meaning` |
 | `fva_report` | `group_by` (`planner`\|`reason`) | FVA table |
 | `find_analogs` | `sku` or free-text `description`, `mode` (`day0`\|`week1`) | Ranked analogs with similarity, shared themes or customers |
 | `cold_start_forecast` | `sku` | 8-week curve + the analogs and weights behind it |

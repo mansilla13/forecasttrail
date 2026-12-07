@@ -129,6 +129,14 @@ def smoke_calls(messages: list[ModelMessage]) -> list[SmokeCall]:
     return list(calls.values())
 
 
+def missing_claim(answer: str, phrases: list[str]) -> str | None:
+    """The first phrase of settings [llm] smoke_missing_phrases found in the answer
+    (case-insensitive), else None. A hit means the model claimed the target-week forecast is
+    missing although every forecast_history row is a forecast for that week."""
+    low = answer.lower()
+    return next((p for p in phrases if p.lower() in low), None)
+
+
 def run_smoke(
     worker: GraphWorker, question: str, model: Model | str
 ) -> tuple[list[SmokeCall], str]:
@@ -144,7 +152,8 @@ def agent_smoke(
         typer.Option(help="Store to query (default: the committed .rl, else the working store)"),
     ] = None,
 ) -> None:
-    """Manual check of the configured LLM: one planner question must produce a valid tool call.
+    """Manual check of the configured LLM: one planner question must produce a valid tool call
+    and an answer that does not claim the target-week forecast is missing.
 
     Not part of make check or CI (needs a running model). Exit 0 = pass, 1 = the model made no
     valid tool call or failed, 2 = endpoint / configuration problem."""
@@ -173,4 +182,16 @@ def agent_smoke(
     if not any(c.ok for c in calls):
         console.print("[red]FAIL: the model made no valid tool call[/]")
         raise typer.Exit(1)
-    console.print("[green]PASS: the model called a planner tool with valid arguments[/]")
+    if phrase := missing_claim(answer, cfg.llm.smoke_missing_phrases):
+        console.print(
+            f"FAIL: the answer says the forecast for target week {cfg.demo.week} is missing "
+            f"(matched {phrase!r} from [llm] smoke_missing_phrases), but every "
+            "forecast_history row is a forecast for that week, made in a different cycle",
+            style="red",
+            markup=False,
+        )
+        raise typer.Exit(1)
+    console.print(
+        "[green]PASS: the model called a planner tool with valid arguments and did not claim "
+        "the target-week forecast is missing[/]"
+    )

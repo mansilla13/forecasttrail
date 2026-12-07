@@ -31,7 +31,7 @@ from typer.testing import CliRunner
 
 from forecasttrail.agent import demo as demo_mod
 from forecasttrail.agent.agents import NotReadOnlyError
-from forecasttrail.agent.ask import endpoint_problem, run_smoke
+from forecasttrail.agent.ask import SmokeCall, endpoint_problem, missing_claim, run_smoke
 from forecasttrail.agent.llm import LlmChoice
 from forecasttrail.agent.serve import free_port
 from forecasttrail.agent.tools import PLANNER_TOOLS
@@ -70,7 +70,9 @@ def test_demo_answers_from_the_tools(
     monkeypatch.setattr(demo_mod, "console", out)
     demo_mod.run_demo(ro_worker, FIXTURE_PICKS)
     text = out.export_text()
-    assert "Why did the forecast for SKU 85123A, week 2011-W32 change" in text
+    head = "Why did the forecast for SKU 85123A, target week 2011-W32 change from the one made in"
+    assert head in text
+    assert "made in cycle" in text and "horizon (weeks)" in text  # history table headers
     assert "price -36.2% (data source: price_list)" in text  # factor 0.638 (fixture)
     assert "simulated" in text.lower()  # changes, overrides and planners
     assert "FVA by planner" in text and "Olivia" in text
@@ -339,7 +341,7 @@ def test_smoke_run_reports_valid_and_rejected_calls(ro_worker: GraphWorker) -> N
         ("forecast_history", False),
         ("forecast_history", True),
     ]
-    assert "list_scope" in calls[0].detail and "2011-W30" in calls[1].detail
+    assert "list_scope" in calls[0].detail and '"made_in_cycle":"2011-W31"' in calls[1].detail
     assert answer == "2 result"  # the rejected call came back too; thinking stripped
 
 
@@ -352,6 +354,39 @@ def test_smoke_cli_exits_2_when_the_endpoint_is_down(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(ask, "get_config", lambda: get_config().model_copy(update={"llm": cfg}))
     result = runner.invoke(app, ["agent-smoke"])
     assert result.exit_code == 2 and "not reachable" in result.output
+
+
+def test_smoke_missing_claim_phrases_from_settings() -> None:
+    phrases = get_config().llm.smoke_missing_phrases
+    misread = "The forecast for 2011-W40 itself is Not Directly Listed in the history."
+    assert missing_claim(misread, phrases) == "not directly listed"
+    assert missing_claim("There is no forecast for that week.", phrases) == "no forecast for"
+    good = "The forecast for 2011-W40 was 82.7 units in cycle 2011-W36 and 174.7 in 2011-W39."
+    assert missing_claim(good, phrases) is None
+
+
+def test_smoke_cli_fails_on_a_missing_forecast_claim(
+    monkeypatch: pytest.MonkeyPatch, fixture_store_path: Path
+) -> None:
+    """A valid tool call is not enough: an answer claiming the target-week forecast is missing
+    (stubbed model output, the qwen3:8b misread of 2026-12-08) fails with a clear message."""
+    from forecasttrail.agent import ask  # noqa: PLC0415
+
+    answer = "Cycles 2011-W36..W39 are listed, but the forecast for 2011-W40 itself is not "
+    answer += "directly listed."
+    ok = SmokeCall("forecast_history", {"sku": "22139", "target_week": "2011-W40"}, True, "{}")
+    monkeypatch.setattr(ask, "endpoint_problem", lambda choice, cfg: None)
+    monkeypatch.setattr(ask, "build_model", lambda choice: "stub")
+    monkeypatch.setattr(ask, "demo_store", lambda store: fixture_store_path)
+    monkeypatch.setattr(ask, "run_smoke", lambda worker, q, model: ([ok], answer))
+    result = runner.invoke(app, ["agent-smoke"])
+    assert result.exit_code == 1, result.output
+    out = " ".join(result.output.split())
+    assert "FAIL: the answer says the forecast for target week" in out
+    assert "'not directly listed'" in out and "smoke_missing_phrases" in out
+    monkeypatch.setattr(ask, "run_smoke", lambda worker, q, model: ([ok], "W40: 174.7 units"))
+    result = runner.invoke(app, ["agent-smoke"])
+    assert result.exit_code == 0 and "PASS" in result.output
 
 
 # ---------------------------------------------------------------- ft writers (pieces)

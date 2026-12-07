@@ -76,7 +76,9 @@ def build_server(worker: GraphWorker) -> MCPServer:
     @server.tool(title="Forecast history", annotations=READ_ONLY)
     async def forecast_history(sku: str, target_week: str) -> ForecastHistory:
         """How the forecast for one product (sku, e.g. 22139) and target week (ISO week, e.g.
-        2011-W40) was revised from cycle to cycle: value with p10/p90 per cycle, newest first."""
+        2011-W40) was revised from cycle to cycle. Every row is a forecast for that target week,
+        made in planning cycle made_in_cycle, horizon_weeks ahead (value with p10/p90), newest
+        cycle first; `meaning` says the same in one line."""
         return await call("forecast_history", {"sku": sku, "target_week": target_week})
 
     @server.tool(title="Explain a forecast change", annotations=READ_ONLY)
@@ -94,7 +96,7 @@ def build_server(worker: GraphWorker) -> MCPServer:
         change has its counterfactual effect in change_effects ((value - value_cf) / value;
         null = no measurable effect), measured on the forecast of the cycle in
         change_effect_cycles, where the change entered: this forecast only when that cycle is
-        cycle_to (change_effects_joint_with > 0: joint effect with other changes of that
+        to_cycle (change_effects_joint_with > 0: joint effect with other changes of that
         cycle). version: 'v1' (source-level explainer, the default) or 'v2' (week-level
         lineage, for comparison); omit it for the configured default."""
         return await call(

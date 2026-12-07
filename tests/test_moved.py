@@ -105,7 +105,7 @@ def test_fixture_wider_window_labels_the_entry_cycle(fixture_graph: relate.Conne
     assert price.change_effect_cycles == ["2011-W31"] and price.change_effects_joint_with == [0]
     text = explain_text(forecast_history(fixture_graph, "85123A", "2011-W32"), e)
     assert "moved this forecast" in text
-    relabeled = e.model_copy(update={"cycle_to": "2011-W32"})
+    relabeled = e.model_copy(update={"to_cycle": "2011-W32"})
     assert "moved the 2011-W31 forecast (where the change entered)" in explain_text(
         forecast_history(fixture_graph, "85123A", "2011-W32"), relabeled
     )
