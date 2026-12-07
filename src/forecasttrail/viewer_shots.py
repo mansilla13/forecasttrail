@@ -93,6 +93,11 @@ def plan_frames(path: dict[str, Any], shots: ViewerShotsCfg) -> tuple[list[Frame
     want = (shots.week, shots.cycle_from, shots.cycle_to)
     if got != want:
         raise ShotError(f"path of {shots.sku} is week/c1/c2 {got}, settings say {want}")
+    if "evidence" not in path:
+        raise ShotError(
+            f"{shots.sku}: viewer JSON has no MOVED evidence (exported before ADR-0023); "
+            "re-export it with `make export-json`"
+        )
     moved = [e for e in path["evidence"] if e["ratio"] is not None and e["on_displayed_forecast"]]
     if not moved:
         raise ShotError(f"{shots.sku}: no logged change with an effect on the displayed forecast")
@@ -181,7 +186,7 @@ def capture(data_dir: Path, out_dir: Path, shots: ViewerShotsCfg | None = None) 
                     sel = page.inner_text("#selection")
                     if f.label in ("change", "override", "planner") and "SIMULATED" not in sel:
                         raise ShotError(f"frame {f.label}: selection not labeled SIMULATED")
-                page.wait_for_timeout(250)  # Cytoscape redraws on the next animation frame
+                page.wait_for_timeout(shots.redraw_wait_ms)
                 png = Path(tmp) / f"{i:02d}_{f.label}.png"
                 page.screenshot(path=str(png))
                 pngs.append(png)
@@ -195,7 +200,7 @@ def capture(data_dir: Path, out_dir: Path, shots: ViewerShotsCfg | None = None) 
         }
         out["a"].write_bytes(pngs[shot_a].read_bytes())
         out["b"].write_bytes(pngs[shot_b].read_bytes())
-        images = [Image.open(p).convert("RGB").quantize(colors=128) for p in pngs]
+        images = [Image.open(p).convert("RGB").quantize(colors=shots.gif_colors) for p in pngs]
         images[0].save(
             out["gif"],
             save_all=True,

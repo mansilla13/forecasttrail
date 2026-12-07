@@ -311,7 +311,7 @@ main after merge, entry in `docs/progress.md`, commit.
   Done 2026-12-08 (branch wp8-final): `make viewer-gif` (`forecasttrail.viewer_shots`, settings
   `[viewer.shots]`) drives the viewer in headless Chromium (playwright dev dependency; `make
   browser` downloads the headless shell to ~/.cache, no sudo), checks the page text against the
-  settings and writes `docs/img/viewer_22139_a.png` (shot a), `_b.png` (shot b) and `.gif`.
+  settings and writes `docs/img/viewer_22139_a.png` (shot a: the SIMULATED data revision and its MOVED effect), `_b.png` (shot b: the SIMULATED override of cycle 2011-W38) and `.gif`.
   Both shots verified on JSON exported read-only from the rebuilt store (with MOVED). Browser
   tests are marked `browser` (excluded from `make check` and CI; `make test-browser`).
 

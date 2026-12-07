@@ -3,7 +3,7 @@
 - JSON side (pytest, fixture graph and `_evidence`): the fields the viewer reads, and how they
   relate to the explained cycles and the MOVED edges.
 - JS side: app.js `effectText` read as text (like the other viewer tests in test_export.py) and,
-  when `node` is on PATH, executed on the four label cases.
+  when `node` is on PATH, executed on the five label cases.
 - `browser`-marked (excluded from `make check`; `make test-browser`): the page in headless
   Chromium on fixture JSON, and `forecasttrail.viewer_shots` on it.
 """

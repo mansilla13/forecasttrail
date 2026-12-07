@@ -276,6 +276,8 @@ class ViewerShotsCfg(BaseModel):
     width: int = Field(ge=320)
     height: int = Field(ge=240)
     frame_delay_ms: int = Field(ge=100)
+    redraw_wait_ms: int = Field(ge=0)  # Cytoscape redraws on the next animation frame
+    gif_colors: int = Field(ge=2, le=256)  # GIF palette size
     out_dir: Path  # relative to the repo root
     name: str  # file stem: <name>.gif, <name>_a.png, <name>_b.png
 

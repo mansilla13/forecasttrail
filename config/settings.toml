@@ -241,5 +241,7 @@ override_cycle = "2011-W38"
 width = 1280
 height = 760
 frame_delay_ms = 1800                     # per GIF frame
+redraw_wait_ms = 250                      # wait before each screenshot (Cytoscape redraw)
+gif_colors = 128                          # GIF palette size
 out_dir = "docs/img"
 name = "viewer_22139"
