@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 
@@ -342,9 +343,20 @@ def _fva(df: pd.DataFrame) -> list[str]:
     return lines + _table(header, rows)
 
 
+def _day0_beats_vector_knn(main: pd.DataFrame) -> bool:
+    """True if the day-0 paired difference vector_knn - analog in WAPE has a CI above 0 (the
+    analog is more accurate); False if the row or the columns are missing."""
+    col = "wape_minus_analog_lo"
+    if col not in main.columns:
+        return False
+    sel = (main["mode"] == "day0") & (main["method"] == "vector_knn")
+    lo = main.loc[sel, col].to_numpy(dtype=float)
+    return lo.size > 0 and not np.isnan(lo[0]) and float(lo[0]) > 0.0
+
+
 def _e4(df: pd.DataFrame) -> list[str]:
     sens_method = "analog_themes_forced"  # ADR-0005 sensitivity row (method unchanged)
-    main = df[df["method"] != sens_method]
+    main = df.loc[df["method"] != sens_method]
     sens = df[df["method"] == sens_method]
     r0 = main.iloc[0]
     lines = [
@@ -370,14 +382,22 @@ def _e4(df: pd.DataFrame) -> list[str]:
         f"k = {int(r0['k_week1'])}, shrink = {_f(r0['shrink'], 2)} (ADR-0005, ADR-0010).",
         "",
     ]
-    if float(r0["w_theme"]) == 0.0 and int(r0["k"]) == int(r0["k_vector"]):
+    if (
+        float(r0["w_theme"]) == 0.0
+        and int(r0["k"]) == int(r0["k_vector"])
+        and float(r0["w_price"]) > 0.0
+    ):
         lines += [
             "**Decomposition.** With these values fixed, day-0 analogs and vector-only kNN "
             "differ only by the launch-price penalty, which changes both which "
             f"{int(r0['k'])} analogs are chosen and their weights. The theme (graph) bonus got "
-            "zero weight in validation tuning, and the week-1 shrink applies to week 1 only. "
-            "So the day-0 gain over vector-only kNN comes entirely from the price penalty, a "
-            "product property, not a graph relationship.",
+            "zero weight in validation tuning, and the week-1 shrink applies to week 1 only."
+            + (
+                " So the day-0 gain over vector-only kNN comes entirely from the price penalty, "
+                "a product property, not a graph relationship."
+                if _day0_beats_vector_knn(main)
+                else ""
+            ),
             "",
         ]
     if float(r0["mix"]) == 0.0:

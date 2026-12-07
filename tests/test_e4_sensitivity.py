@@ -17,8 +17,10 @@ from forecasttrail.analog.method import (
     GraphReader,
     Launch,
     Tuned,
+    bootstrap_draws,
     bootstrap_table,
     evaluate,
+    fetch_pool,
     forced_theme_weight,
     sensitivity_table,
     themes_forced_params,
@@ -86,3 +88,80 @@ def test_sensitivity_row_does_not_alter_tuned_params_or_main_table(
             expected = row[metric] - main.loc[("day0", ref), metric]
             assert row[f"{metric}_minus_{ref}"] == pytest.approx(expected)
     assert row["w_theme_forced"] == forced_theme_weight(SMALL)
+
+
+@pytest.fixture(scope="module")
+def forced_long(
+    analog_slice: tuple[relate.Connection, list[Launch]],
+) -> tuple[pd.DataFrame, AnalogParams, list[Launch], relate.Connection]:
+    """Long frame with the sensitivity rows on the fixture's test launches."""
+    conn, launches = analog_slice
+    test = [lc for lc in launches if lc.split == "test"]
+    tuned = _tuned(SMALL.curve_weeks)
+    sens = themes_forced_params(tuned.params, SMALL)
+    long = evaluate(GraphReader(conn), test, tuned, SMALL, sensitivity=sens)
+    return long, sens, test, conn
+
+
+def _day0_curve(long: pd.DataFrame, sku: str, method: str) -> np.ndarray:
+    sel = (long["sku"] == sku) & (long["mode"] == "day0") & (long["method"] == method)
+    sub = long.loc[sel, ["horizon", "forecast"]]
+    return sub.sort_values(by="horizon")["forecast"].to_numpy()
+
+
+def test_themes_forced_rows_use_forced_params(
+    forced_long: tuple[pd.DataFrame, AnalogParams, list[Launch], relate.Connection],
+) -> None:
+    """On a launch whose day-0 pool shares themes, the forced curve differs from the analog
+    curve (the forced w_theme is really used); without shared themes the two are identical."""
+    long, sens, test, conn = forced_long
+    assert sens.w_theme > TUNED.w_theme
+    reader = GraphReader(conn)
+    themed: list[str] = []
+    for lc in test:
+        pool = fetch_pool(reader, lc, SMALL)
+        forced = _day0_curve(long, lc.sku, THEMES_FORCED)
+        analog = _day0_curve(long, lc.sku, "analog")
+        if (pool.shared_themes[pool.in_day0] > 0).any():
+            themed.append(lc.sku)
+            if not np.allclose(forced, analog):
+                break
+        else:
+            np.testing.assert_allclose(forced, analog)
+    else:
+        pytest.fail(f"no fixture launch where forced != analog (themed launches: {themed})")
+    assert themed, "fixture has no test launch whose day-0 pool shares a theme"
+
+
+def test_sensitivity_cis_use_main_table_draws(
+    forced_long: tuple[pd.DataFrame, AnalogParams, list[Launch], relate.Connection],
+) -> None:
+    """Recompute the day-0 analog WAPE CI and the forced - analog paired CI from
+    `bootstrap_draws`: they match the main table and the sensitivity row, and other draws don't."""
+    long, sens, _, _ = forced_long
+    main = bootstrap_table(long, SMALL).set_index(["mode", "method"]).loc[("day0", "analog")]
+    row = sensitivity_table(long, SMALL, sens.w_theme).iloc[0]
+    skus = sorted(long["sku"].unique())
+    alpha = (1.0 - SMALL.ci_level) / 2.0
+
+    def parts(method: str) -> tuple[np.ndarray, np.ndarray]:
+        sub = long[(long["mode"] == "day0") & (long["method"] == method)]
+        f = sub.pivot(index="sku", columns="horizon", values="forecast").loc[skus].to_numpy()
+        a = sub.pivot(index="sku", columns="horizon", values="actual").loc[skus].to_numpy()
+        return np.abs(f - a).sum(axis=1), np.abs(a).sum(axis=1)
+
+    def boot(method: str, draws: np.ndarray) -> np.ndarray:
+        err, act = parts(method)
+        return err[draws].sum(axis=1) / act[draws].sum(axis=1)
+
+    def ci(x: np.ndarray) -> tuple[float, float]:
+        return float(np.quantile(x, alpha)), float(np.quantile(x, 1 - alpha))
+
+    draws = bootstrap_draws(len(skus), SMALL)
+    assert ci(boot("analog", draws)) == pytest.approx((main["wape_lo"], main["wape_hi"]))
+    assert ci(boot(THEMES_FORCED, draws)) == pytest.approx((row["wape_lo"], row["wape_hi"]))
+    diff = ci(boot(THEMES_FORCED, draws) - boot("analog", draws))
+    assert diff == pytest.approx((row["wape_minus_analog_lo"], row["wape_minus_analog_hi"]))
+    # control: other draws give another analog CI, so the equality above is informative
+    other = bootstrap_draws(len(skus), SMALL.model_copy(update={"bootstrap_seed": 1}))
+    assert ci(boot("analog", other)) != pytest.approx((main["wape_lo"], main["wape_hi"]))
