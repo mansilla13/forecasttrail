@@ -236,11 +236,45 @@ main after merge, entry in `docs/progress.md`, commit.
   to 128 dims, fitted only on products launched before the validation window, accepted only if
   every validation E4 metric changes by less than 2% (relative); otherwise stop and ask. The PCA
   fit window, dims and threshold go in settings.toml; the vector index dims follow.
+- **Lean export and clean-build rule (owner, 2026-12-07; ADR-0019):** the committed `.rl` keeps
+  only properties read by `queries/*.cypher`, the agent tools and the viewer JSON; the working
+  store keeps everything (`make build` produces the full store). Dropped (`[export]
+  drop_properties`, audited by `ft audit-properties`, enforced by `ft export`): BOUGHT.qty,
+  BOUGHT.n_orders, SOLD.revenue, SOLD.price, Customer.country, Theme.keywords. Contracts must not
+  read them. Lean export 43.8 MB (46.2 MB before), PCA trigger 47 MB: PCA stays the fallback only
+  if the lean export is still above 47 MB after WP5 and WP7b. The committed `.rl` is always
+  produced from a clean full `ft build` (fingerprint `<store>.build.json`), never from a store
+  the two-writer demo or agent runs wrote to; `ft export` refuses otherwise and checks size
+  limits before replacing the file (exit 2 over the PCA trigger).
+- **Viewer (2026-12-07):** JSON export + Cytoscape (relate-wasm 1.5.0 cannot open a `.rl`);
+  Cytoscape 3.30.2 vendored in `viewer/vendor/` (MIT, sha256 83e8c54a…ac81), works offline.
+  Default demo SKU 22139, target 2011-W40: shot (a) cycles 2011-W36 → 2011-W37, the simulated
+  data revision explains the change and its counterfactual effect is shown alongside; shot (b)
+  cycle 2011-W38, simulated christmas_booster override (+20%, FVA −15.1), planner labeled
+  simulated on screen. Overrides from another cycle are labeled with their cycle. Recheck both
+  shots after WP5.3 merges or is reverted.
 
 ### WP9: README, video script, Devpost
 - **Owner:** orchestrator (me), reviewer checks every number traces to `eval/report.md`.
 - **AC:** A fresh clone on a clean machine reaches `make demo` output in < 10 min following only
   the README
+- **README content decided by the owner (2026-12-07); every number from `eval/report.md`:**
+  - E1, E2, FVA exactly as measured; no claim that the model beats simple baselines or that the
+    graph improves accuracy. "By construction" labels for the model-change detection and the
+    informed planner's FVA.
+  - Cold start: (1) "vector search plus a launch-price penalty beats vector-only search (CI
+    excludes 0); the theme (graph) bonus got zero weight in validation tuning." (2) Week 1:
+    analogs rescaled to the observed first week beat both baselines on 8-week total error (both
+    CIs exclude 0); weekly-curve WAPE is a tie; the customer-graph signal got zero weight in
+    validation tuning. (3) Weeks 2–8 WAPE day 0 → week 1 (from the report). State plainly that
+    absolute WAPE is high because cold start is hard and the baselines are no better.
+  - "We tested three graph-derived accuracy signals: theme momentum (E2), shared themes for
+    analogs, early-customer overlap. None improved accuracy on this data. The graph's role here
+    is explanation, lineage and override evaluation (E3, FVA), and leakage-safe retrieval."
+  - The committed store is lean (list the 6 dropped properties); `make build` produces the full
+    store.
+- **Stretch after WP7b:** split-conformal scaling of p10/p90 fitted on validation launches only,
+  coverage reported on test launches.
 - **Proving test:** fresh-clone run timed; a script that checks every number in the README Results section appears in
   `eval/report.md`.
 

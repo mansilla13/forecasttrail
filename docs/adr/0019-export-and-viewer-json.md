@@ -1,6 +1,6 @@
 # ADR-0019: `.rl` export path and the JSON viewer
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 
 ## Context

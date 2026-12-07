@@ -81,7 +81,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | --- | --- | --- | --- |
 | `Product` | `sku` | `description`, `price_band` (1–5, from `launch_price`; display only, not used in ranking or filters), `launch_price` (qty-weighted median unit price over the first 2 selling weeks, known at launch), `first_sale` (date), `curve_complete` (date = `first_sale` + 8 weeks; analog eligibility), `is_launch` (bool), `desc_emb` (VECTOR 384, FLOAT32) | \~3,500 |
 | `Theme` | `name` | e.g. CHRISTMAS, HEART, BAG, CANDLE, VINTAGE (curated keyword list, \~40) | \~40 |
-| `Customer` | `id` | `country` (anonymized numeric IDs from the source) | \~5,000 |
+| `Customer` | `id` | `country` (anonymized numeric IDs from the source; working store only, not in the committed `.rl`, ADR-0019) | \~5,000 |
 | `Week` | `iso` (`2011-W30`) | `start` (date) | \~105 |
 | `Cycle` | `id` (`2011-W30`) | `as_of` (date), `model_version`, `base_value` (SHAP base, log scale) | 12 |
 | `Forecast` | `id` (`sku:cycle:target_week`, colon-separated) | `sku`, `cycle`, `target_week`, `horizon` (1–4 for statistical forecasts; weeks since launch, 1–8, for cold-start), `kind` (`statistical` \| `cold_start`), `value` (units, not log scale), `p10`, `p90`. Cold-start: `cycle` = the launch week's ISO id. SHAP on `DRIVEN_BY` stays on the log scale; the SHAP base value is on `Cycle` | \~15k |
@@ -96,8 +96,8 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | Pattern | Properties | Meaning |
 | --- | --- | --- |
 | `(Product)-[:HAS_THEME]->(Theme)` | — | Description keywords |
-| `(Customer)-[:BOUGHT]->(Product)` | `first_week`, `qty`, `n_orders` | Aggregated purchases (not per invoice) |
-| `(Product)-[:SOLD]->(Week)` | `qty`, `revenue`, `price` | Actuals, the ground truth for errors and FVA |
+| `(Customer)-[:BOUGHT]->(Product)` | `first_week`, `qty`, `n_orders` | Aggregated purchases (not per invoice); `qty`, `n_orders` working store only (ADR-0019) |
+| `(Product)-[:SOLD]->(Week)` | `qty`, `revenue`, `price` | Actuals, the ground truth for errors and FVA; `revenue`, `price` working store only (ADR-0019) |
 | `(Forecast)-[:FOR]->(Product)`, `-[:IN_CYCLE]->(Cycle)`, `-[:TARGETS]->(Week)` | — | Forecast identity. `IN_CYCLE` only for `kind:'statistical'` (exactly one); cold-start forecasts have none, their identity is `FOR` + `TARGETS` + `BASED_ON` (4 Dec, pending owner confirmation) |
 | `(Forecast)-[:REVISES]->(Forecast)` | `delta` | Same SKU and target week, previous cycle |
 | `(Forecast)-[:DRIVEN_BY]->(Driver)` | `shap`, `feature_value`, `rank` | Top 5 SHAP contributions + `OTHER` residual |

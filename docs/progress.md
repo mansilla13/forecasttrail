@@ -14,6 +14,7 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP3 cycles, LightGBM, SHAP (track A) | done, reviewed (fail on base flake → fix → pass), merged 7 Dec | see git log |
 | WP4 simulation, four planners (track A) | done, reviewed (pass; fix round re-reviewed pass), merged 7 Dec | see git log |
 | WP6 analogs, cold start, E4 (track B) | done, reviewed (fail → fix → pass; fix round re-reviewed pass), merged 7 Dec | see git log |
+| WP8 part 1 export, lean store, viewer (track D) | done, reviewed (pass), merged 7 Dec | see git log |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
@@ -370,3 +371,17 @@ main) → PASS; WP4 PASS, four-planner fix round re-reviewed PASS; at merge the 
 now states its measured result and the informed ratio skips zero forecasts. Design doc planner
 section and plan §3 rows updated at merge. Tests: combined tree 408 passed (track A store) and
 402 passed (track B store). FVA numbers come from WP5 / `make eval`.
+
+## WP8 part 1: full build, lean export, viewer (track D, merged 2026-12-07)
+
+Full track log moved to `docs/progress-archive.md` ("Track D log"). Full clean build of all four
+steps in ~11 min (0 retries). `ft export`: relate clone → verified single `.rl` (counts and
+properties = source minus the drop list), Python rebuild fallback; lean export 43.8 MB (46.2
+before; embeddings ~31 MB). Clean-build rule enforced by a store fingerprint. `ft export-json` +
+static Cytoscape viewer (vendored 3.30.2), default demo SKU 22139 / 2011-W40. ADR-0019.
+Review: PASS; at merge the orchestrator fixed three review notes (size limits checked before
+replacing the destination, fingerprint covers `.relate/schema`, `stores/*.partial*` ignored).
+Open follow-ups: viewer not yet opened in a real browser; compare the vendored file's sha256
+with jsDelivr's; the track-d store's build record is invalid after the fingerprint change
+(rebuild from scratch before the final export, which is planned anyway). CI note: store tests
+skip in GitHub CI until the committed `.rl` exists. CI green on 804b56c (owner, 7 Dec).
