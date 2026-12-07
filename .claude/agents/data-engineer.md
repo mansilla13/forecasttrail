@@ -49,3 +49,6 @@ commit; the orchestrator commits after review.
 Reading budget (speed): read only CLAUDE.md, the design-doc sections and plan entry named in your
 brief, and the latest entries of docs/progress.md (older entries are in docs/progress-archive.md;
 open it only if your brief points you there). Don't reread files you already have in context.
+
+No downloads or installs (tools, browsers, models, system packages) without the owner's OK:
+stop and report what is needed (CLAUDE.md, "Downloads and installs need the owner's OK").

@@ -77,6 +77,13 @@ in `src/forecasttrail/steps.py` (module per slot, decorator; see its docstring).
 - Retry a transaction only when the error's `retryable` is true (`with_retry` does this).
 - `serve`, `clone` and live follow (`--read-only=live`) need the Relate CLI, not the pip package.
 
+## Downloads and installs need the owner's OK
+
+Ask the owner (through the orchestrator) before any download or install of tools, browsers,
+models or system packages: apt, `playwright install`, `ollama pull`, model weights, new CLIs.
+If a step needs one, stop and report what is needed. Adding a Python dependency to
+pyproject.toml is not exempt when it pulls a large binary or model.
+
 ## Never commit
 
 `.env`, `data/raw/`, `stores/planning/`. Always commit `stores/forecasttrail.rl` after

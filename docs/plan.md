@@ -342,6 +342,9 @@ main after merge, entry in `docs/progress.md`, commit.
     (graph) bonus on at the smallest nonzero grid weight changes nothing measurable against the
     tuned method (both CIs include 0) and still beats vector-only search because the price penalty
     stays; the method is unchanged.
+  - Development notes (owner, 2026-12-08): `make viewer-gif` needs a headless Chromium once:
+    `uv run playwright install chromium` (`make browser` installs the smaller headless shell).
+    playwright is a dev dependency; users of `make demo` and the MCP server don't need it.
   - Rules §4 statement: the planner agent's default provider is a local OpenAI-compatible model
     (Ollama, `qwen3:8b`, fallback `qwen3.5:latest`); judges with keys can pick Anthropic or OpenAI and enter the key in
     `.env` (see `.env.example`); `make demo` needs no key and no LLM. The primary AI-agent path is
