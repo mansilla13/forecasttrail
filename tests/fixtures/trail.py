@@ -15,8 +15,8 @@ Contents:
   FOR + TARGETS + BASED_ON, `cycle` = launch week ISO id).
 - DRIVEN_BY: top 5 drivers + OTHER per forecast; shap on the log scale with
   base_value + sum(shap) == log(value) exactly (OTHER is the residual of a chosen value).
-- Drivers COMPUTED_FROM Sources (OTHER has no lineage); 2 injected Changes in cycle 2011-W31;
-  2 Planners (personas) with 3 Overrides.
+- Drivers COMPUTED_FROM Sources (OTHER has no lineage); 2 injected Changes in cycle 2011-W31,
+  with 3 MOVED {effect} edges (ADR-0023); 2 Planners (personas) with 3 Overrides.
 
 Write it to disk for manual work (e.g. the MCP server):
     uv run python -m tests.fixtures.trail stores/tmp/track-c/fixture
@@ -46,6 +46,7 @@ LAUNCH = "23300"
 WEEKS = [f"2011-W{n:02d}" for n in range(27, 36)]
 CYCLES = {"2011-W30": 2.10, "2011-W31": 2.15}  # id -> base_value (log scale)
 HORIZONS = (1, 2, 3, 4)
+MOVED_EFFECT = -0.25  # (value - value_cf) / value of the price change on 85123A:2011-W31:2011-W32
 COLD_HORIZONS = (1, 2)  # weeks since launch (contract: 1-8); horizon 1 = launch week
 SOURCES = ("sales_history", "price_list", "product_graph", "calendar", "model")
 DRIVER_SOURCES = {
@@ -226,6 +227,16 @@ def fixture_rows() -> dict[str, list[dict[str, Any]]]:
             {"id": "chg-2011-W31-rev-22423", "kind": "data_revision", "cycle": "2011-W31",
              "description": "Simulated: week 2011-W29 sales of 22423 revised up 40%",
              "injected": True, "source": "sales_history", "skus": ["22423"]},
+        ],
+        # ADR-0023 evidence (simulated): the price change moved 85123A's W31 forecasts of W32
+        # and W33 (not W34/W35: no edge = no measurable effect); the revision moved 22423's W32.
+        "load/moved": [
+            {"id": "chg-2011-W31-price-85123A", "forecast": forecast_id("85123A", "2011-W31", w32),
+             "effect": MOVED_EFFECT},
+            {"id": "chg-2011-W31-price-85123A",
+             "forecast": forecast_id("85123A", "2011-W31", "2011-W33"), "effect": -0.1},
+            {"id": "chg-2011-W31-rev-22423", "forecast": forecast_id("22423", "2011-W31", w32),
+             "effect": 0.2},
         ],
         "fixture/planners": [
             {"name": "Olivia", "persona": "optimist (simulated)"},

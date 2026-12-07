@@ -20,6 +20,7 @@ import pandas as pd
 
 from forecasttrail.config import EvalCfg, ModelCfg, SimulationCfg
 from forecasttrail.experiments.stats import mean_ci, resample_counts
+from forecasttrail.explain import change_descriptions
 from forecasttrail.forecast.calendar import iso_week, week_monday
 from forecasttrail.forecast.features import InputMatrices, driver_reads
 from forecasttrail.sim import last_known_week
@@ -230,7 +231,7 @@ def lost_reason(  # noqa: PLR0917
             for o, inp in change_offsets
         ):
             readers.append(r)
-    if any(description in (r.get("changes") or []) for r in new_rows):  # type: ignore[operator]
+    if any(description in change_descriptions(r) for r in new_rows):
         return "other"
     if not readers:
         return "no_reader"
@@ -241,7 +242,7 @@ def lost_reason(  # noqa: PLR0917
 
 def carriers(rows: Sequence[Mapping[str, object]], description: str) -> list[str]:
     """Drivers whose explain row lists `description`."""
-    return [str(r["driver"]) for r in rows if description in (r.get("changes") or [])]  # type: ignore[operator]
+    return [str(r["driver"]) for r in rows if description in change_descriptions(r)]
 
 
 def bump_and_organic_identical(cases: pd.DataFrame) -> dict[str, int]:

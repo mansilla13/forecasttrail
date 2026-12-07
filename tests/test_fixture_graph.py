@@ -12,7 +12,7 @@ import relate
 from forecasttrail.graph import open_store, run_query
 from forecasttrail.graph.build import store_counts
 from forecasttrail.graph.checks import DATE_PROPERTIES, non_date_temporals, temporal_properties
-from tests.fixtures.trail import fixture_rows, load_fixture, write_fixture_store
+from tests.fixtures.trail import MOVED_EFFECT, fixture_rows, load_fixture, write_fixture_store
 
 SKU, WEEK, C1, C2 = "85123A", "2011-W32", "2011-W30", "2011-W31"
 
@@ -29,7 +29,7 @@ def test_fixture_covers_every_label_and_type(fixture_graph: relate.Connection) -
     }  # fmt: skip
     assert set(counts["relationships"]) == {
         "HAS_THEME", "BOUGHT", "SOLD", "FOR", "IN_CYCLE", "TARGETS", "REVISES", "DRIVEN_BY",
-        "COMPUTED_FROM", "IN_SOURCE", "AFFECTS", "MADE", "ADJUSTS", "BASED_ON",
+        "COMPUTED_FROM", "IN_SOURCE", "AFFECTS", "MOVED", "MADE", "ADJUSTS", "BASED_ON",
     }  # fmt: skip
     assert non_date_temporals(fixture_graph) == []
     found = {(p.owner, p.key) for p in temporal_properties(fixture_graph)}
@@ -148,7 +148,10 @@ def test_explain_change_contract(fixture_graph: relate.Connection) -> None:
     assert all(list(r) == ["driver", "factor", "source", "changes", "overrides"] for r in rows)
     price = next(r for r in rows if r["driver"] == "price")
     assert price["source"] == "price_list"
-    assert price["changes"] == ["Simulated: list price of 85123A raised 10%"]
+    # ADR-0023: each change item carries its stored counterfactual effect (MOVED) on this forecast
+    assert price["changes"] == [
+        {"description": "Simulated: list price of 85123A raised 10%", "effect": MOVED_EFFECT}
+    ]
     assert price["overrides"] == ["Olivia: promo expected"]
     assert math.isclose(price["factor"], math.exp(-0.35 - 0.10))
     # source comes from COMPUTED_FROM even when no change exists (lag_1: no change for 85123A)

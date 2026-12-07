@@ -21,7 +21,13 @@ from forecasttrail.experiments.e3a import (
     summarize,
 )
 from forecasttrail.experiments.stats import diff_ratio_ci, mean_ci, ratio_ci, resample_counts
-from forecasttrail.explain import BASE_VALUE, Explanation, explain_pair, rank_causes
+from forecasttrail.explain import (
+    BASE_VALUE,
+    Explanation,
+    change_descriptions,
+    explain_pair,
+    rank_causes,
+)
 from forecasttrail.graph import open_store, run_query
 from forecasttrail.steps import EXPERIMENTS
 from tests.fixtures.trail import load_fixture
@@ -54,15 +60,19 @@ def _explainer(conn: relate.Connection):
 
 
 def test_rank_causes_orders_by_row_and_dedups() -> None:
+    def ch(d: str, e: float | None = None) -> dict[str, object]:
+        return {"description": d, "effect": e}  # ADR-0023 item shape
+
     rows = [
-        {"driver": "price", "factor": 0.6, "changes": ["a"]},
+        {"driver": "price", "factor": 0.6, "changes": [ch("a", 0.2)]},
         {"driver": "OTHER", "factor": 1.2, "changes": []},
-        {"driver": "lag_1", "factor": 1.1, "changes": ["b", "a", None]},
-        {"driver": BASE_VALUE, "factor": 0.9, "changes": ["m"]},
+        {"driver": "lag_1", "factor": 1.1, "changes": [ch("b"), ch("a", 0.2), None]},
+        {"driver": BASE_VALUE, "factor": 0.9, "changes": [ch("m", -0.1)]},
     ]
     causes = rank_causes(rows)
-    assert [(c.change, c.driver) for c in causes] == [("a", "price"), ("b", "lag_1"),
-                                                      ("m", BASE_VALUE)]  # fmt: skip
+    assert [(c.change, c.driver, c.effect) for c in causes] == [
+        ("a", "price", 0.2), ("b", "lag_1", None), ("m", BASE_VALUE, -0.1)
+    ]  # fmt: skip
     assert rank_causes([{"driver": "OTHER", "factor": 1.0, "changes": []}]) == ()
 
 
@@ -139,7 +149,7 @@ def test_driver_with_unchanged_input_carries_no_change(writable_fixture: relate.
         writable_fixture, "explain/change", {"sku": "22423", "week": "2011-W32", "c1": C1, "c2": C2}
     )}  # fmt: skip
     assert rows["lag_1"]["changes"] == [] and rows["lag_1"]["source"] == "sales_history"
-    assert rows["rolling_4"]["changes"] == [REVISION]
+    assert change_descriptions(rows["rolling_4"]) == [REVISION]
 
 
 def test_explain_history_is_statistical_only(fixture_graph: relate.Connection) -> None:

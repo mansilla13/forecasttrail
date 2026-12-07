@@ -135,8 +135,9 @@ async def explain_change(  # noqa: PLR0917 - tool arguments
     version: ExplainVersion | None = None,
 ) -> ChangeExplanation:
     """Why the forecast for sku/target_week changed between two cycles: top drivers with
-    multiplicative factors, their data sources, logged changes and planner overrides.
-    version: v1 (source-level) or v2 (week-level lineage, if this build has it); omit for the
+    multiplicative factors, their data sources, logged changes (with change_effects, each
+    change's counterfactual effect on this forecast) and planner overrides.
+    version: v1 (source-level, default) or v2 (week-level lineage, for comparison); omit for the
     configured default."""
     args = {
         "sku": sku,

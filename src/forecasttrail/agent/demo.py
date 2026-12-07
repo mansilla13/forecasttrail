@@ -27,14 +27,26 @@ from forecasttrail.agent.tools import (
 )
 from forecasttrail.agent.worker import GraphWorker
 from forecasttrail.config import DemoCfg, get_config
+from forecasttrail.explain import effect_ratio
 
 console = Console()
 MAX_ANALOGS = 5
+TIMES = "\u00d7"  # multiplication sign, as in "moved this forecast x1.18" on screen
 
 
 def pct(factor: float) -> str:
     """Multiplicative factor as a signed percent change (1.139 -> '+13.9%')."""
     return f"{(factor - 1.0) * 100:+.1f}%"
+
+
+def effect_text(effect: float | None) -> str:
+    """A change's stored counterfactual effect on the forecast (ADR-0023) as value / value_cf."""
+    ratio = effect_ratio(effect)
+    if ratio is None or effect == 0.0:
+        return "counterfactual effect on this forecast: none measurable"
+    return (
+        f"counterfactual effect: this change moved this forecast {TIMES}{ratio:.2f} ({pct(ratio)})"
+    )
 
 
 def driver_sentence(d: DriverChange) -> str:
@@ -50,8 +62,9 @@ def driver_sentence(d: DriverChange) -> str:
         text = f"{d.driver} {pct(d.factor)}"
         if d.source:
             text += f" (data source: {d.source})"
-    for c in d.changes:
-        text += f"\n    logged change: {c}"
+    effects = d.change_effects or [None] * len(d.changes)
+    for c, e in zip(d.changes, effects, strict=True):
+        text += f"\n    logged change: {c}\n      {effect_text(e)}"
     for o in d.overrides:
         text += f"\n    planner override: {o}"
     return text
@@ -102,7 +115,8 @@ def fva_table(report: FvaReport, personas: dict[str, PlannerProfile]) -> Table:
     t = Table(title=f"Did planner overrides help? FVA by {by} (all planners are SIMULATED)")
     cols = (by, "persona") if by == "planner" else (by,)
     for col in (*cols, "overrides", "MAE model", "MAE final", "FVA"):
-        t.add_column(col, justify="left" if col in cols else "right")
+        # planner / reason names never truncate (an 80-column terminal cut "christmas_boo…")
+        t.add_column(col, justify="left" if col in cols else "right", no_wrap=col == by)
     for r in report.rows:
         persona = personas.get(r.group)
         first = (

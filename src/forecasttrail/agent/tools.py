@@ -30,7 +30,8 @@ from pydantic import BaseModel, Field
 
 from forecasttrail.agent.cypher_guard import check_read_only
 from forecasttrail.agent.errors import ToolError
-from forecasttrail.config import get_config, get_themes
+from forecasttrail.config import ProjectConfig, get_config, get_themes
+from forecasttrail.explain import change_items
 from forecasttrail.graph import RetryStats, run_query, transaction, with_retry
 from forecasttrail.graph.build import theme_matches
 
@@ -57,6 +58,11 @@ WRITE_TOOLS = ("record_override",)
 
 ExplainVersion = Literal["v1", "v2"]
 EXPLAIN_VERSIONS: tuple[str, ...] = ("v1", "v2")
+# Query parameters each explainer version needs beyond sku, week, c1, c2 (from settings).
+EXPLAIN_PARAMS: dict[str, Callable[[ProjectConfig], dict[str, Any]]] = {
+    "v1": lambda cfg: {},
+    "v2": lambda cfg: {"eps": cfg.explain.lineage_epsilon},  # ADR-0022
+}
 
 
 class CypherTimeoutError(ToolError):
@@ -109,8 +115,9 @@ class DriverChange(BaseModel):
     overrides: list[str]
     change_effects: list[float | None] | None = Field(
         default=None,
-        description="Counterfactual effect of each change (same order as changes); null until "
-        "the store has (Change)-[:MOVED {effect}]->(Forecast) edges",
+        description="Counterfactual effect of each change on this forecast (same order as "
+        "changes): (value - value_cf) / value from (Change)-[:MOVED {effect}]->(Forecast), "
+        "ADR-0020/0023; value / value_cf = 1 / (1 - effect). null = no measurable effect",
     )
 
 
@@ -472,27 +479,28 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
             f"cycle {', '.join(missing)} has no forecast of SKU {sku} for {target_week}; "
             f"the cycles that forecast it are {', '.join(have)}",
         )
-    rows = run_query(
-        conn,
-        query,
-        {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to},
-    )
+    params = {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to}
+    rows = run_query(conn, query, {**params, **EXPLAIN_PARAMS[v](get_config())})
     return ChangeExplanation(
         sku=sku,
         target_week=target_week,
         cycle_from=cycle_from,
         cycle_to=cycle_to,
         version=v,
-        drivers=[
-            DriverChange(
-                driver=r["driver"],
-                factor=r["factor"],
-                source=r["source"],
-                changes=[c for c in r["changes"] or [] if c is not None],
-                overrides=[o for o in r["overrides"] or [] if o is not None],
-            )
-            for r in rows
-        ],
+        drivers=[_driver_change(r) for r in rows],
+    )
+
+
+def _driver_change(r: Mapping[str, Any]) -> DriverChange:
+    """One explain/change(_lineage) row; `changes` items are {description, effect} maps."""
+    items = change_items(r)
+    return DriverChange(
+        driver=r["driver"],
+        factor=r["factor"],
+        source=r["source"],
+        changes=[d for d, _ in items],
+        overrides=[o for o in r["overrides"] or [] if o is not None],
+        change_effects=[e for _, e in items],
     )
 
 

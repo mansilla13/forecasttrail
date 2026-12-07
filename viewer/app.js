@@ -23,6 +23,9 @@ const STYLE = [
   { selector: "edge[?other_cycle]", style: { "line-style": "dotted", label: "ADJUSTS (other cycle)" } },
   { selector: "edge[rel = 'REVISES']", style: { width: 3, "line-color": "#3b6fd8",
       "target-arrow-color": "#3b6fd8" } },
+  { selector: "edge[rel = 'MOVED']", style: { width: 3, "line-color": "#d8782b",
+      "target-arrow-color": "#d8782b",
+      label: (e) => `MOVED ×${Number(e.data("ratio")).toFixed(2)}` } },
   { selector: ":selected", style: { "overlay-opacity": 0.15, "overlay-color": "#000" } },
 ];
 
@@ -73,6 +76,14 @@ function showPath(sku) {
         .map((r) => `<tr><td>${esc(r.driver)}</td><td>${esc(r.factor)}</td><td>${esc(r.source ?? "")}</td></tr>`)
         .join("")}</table>`
     : "<p class=\"hint\">explain/change returned no rows.</p>";
+  // ADR-0023: each named change's stored counterfactual effect (MOVED), value / value_cf
+  const evidence = (p.evidence || []).length
+    ? `<table><tr><th>logged change</th><th>via</th><th>counterfactual effect</th></tr>${p.evidence
+        .map((e) => `<tr><td>${esc(e.kind)} (${esc(e.cycle)})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
+          <td>${esc(e.driver)}</td>
+          <td>${e.ratio == null ? "no measurable effect" : `moved this forecast ×${esc(e.ratio.toFixed(2))}`}</td></tr>`)
+        .join("")}</table>`
+    : '<p class="hint">explain/change names no logged change.</p>';
   const actual = p.actuals.map((a) => `${esc(a.week)}: ${esc(a.qty)}`).join(", ") || "no sales";
   // Each override is labeled with its own cycle ("override from cycle 2011-W38") and drawn on its
   // own forecast; one from another cycle is never shown as an override of the displayed forecast.
@@ -87,7 +98,8 @@ function showPath(sku) {
     `<h2>${esc(p.sku)} ${esc(p.description)}</h2>
      <p>Target week <b>${esc(p.week)}</b>; change between cycles <b>${esc(p.c1)}</b> and
      <b>${esc(p.c2)}</b> (displayed forecast ${esc(p.forecast)}). Actual: ${actual}.</p>
-     <h3>explain/change</h3>${expl}<h3>Overrides</h3>${ovr}
+     <h3>explain/change</h3>${expl}<h3>Logged changes named, with their effect</h3>${evidence}
+     <h3>Overrides</h3>${ovr}
      <p class="hint">FVA = |model - actual| - |final - actual|; positive means the override helped.</p>`;
 }
 

@@ -57,6 +57,8 @@ def _plain(v: Any) -> Any:
         return round(v, 6)
     if isinstance(v, list | tuple):
         return [_plain(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
     return v
 
 

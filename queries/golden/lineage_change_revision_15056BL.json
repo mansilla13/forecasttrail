@@ -10,7 +10,10 @@
   "rows": [
     {
       "changes": [
-        "Simulated: late-booked wholesale order revises 15056BL sales in 2011-W28..2011-W30 (last 3 known weeks) by +55%"
+        {
+          "description": "Simulated: late-booked wholesale order revises 15056BL sales in 2011-W28..2011-W30 (last 3 known weeks) by +55%",
+          "effect": 0.136977
+        }
       ],
       "driver": "rolling_12",
       "factor": 1.179465,

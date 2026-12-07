@@ -104,6 +104,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | `(Driver)-[:COMPUTED_FROM]->(Source)` | — | Static lineage of each feature |
 | `(Change)-[:IN_SOURCE]->(Source)`, `-[:AFFECTS]->(Product)` | — | What changed, where, for whom |
 | `(Change)-[:ALTERS]->(Week)` | `delta` | The input weeks the change altered (diff of the feature input matrices with and without it; units for qty, currency for price). Explanation-time only, never read by features (ADR-0022) |
+| `(Change)-[:MOVED]->(Forecast)` | `effect` | The change's counterfactual effect on a forecast of its booking cycle, `(value - value_cf) / value` as in E3a (ADR-0020); written only where nonzero. Explanation-time only, never read by features (ADR-0023) |
 | `(Planner)-[:MADE]->(Override)-[:ADJUSTS]->(Forecast)` | — | Manual adjustments |
 | `(Forecast {kind:'cold_start'})-[:BASED_ON]->(Product)` | `weight`, `method`, `rank` | A launch forecast and its analogs |
 

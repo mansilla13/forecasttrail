@@ -36,7 +36,7 @@ from tests.goldens_track_d import compute_goldens, dump, golden_path
 
 KINDS = {"Forecast", "Driver", "Source", "Change", "Override", "Planner", "Product"}
 RELS = {"FOR", "REVISES", "DRIVEN_BY", "COMPUTED_FROM", "AFFECTS", "IN_SOURCE", "ADJUSTS", "MADE",
-        "BASED_ON"}  # fmt: skip
+        "BASED_ON", "MOVED"}  # fmt: skip
 FVA_COLUMNS = {"planner", "reason", "n", "mae_model", "mae_final", "fva"}  # plan §3 contract
 SIMULATED_KINDS = {"Change", "Override", "Planner"}
 HAS_CLI = shutil.which("relate") is not None
@@ -329,6 +329,30 @@ def test_viewer_json_simulated_labels(fixture_graph: relate.Connection) -> None:
     nodes = [n["data"] for p in docs["paths.json"]["paths"] for n in p["elements"]["nodes"]]
     changes = [n for n in nodes if n["kind"] == "Change"]
     assert changes and all(n["simulated"] for n in changes)  # Change.injected = true
+
+
+def test_viewer_json_shows_counterfactual_evidence(fixture_graph: relate.Connection) -> None:
+    """ADR-0023: every change explain/change names is in the path's `evidence` with its stored
+    effect (ratio = value / value_cf), drawn as a MOVED edge to its cycle's forecast."""
+    docs = build_viewer_data(fixture_graph, get_config())
+    shown = 0
+    for p in docs["paths.json"]["paths"]:
+        named = {c["description"] for r in p["explanation"] for c in r["changes"]}
+        assert {e["description"] for e in p["evidence"]} == named
+        moved = {e["data"]["source"]: e["data"] for e in p["elements"]["edges"]
+                 if e["data"]["rel"] == "MOVED"}  # fmt: skip
+        for e in p["evidence"]:
+            if e["effect"] is None:
+                assert f"Change:{e['change']}" not in moved
+                continue
+            assert e["ratio"] == pytest.approx(1 / (1 - e["effect"]), abs=1e-6)
+            edge = moved[f"Change:{e['change']}"]
+            assert edge["target"] == f"Forecast:{p['sku']}:{e['cycle']}:{p['week']}"
+            assert edge["effect"] == e["effect"]
+            shown += 1
+    assert shown
+    js = (ROOT / "viewer" / "app.js").read_text(encoding="utf-8")
+    assert "p.evidence" in js and "no measurable effect" in js
 
 
 # ---------------------------------------------------------------- viewer files

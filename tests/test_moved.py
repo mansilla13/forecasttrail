@@ -1,0 +1,197 @@
+"""Explanation evidence (ADR-0023): (Change)-[:MOVED {effect}]->(Forecast).
+
+Pure: moved_rows keeps only nonzero effects and points at the change cycle's forecast; the demo /
+`ft explain` sentence prints the effect as value / value_cf, a missing edge as no measurable
+effect. Built store: the stored effects equal a fresh `cycle_effects` recompute of the model_bump
+cycle (every change kind) within eval.e3a_refit_tolerance; every real change with a nonzero effect
+has its edges and only those; no decoy has MOVED; both explainers return the stored effect.
+"""
+
+from __future__ import annotations
+
+import math
+
+import pandas as pd
+import pytest
+import relate
+
+from forecasttrail.agent.demo import TIMES, driver_sentence, effect_text
+from forecasttrail.agent.tools import DriverChange
+from forecasttrail.config import get_config
+from forecasttrail.explain import change_items, effect_ratio
+from forecasttrail.forecast.backtest import load_inputs
+from forecasttrail.forecast.calendar import planning_cycles
+from forecasttrail.forecast.counterfactual import MODEL_KIND, cycle_effects
+from forecasttrail.graph import run_query
+from forecasttrail.sim.moved import forecast_id, moved_rows
+from forecasttrail.sim.step import CHANGES_CSV, read_changes_csv
+
+CFG = get_config()
+
+
+# ---------------------------------------------------------------- pure
+
+
+def test_moved_rows_keep_nonzero_effects_on_the_change_cycle() -> None:
+    changes = pd.DataFrame({"id": ["a", "b"], "cycle": ["2011-W31", "2011-W35"]})
+    effects = pd.DataFrame(
+        {
+            "change_id": ["a", "a", "b"],
+            "sku": ["85123A", "85123A", "22079"],
+            "target_week": ["2011-W32", "2011-W33", "2011-W36"],
+            "effect": [0.0, -0.2, 0.1],
+        }
+    )
+    assert moved_rows(effects, changes) == [
+        {"id": "a", "forecast": "85123A:2011-W31:2011-W33", "effect": -0.2},
+        {"id": "b", "forecast": "22079:2011-W35:2011-W36", "effect": 0.1},
+    ]
+
+
+def test_effect_ratio_and_text() -> None:
+    assert effect_ratio(None) is None
+    assert effect_ratio(0.2) == pytest.approx(1.25)  # value = 1.25 * value_cf
+    assert f"{TIMES}1.25 (+25.0%)" in effect_text(0.2)
+    assert f"{TIMES}0.80 (-20.0%)" in effect_text(-0.25)
+    assert effect_text(None) == "counterfactual effect on this forecast: none measurable"
+    d = DriverChange(
+        driver="rolling_12", factor=1.18, source="sales_history",
+        changes=["Simulated: revision", "Simulated: other"], overrides=[],
+        change_effects=[0.15, None],
+    )  # fmt: skip
+    text = driver_sentence(d)
+    assert "logged change: Simulated: revision" in text and f"{TIMES}1.18" in text
+    assert "none measurable" in text  # the second change has no MOVED edge: not an error
+    legacy = DriverChange(driver="price", factor=0.9, source="price_list",
+                          changes=["Simulated: x"], overrides=[])  # fmt: skip
+    assert "none measurable" in driver_sentence(legacy)
+
+
+def test_change_items_read_description_and_effect() -> None:
+    row = {"changes": [{"description": "a", "effect": 0.1}, {"description": "b", "effect": None},
+                       None]}  # fmt: skip
+    assert change_items(row) == [("a", 0.1), ("b", None)]
+    assert change_items({"changes": None}) == []
+
+
+# ---------------------------------------------------------------- built store
+
+
+def _moved(built_store: relate.Connection) -> pd.DataFrame:
+    if not run_query(built_store, "sim/planners"):
+        pytest.skip("no simulation in the built store (run `ft build --step simulation`)")
+    rows = run_query(built_store, "sim/moved")
+    if not rows:
+        pytest.skip("the built store predates ADR-0023 (no MOVED edges): rebuild it")
+    return pd.DataFrame(rows)
+
+
+def test_built_store_moved_matches_a_fresh_recompute(built_store: relate.Connection) -> None:
+    """The model_bump cycle (it also has data revisions and price changes booked): the MOVED
+    edges of its changes are exactly the nonzero effects of a fresh cycle_effects, each equal
+    within eval.e3a_refit_tolerance."""
+    stored_moved = _moved(built_store)
+    gt = CFG.paths.ground_truth_dir / CHANGES_CSV
+    try:
+        inp = load_inputs(CFG)
+    except FileNotFoundError:
+        pytest.skip("no processed data (run `ft data`)")
+    changes = read_changes_csv(gt)
+    bump = changes.loc[changes["kind"] == MODEL_KIND, "cycle"].astype(str)
+    if bump.empty:
+        pytest.skip("no model_bump in the ground truth")
+    cycle = next(c for c in planning_cycles(CFG.cycles, CFG.model) if c.id == bump.iloc[0])
+    fc = pd.DataFrame(run_query(built_store, "sim/statistical_forecasts"))
+    fc["sku"] = fc["sku"].astype(str)
+    stored = pd.DataFrame(fc.loc[fc["cycle"] == cycle.id, ["sku", "target_week", "value"]])
+    res = cycle_effects(built_store, CFG, cycle, inp.sales, inp.prices, inp.skus, changes,
+                        stored, {})  # fmt: skip
+    assert set(res.effects["kind"]) == {"data_revision", "price_change", MODEL_KIND}
+    fresh = {
+        (str(r["change_id"]), forecast_id(str(r["sku"]), cycle.id, str(r["target_week"]))): float(
+            r["effect"]
+        )
+        for r in res.effects.to_dict("records")
+        if float(r["effect"]) != 0.0
+    }
+    mine = stored_moved.loc[stored_moved["cycle"] == cycle.id]
+    got = {(str(r["id"]), str(r["forecast"])): float(r["effect"]) for r in mine.to_dict("records")}
+    assert set(got) == set(fresh)
+    tol = CFG.eval.e3a_refit_tolerance
+    assert all(math.isclose(got[k], fresh[k], rel_tol=tol, abs_tol=tol) for k in fresh)
+
+
+def test_built_store_moved_edges_cover_real_changes_only(built_store: relate.Connection) -> None:
+    """Every MOVED edge starts at a real injected change (no decoy) and ends at a forecast of
+    that change's cycle on its SKU (all SKUs for the model_bump), with a nonzero effect; every
+    change kind has edges."""
+    moved = _moved(built_store)
+    changes = read_changes_csv(CFG.paths.ground_truth_dir / CHANGES_CSV)
+    assert not run_query(built_store, "eval/decoy_count")[0]["n"]
+    by_id = {str(r["id"]): r for r in changes.to_dict("records")}
+    assert set(moved["id"]) <= set(by_id)  # no decoy or unknown change
+    for r in moved.to_dict("records"):
+        ch = by_id[str(r["id"])]
+        assert r["cycle"] == str(ch["cycle"]) and r["effect"] != 0.0
+        assert r["kind"] == ch["kind"]
+        if ch["kind"] != MODEL_KIND:
+            assert r["sku"] == str(ch["sku"])
+    # A change without any edge moved none of its cycle's forecasts (e.g. a price change whose
+    # price feature the trees never split on near its value): test_built_store_moved_matches_a_
+    # fresh_recompute and ..._equals_e3a_effects check that such effects are exactly zero.
+    assert {by_id[i]["kind"] for i in set(moved["id"])} == {
+        "data_revision",
+        "price_change",
+        MODEL_KIND,
+    }
+
+
+def test_built_store_explainers_return_the_stored_effect(built_store: relate.Connection) -> None:
+    """For a MOVED edge of each kind on a scoreable transition (c1 = previous cycle), both
+    explainers list the change with exactly the edge's effect when they name it."""
+    moved = _moved(built_store)
+    cycles = [c.id for c in planning_cycles(CFG.cycles, CFG.model)]
+    eps = CFG.explain.lineage_epsilon
+    checked = 0
+    desc = {str(r["id"]): str(r["description"]) for r in run_query(built_store, "sim/changes")}
+    for kind, grp in moved.groupby("kind"):
+        g = grp.loc[grp["cycle"] != cycles[0]].sort_values(by=["id", "forecast"])
+        named = False
+        for r in g.head(20).to_dict("records"):
+            c2 = str(r["cycle"])
+            c1 = cycles[cycles.index(c2) - 1]
+            params = {"sku": r["sku"], "week": r["target_week"], "c1": c1, "c2": c2}
+            for query, extra in (("explain/change", {}), ("explain/change_lineage", {"eps": eps})):
+                items = [i for row in run_query(built_store, query, {**params, **extra})
+                         for i in change_items(row)]  # fmt: skip
+                for d, e in items:
+                    if d == desc[str(r["id"])]:
+                        assert e == pytest.approx(r["effect"], abs=1e-12), (kind, query)
+                        named = True
+                        checked += 1
+            if named:
+                break
+        assert named, f"no {kind} MOVED edge is named by the explainers"
+    assert checked
+
+
+def test_built_store_moved_equals_e3a_effects(built_store: relate.Connection) -> None:
+    """Same scale and values as E3a's effect column (ADR-0020): every scored injected pair in
+    eval/results/e3a_cases.csv with a nonzero effect has its MOVED edge with that effect (within
+    eval.e3a_refit_tolerance), and a pair with a zero effect has none."""
+    moved = _moved(built_store)
+    path = CFG.paths.eval_dir / "e3a_cases.csv"
+    if not path.is_file():
+        pytest.skip("no E3a cases (run `ft eval e3a`)")
+    cases = pd.read_csv(path, keep_default_na=False)
+    cases = cases.loc[cases["group"].isin(["data_revision", "price_change", MODEL_KIND])]
+    got = {(str(r["id"]), str(r["forecast"])): float(r["effect"]) for r in moved.to_dict("records")}
+    tol = CFG.eval.e3a_refit_tolerance
+    assert len(cases)
+    for r in cases.to_dict("records"):
+        key = (str(r["change_id"]), forecast_id(str(r["sku"]), str(r["c2"]), str(r["week"])))
+        effect = float(r["effect"])
+        if effect == 0.0:
+            assert key not in got
+        else:
+            assert math.isclose(got[key], effect, rel_tol=tol, abs_tol=tol), key

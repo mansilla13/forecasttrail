@@ -6,7 +6,10 @@ No embeddings are exported. Nodes and edges carry `simulated: true` when the gra
 SIMULATED (Change.injected, Override.simulated, Planner.simulated).
 
 Files (all under settings.paths.viewer_data):
-- paths.json       explained forecast changes, one entry per SKU (the viewer's SKU selector)
+- paths.json       explained forecast changes, one entry per SKU (the viewer's SKU selector);
+                   `evidence` = each named change's stored counterfactual effect (MOVED,
+                   ADR-0023: effect = (value - value_cf) / value, ratio = value / value_cf), drawn
+                   as a MOVED edge to the forecast of the change's cycle
 - fva.json         fva/by_planner rows as stored (+ planner persona), no hand-typed numbers
 - cold_start.json  cold-start launch curves with their BASED_ON analogs and actual sales
 """
@@ -14,6 +17,7 @@ Files (all under settings.paths.viewer_data):
 from __future__ import annotations
 
 import json
+import math
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +26,7 @@ import relate
 
 from forecasttrail.analog.method import iso_week_plus
 from forecasttrail.config import ProjectConfig
+from forecasttrail.explain import change_descriptions, change_items, effect_ratio
 from forecasttrail.graph.queries import run_query
 
 SCHEMA_VERSION = 1
@@ -141,10 +146,16 @@ def explained_path(
         )
         for src in sorted(d["sources"]):
             g.edge("COMPUTED_FROM", d_id, g.node("Source", src, src))
+    explanation = _explanation(conn, {"sku": sku, "week": week, "c1": c1, "c2": c2}, digits)
+    named = _named_changes(explanation)
     revisions: set[str] = set()  # descriptions of the logged data revisions in (c1, c2]
+    evidence = []
     for ch in run_query(conn, "export/path_changes", {"sku": sku, "c1": c1, "c2": c2}):
         if ch["kind"] == "data_revision":
             revisions.add(ch["description"])
+        driver, effect = named.get(ch["description"], (None, None))
+        if driver is not None:
+            evidence.append(_evidence(ch, driver, effect))
         ch_id = g.node(
             "Change",
             ch["id"],
@@ -156,6 +167,11 @@ def explained_path(
             simulated=bool(ch["injected"]),
         )
         g.edge("AFFECTS", ch_id, p_id)
+        moved = ids.get(f"{sku}:{ch['cycle']}:{week}")
+        if driver is not None and effect is not None and moved is not None:
+            g.node("Change", ch["id"], f"{ch['kind']} ({ch['cycle']})", effect=effect,
+                   ratio=effect_ratio(effect))  # fmt: skip
+            g.edge("MOVED", ch_id, moved, effect=effect, ratio=effect_ratio(effect))
         for src in sorted(ch["sources"]):
             g.edge("IN_SOURCE", ch_id, g.node("Source", src, src))
     actuals = _actuals(conn, sku, [week], digits)
@@ -209,13 +225,6 @@ def explained_path(
                 "simulated": bool(o["simulated"]),
             }
         )
-    explanation = []
-    for row in run_query(conn, "explain/change", {"sku": sku, "week": week, "c1": c1, "c2": c2}):
-        # collect(DISTINCT ...) order is not defined: sort list columns
-        explanation.append(
-            {k: sorted(v, key=str) if isinstance(v, list) else v for k, v in row.items()}
-        )
-    explanation.sort(key=lambda r: json.dumps(plain(r, digits), sort_keys=True))
     return {
         "sku": sku,
         "description": prod["description"],
@@ -224,10 +233,50 @@ def explained_path(
         "c2": c2,
         "forecast": displayed,
         "explanation": plain(explanation, digits),
+        "evidence": plain(sorted(evidence, key=lambda e: (e["cycle"], e["change"])), digits),
         "overrides": plain(sorted(overrides, key=lambda o: (o["cycle"], o["id"])), digits),
         "actuals": actuals,
         "story": story_flags(explanation, revisions, overrides, c2),
         "elements": g.elements(),
+    }
+
+
+def _explanation(
+    conn: relate.Connection, params: dict[str, Any], digits: int
+) -> list[dict[str, Any]]:
+    """explain/change rows in a byte-stable order."""
+    explanation = []
+    for row in run_query(conn, "explain/change", params):
+        # collect(DISTINCT ...) order is not defined: sort list columns
+        explanation.append(
+            {k: sorted(v, key=str) if isinstance(v, list) else v for k, v in row.items()}
+        )
+    explanation.sort(key=lambda r: json.dumps(plain(r, digits), sort_keys=True))
+    return explanation
+
+
+def _named_changes(explanation: list[dict[str, Any]]) -> dict[str, tuple[str, float | None]]:
+    """ADR-0023: description -> (the largest |log factor| explain row naming it, as the explainer
+    ranks causes; its stored MOVED effect). `explanation` is in byte-stable, not rank, order."""
+    named: dict[str, tuple[str, float | None]] = {}
+    ranked = sorted(explanation, key=lambda r: (-abs(math.log(float(r["factor"]))), r["driver"]))
+    for row in ranked:
+        for desc, effect in change_items(row):
+            named.setdefault(desc, (str(row["driver"]), effect))
+    return named
+
+
+def _evidence(ch: dict[str, Any], driver: str, effect: float | None) -> dict[str, Any]:
+    """A named change with its counterfactual effect (ratio = value / value_cf, None = none)."""
+    return {
+        "change": ch["id"],
+        "description": ch["description"],
+        "kind": ch["kind"],
+        "cycle": ch["cycle"],
+        "driver": driver,
+        "effect": effect,
+        "ratio": effect_ratio(effect),
+        "simulated": bool(ch["injected"]),
     }
 
 
@@ -236,7 +285,7 @@ def story_flags(
 ) -> dict[str, bool]:
     """The video story: (a) explain/change names a logged data revision of this window, and (b) a
     later cycle of the same SKU/week has a planner override (its FVA is in `overrides`)."""
-    named = {str(c) for r in explanation for c in r.get("changes") or []}
+    named = {c for r in explanation for c in change_descriptions(r)}
     later_override = any(o["cycle"] > c2 for o in overrides)  # ISO week ids sort as dates
     return {"data_revision_explained": bool(named & revisions), "later_override": later_override}
 

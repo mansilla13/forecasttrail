@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -40,7 +42,7 @@ from forecasttrail.config import ROOT, DemoCfg, get_config
 from forecasttrail.graph import open_store
 from forecasttrail.mcp_server import build_server
 from tests.fixtures.plugin_wp7b import OUTSIDE_SKU
-from tests.fixtures.trail import load_fixture
+from tests.fixtures.trail import MOVED_EFFECT, load_fixture
 
 runner = CliRunner()
 FIXTURE_PICKS = DemoCfg(
@@ -391,19 +393,73 @@ EXPLAIN_ARGS = {
 }
 
 
-def test_explain_v2_is_not_available_in_this_build(ro_worker: GraphWorker) -> None:
-    from forecasttrail.agent.tools import ToolError  # noqa: PLC0415
+def _explain_entry_points(
+    worker: GraphWorker, store: Path, extra: dict[str, str], cli_extra: list[str]
+) -> dict[str, str]:
+    """explain_change through the tool, the PydanticAI agent tool, MCP and `ft explain`; the
+    explainer version each one reports (`extra` / `cli_extra` name a version or not)."""
+    from forecasttrail.agent.agents import build_planner_agent  # noqa: PLC0415
 
-    with pytest.raises(ToolError, match="explain version v2 is not available in this build"):
-        ro_worker.call_tool("explain_change", {**EXPLAIN_ARGS, "version": "v2"})
+    args = {**EXPLAIN_ARGS, **extra}
+    out = {"tool": worker.call_tool("explain_change", args).model_dump()["version"]}
+
+    def fm(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        replies = [
+            str(p.content)
+            for m in messages
+            for p in m.parts
+            if isinstance(p, ToolReturnPart | RetryPromptPart) and p.tool_name == "explain_change"
+        ]
+        if not replies:
+            return ModelResponse(parts=[ToolCallPart("explain_change", args)])
+        return ModelResponse(parts=[TextPart(replies[0])])
+
+    reply = build_planner_agent(FunctionModel(fm)).run_sync("why?", deps=worker).output
+    found = re.search(r"""version['"]?\s*[:=]\s*['"](v\d)""", reply)
+    assert found, reply
+    out["agent"] = found.group(1)
+
+    async def go() -> str:
+        async with Client(build_server(worker)) as client:
+            res = await client.call_tool("explain_change", args)
+            assert not res.is_error, res.content
+            return json.loads(res.content[0].text)["version"]  # type: ignore[union-attr]
+
+    out["mcp"] = asyncio.run(go())
+    cli_args = ["explain", "--sku", "85123A", "--week", "2011-W32", "--from", "2011-W30",
+                "--to", "2011-W31", "--store", str(store), *cli_extra]  # fmt: skip
+    result = runner.invoke(app, cli_args, env={"COLUMNS": "300"})
+    assert result.exit_code == 0, result.output
+    out["cli"] = next(v for v in ("v1", "v2") if f"(explainer {v})" in result.output)
+    return out
+
+
+def test_explain_v1_is_the_default_and_v2_is_callable(
+    fixture_store_path: Path, ro_worker: GraphWorker
+) -> None:
+    """Owner (plan WP5.3): v1 stays the default, v2 (explain/change_lineage, $eps from
+    settings) is callable through the tool, the agent tool, MCP and `ft explain --version v2`."""
+    assert get_config().agent.explain_default_version == "v1"
+    for want, extra, cli_extra in (
+        ("v1", {}, []),
+        ("v1", {"version": "v1"}, ["--version", "v1"]),
+        ("v2", {"version": "v2"}, ["--version", "v2"]),
+    ):
+        got = _explain_entry_points(ro_worker, fixture_store_path, extra, cli_extra)
+        assert set(got.values()) == {want}, (extra, got)
     v1 = ro_worker.call_tool("explain_change", {**EXPLAIN_ARGS, "version": "v1"})
-    assert v1.model_dump()["version"] == "v1"
-    assert all(d["change_effects"] is None for d in v1.model_dump()["drivers"])  # not yet stored
+    # ADR-0023: one stored effect per listed change (fixture MOVED edges)
+    drivers = v1.model_dump()["drivers"]
+    assert all(len(d["change_effects"]) == len(d["changes"]) for d in drivers)
+    price = next(d for d in drivers if d["driver"] == "price")
+    assert price["change_effects"] == [pytest.approx(MOVED_EFFECT)]
+    v2 = ro_worker.call_tool("explain_change", {**EXPLAIN_ARGS, "version": "v2"}).model_dump()
+    assert [d["driver"] for d in v2["drivers"]] == [d["driver"] for d in drivers]  # same rows
 
 
 @pytest.fixture
 def default_v2(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Settings with explain_default_version = v2 (not built here), seen by the tool layer."""
+    """Settings with explain_default_version = v2, seen by the tool layer."""
     from forecasttrail.agent import tools  # noqa: PLC0415
 
     cfg = get_config()
@@ -417,45 +473,15 @@ def test_every_entry_point_reads_the_configured_explain_default(
     default_v2: None, fixture_store_path: Path, ro_worker: GraphWorker
 ) -> None:
     """With the default switched to v2 in settings, every entry point that does not name a
-    version asks for v2 (and so gets the not-available message); naming v1 still works."""
-    want = "explain version v2 is not available"
-    from forecasttrail.agent.tools import ToolError  # noqa: PLC0415
-
-    # tool layer (what all others call)
-    with pytest.raises(ToolError, match=want):
-        ro_worker.call_tool("explain_change", EXPLAIN_ARGS)
-    assert ro_worker.call_tool("explain_change", {**EXPLAIN_ARGS, "version": "v1"})
-    # PydanticAI planner agent tool
-    from forecasttrail.agent.agents import build_planner_agent  # noqa: PLC0415
-
-    def fm(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        replies = [
-            str(p.content)
-            for m in messages
-            for p in m.parts
-            if isinstance(p, ToolReturnPart | RetryPromptPart) and p.tool_name == "explain_change"
-        ]
-        if not replies:
-            return ModelResponse(parts=[ToolCallPart("explain_change", EXPLAIN_ARGS)])
-        return ModelResponse(parts=[TextPart(replies[0])])
-
-    out = build_planner_agent(FunctionModel(fm)).run_sync("why?", deps=ro_worker)
-    assert want in out.output
-
-    # MCP tool
-    async def go() -> None:
-        async with Client(build_server(ro_worker)) as client:
-            res = await client.call_tool("explain_change", EXPLAIN_ARGS)
-            assert res.is_error and want in res.content[0].text  # type: ignore[union-attr]
-
-    asyncio.run(go())
-    # CLI
-    cli_args = ["explain", "--sku", "85123A", "--week", "2011-W32", "--from", "2011-W30",
-                "--to", "2011-W31", "--store", str(fixture_store_path)]  # fmt: skip
-    result = runner.invoke(app, cli_args, env={"COLUMNS": "300"})
-    assert result.exit_code == 1 and want in result.output
-    result = runner.invoke(app, [*cli_args, "--version", "v1"], env={"COLUMNS": "300"})
-    assert result.exit_code == 0 and "(explainer v1)" in result.output
-    # make demo
-    with pytest.raises(ToolError, match=want):
+    version runs v2; naming v1 still gives v1."""
+    got = _explain_entry_points(ro_worker, fixture_store_path, {}, [])
+    assert set(got.values()) == {"v2"}, got
+    got = _explain_entry_points(ro_worker, fixture_store_path, {"version": "v1"},
+                                ["--version", "v1"])  # fmt: skip
+    assert set(got.values()) == {"v1"}, got
+    # make demo (it does not name a version): its explain section reports v2
+    console = demo_mod.console
+    # later demo sections may lack fixture data: only the explain section matters here
+    with console.capture() as cap, contextlib.suppress(demo_mod.ToolError):
         demo_mod.run_demo(ro_worker, FIXTURE_PICKS)
+    assert "(explainer v2)" in cap.get()

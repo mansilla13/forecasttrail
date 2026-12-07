@@ -11,6 +11,8 @@
 //   horizon, so they end at or before c2's last known week and cannot match another cycle;
 // - the driver's |delta| (shap(c2) - shap(c1), log scale) > $eps.
 // The base_value row keeps the source-level match (IN_SOURCE model: the model_bump).
+// `changes` items are maps {description, effect}, effect from MOVED exactly as in
+// explain/change (ADR-0023).
 MATCH (f2:Forecast {id: $sku + ':' + $c2 + ':' + $week})-[:REVISES]->+(f1:Forecast {cycle: $c1})
 MATCH (f2)-[:TARGETS]->(tw:Week)
 MATCH (k1:Cycle {id: $c1}), (k2:Cycle {id: $c2})
@@ -46,7 +48,10 @@ OPTIONAL MATCH (src)<-[:IN_SOURCE]-(ch:Change)-[:AFFECTS]->(:Product {sku: $sku}
       MATCH (ch)-[:ALTERS]->(aw:Week)
       WHERE aw.start >= lo AND aw.start <= hi
     }))
-WITH f2, driver, delta, src.name AS sname, collect(DISTINCT ch.description) AS chs
+OPTIONAL MATCH (ch)-[mv:MOVED]->(:Forecast {id: $sku + ':' + ch.cycle + ':' + $week})
+WITH f2, driver, delta, src.name AS sname,
+     collect(DISTINCT CASE WHEN ch IS NULL THEN null
+                           ELSE {description: ch.description, effect: mv.effect} END) AS chs
 ORDER BY driver, size(chs) DESC, sname
 WITH f2, driver, delta, collect(sname)[0] AS source,
      reduce(acc = [], x IN collect(chs) | acc + x) AS changes

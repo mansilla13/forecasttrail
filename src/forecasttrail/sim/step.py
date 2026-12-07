@@ -1,8 +1,9 @@
 """`ft build --step simulation` (WP4): SIMULATED changes and planner overrides into the graph.
 
 Runs after `cycles`, which already applied the same (deterministic) change plan to its inputs.
-Writes Change (injected = true) -[:IN_SOURCE]-> Source, -[:AFFECTS]-> Product and
--[:ALTERS {delta}]-> Week (ADR-0022, the input weeks it altered), Planner
+Writes Change (injected = true) -[:IN_SOURCE]-> Source, -[:AFFECTS]-> Product,
+-[:ALTERS {delta}]-> Week (ADR-0022, the input weeks it altered) and -[:MOVED {effect}]->
+Forecast (ADR-0023, its nonzero counterfactual effects, `sim.moved`), Planner
 (persona) -[:MADE]-> Override -[:ADJUSTS]-> Forecast, and data/ground_truth/{changes,overrides}.csv.
 Simulated nodes are deleted and rewritten on every run (queries/sim/clear_*), all other writes
 MERGE on unique ids, so a re-run with the same seed gives an identical graph and CSVs.
@@ -38,6 +39,7 @@ from forecasttrail.sim import (
     stockout_drops,
 )
 from forecasttrail.sim.lineage import change_alters
+from forecasttrail.sim.moved import write_moved
 from forecasttrail.steps import BuildContext, build_step
 
 CHANGES_CSV = "changes.csv"
@@ -244,6 +246,8 @@ def simulation(ctx: BuildContext) -> bool:
     stats = RetryStats()
     res = run_simulation(conn, sales, prices, skus, cfg, cfg.paths.ground_truth_dir, stats)
     check = check_simulation(conn, cfg.paths.ground_truth_dir)
+    moved = write_moved(conn, cfg, sales, prices, skus, res.changes, stats)
+    n_moved = len(run_query(conn, "sim/moved"))
 
     table = Table(title="ft build --step simulation (SIMULATED events)")
     table.add_column("What")
@@ -253,6 +257,14 @@ def simulation(ctx: BuildContext) -> bool:
     for planner, n in res.overrides["planner"].value_counts().sort_index().items():
         table.add_row(f"Override by {planner}", str(n))
     table.add_row("Planner", str(len(res.planners)))
+    for kind, n in (
+        pd.Series([r["id"] for r in moved.rows], dtype=str)
+        .map(dict(zip(res.changes["id"].astype(str), res.changes["kind"], strict=True)))
+        .value_counts()
+        .sort_index()
+        .items()
+    ):
+        table.add_row(f"MOVED edges from {kind} (nonzero effect)", f"{n:,}")
     table.add_row("informed_planner qualifying forecasts", str(res.informed_candidates))
     console.print(table)
     fva = Table(title="Override FVA per SIMULATED planner (missing SOLD = 0 units; scratch)")
@@ -272,4 +284,10 @@ def simulation(ctx: BuildContext) -> bool:
         f"{cfg.paths.ground_truth_dir / OVERRIDES_CSV}. Check: {check}. "
         f"Retries: {stats.retries} (gave up {stats.gave_up}). {res.seconds:.1f} s."
     )
-    return check.ok
+    console.print(
+        f"Explanation evidence (ADR-0023): {len(moved.rows):,} MOVED edges (nonzero of "
+        f"{len(moved.effects):,} counterfactual effects; read back {n_moved:,}); refits of "
+        f"{len(moved.refit)} cycles, max |refit/stored - 1| = "
+        f"{moved.refit['max_rel_diff'].max():.2e}; {moved.seconds:.1f} s."
+    )
+    return check.ok and n_moved == len(moved.rows)

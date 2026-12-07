@@ -145,7 +145,7 @@ def explain(  # noqa: PLR0917 - typer options
         str | None,
         typer.Option(
             "--version",
-            help="Explainer: v1 (source-level) or v2 (week-level lineage, if built); "
+            help="Explainer: v1 (source-level) or v2 (week-level lineage, for comparison); "
             "default [agent] explain_default_version",
         ),
     ] = None,

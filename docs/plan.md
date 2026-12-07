@@ -260,6 +260,9 @@ main after merge, entry in `docs/progress.md`, commit.
   here and in docs/progress.md. If WP5.3 succeeds, both explainer versions stay callable
   (v1 source-level `explain/change`, v2 week-level `explain/change_lineage`) so the demo can show
   v1 vs v2 on the same question.
+- **Explanation evidence done (2026-12-07, after WP7b, worktree `../ft-moved`):** ADR-0023,
+  `(Change)-[:MOVED {effect}]->(Forecast)` written by the simulation step with E3a's
+  counterfactual (ADR-0020); both explainers return it in their `changes` items.
 - **Default at merge (owner, 2026-12-07):** if WP5.3 passes its criteria (S1, S2), the explain
   default switches to v2 at its merge (agent tool, MCP, `ft explain`, `make demo`); v1 stays
   available for the comparison. If it fails, v1 stays the default and the README does not
@@ -354,8 +357,8 @@ main after merge, entry in `docs/progress.md`, commit.
 | Query | Params | Returns |
 | --- | --- | --- |
 | `explain/history` | sku, week | cycle, value, p10, p90 |
-| `explain/change` | sku, week, c1, c2 | driver, factor, source, changes, overrides |
-| `explain/change_lineage` (ADR-0022; week-level lineage, E3a second arm) | sku, week, c1, c2, eps | driver, factor, source, changes, overrides |
+| `explain/change` | sku, week, c1, c2 | driver, factor, source, changes (list of {description, effect}, ADR-0023), overrides |
+| `explain/change_lineage` (ADR-0022; week-level lineage, E3a second arm) | sku, week, c1, c2, eps | driver, factor, source, changes (list of {description, effect}, ADR-0023), overrides |
 | `explain/driver_reads` (ADR-0022) | none | name, read_anchor, read_from, read_to |
 | `fva/by_planner` | none | planner, reason, n, mae_model, mae_final, fva |
 | `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, price_dist, score |
@@ -376,6 +379,8 @@ main after merge, entry in `docs/progress.md`, commit.
 | `load/drivers` (write) | rows: name, sources, read_anchor, read_from, read_to (ADR-0022) | none |
 | `load/change_alters` (write; ADR-0022) | rows: id, week, delta | none |
 | `sim/change_alters` (ADR-0022) | none | id, kind, sku, week, delta |
+| `load/moved` (write; ADR-0023) | rows: id, forecast, effect | none |
+| `sim/moved` (ADR-0023) | none | id, kind, forecast, sku, cycle, target_week, effect |
 | `sim/clear_changes`, `sim/clear_overrides` (write) | none | none |
 | `sim/statistical_forecasts` | none | id, sku, cycle, target_week, horizon, value, actual (SOLD qty of the target week, 0 when missing) |
 | `sim/theme_skus` | theme, skus | sku |

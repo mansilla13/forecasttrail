@@ -282,13 +282,15 @@ def test_alters_after_c2_last_known_week_changes_nothing(
 
 
 def test_no_features_or_forecast_query_reads_lineage() -> None:
-    """ALTERS and the Driver read_* properties are explanation-time facts (ADR-0022)."""
+    """ALTERS, the Driver read_* properties (ADR-0022) and MOVED with its effect (ADR-0023) are
+    explanation-time facts."""
     root = CFG.paths.queries_dir
     files = [*root.glob("features/**/*.cypher"), *root.glob("forecast/**/*.cypher")]
     assert files
     for f in files:
         text = f.read_text(encoding="utf-8")
         assert "ALTERS" not in text and "read_" not in text, f
+        assert "MOVED" not in text and "effect" not in text, f
 
 
 # ---------------------------------------------------------------- built store: G2 + goldens

@@ -152,11 +152,12 @@ lineage_epsilon = 0.012
 row_cap = 100
 scope_page_size = 50                       # list_scope: max SKUs / launches per list per call (offset pages)
 statement_timeout_s = 5
-# explain_change versions: v1 = source-level explain/change (ADR-0016); v2 = week-level lineage
-# (WP5.3, explain/change_lineage): to enable it add its query file and `v2 = "explain/change_lineage"`
-# below. Every entry point (agent tool, MCP, `ft explain`, `make demo`) reads the default here.
+# explain_change versions: v1 = source-level explain/change (ADR-0016, the default: ADR-0022's
+# S1/S2 failed); v2 = week-level lineage explain/change_lineage (ADR-0022, $eps from
+# [explain] lineage_epsilon), callable for the v1-vs-v2 comparison. Every entry point (agent
+# tool, MCP, `ft explain`, `make demo`) reads the default here.
 explain_default_version = "v1"
-explain_queries = { v1 = "explain/change" }
+explain_queries = { v1 = "explain/change", v2 = "explain/change_lineage" }
 override_delta_min = -0.9                  # record_override bounds; delta_pct is a fraction (0.2 = +20%)
 override_delta_max = 2.0
 bolt_user = "neo4j"                        # `relate serve --auth bolt_user:FT_BOLT_TOKEN` (token from .env)

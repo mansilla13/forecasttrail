@@ -90,9 +90,11 @@ def build_server(worker: GraphWorker) -> MCPServer:
         """Why the forecast for a product and target week changed between two cycles: the top
         drivers as multiplicative factors (1.14 = +14%), each with its data source, the logged
         (simulated) data changes and planner overrides behind it. A 'base_value' row (source
-        'model') is the change in the model itself, e.g. a model version bump. version: 'v1'
-        (source-level explainer) or 'v2' (week-level lineage, when this build has it); omit it
-        for the configured default."""
+        'model') is the change in the model itself, e.g. a model version bump. Each logged
+        change has its counterfactual effect on this forecast in change_effects ((value -
+        value_cf) / value; null = no measurable effect). version: 'v1' (source-level explainer,
+        the default) or 'v2' (week-level lineage, for comparison); omit it for the configured
+        default."""
         return await call(
             "explain_change",
             {
