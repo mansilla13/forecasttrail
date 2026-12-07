@@ -206,6 +206,75 @@ def _booked(changes: pd.DataFrame, cycle: str) -> pd.DataFrame:
     return changes.loc[[_monday(str(c)) <= mon for c in changes["cycle"]]]
 
 
+@dataclass(frozen=True)
+class Revision:
+    """qty x (1 + magnitude), rounded to units, on weeks first..last (Mondays, inclusive)."""
+
+    sku: str
+    first: date
+    last: date
+    magnitude: float
+
+
+@dataclass(frozen=True)
+class PriceShift:
+    """price x (1 + magnitude) on every week >= start (Monday)."""
+
+    sku: str
+    start: date
+    magnitude: float
+
+
+def change_specs(changes: pd.DataFrame) -> tuple[list[Revision], list[PriceShift]]:
+    """What each change does to the inputs. A data_revision revises the `weeks` last known weeks
+    of its cycle, or, when the row has a non-empty `week` (ISO id; E3a decoys, ADR-0020/0022),
+    that week only. A price_change shifts the price from its cycle's last known week on. A
+    model_bump changes no data."""
+    revs: list[Revision] = []
+    shifts: list[PriceShift] = []
+    has_week = "week" in changes.columns
+    for r in changes.to_dict("records"):
+        kind, sku, m = str(r["kind"]), str(r["sku"]), r["magnitude"]
+        last = last_known_week(str(r["cycle"]))
+        if kind == "data_revision":
+            week = str(r["week"]) if has_week and isinstance(r["week"], str) else ""
+            if week:
+                first = last = _monday(week)
+            else:
+                first = last - timedelta(weeks=int(r["weeks"]) - 1)
+            revs.append(Revision(sku, first, last, float(m)))
+        elif kind == "price_change":
+            shifts.append(PriceShift(sku, last, float(m)))
+    return revs, shifts
+
+
+def apply_specs(
+    sales: pd.DataFrame, prices: pd.DataFrame, revs: list[Revision], shifts: list[PriceShift]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(sales, prices) with the revisions and price shifts applied in order (inputs unchanged)."""
+    if revs:
+        sales = sales.copy()
+        qty = sales["qty"].to_numpy(dtype=np.float64).copy()
+        for r in revs:
+            mask = (
+                (sales["sku"] == r.sku)
+                & (sales["week_start"] >= pd.Timestamp(r.first))
+                & (sales["week_start"] <= pd.Timestamp(r.last))
+            ).to_numpy()
+            qty[mask] = np.rint(qty[mask] * (1.0 + r.magnitude))
+        sales["qty"] = pd.Series(qty, index=sales.index).astype(sales["qty"].dtype)
+    if shifts:
+        prices = prices.copy()
+        price = prices["price"].to_numpy(dtype=np.float64).copy()
+        for p in shifts:
+            mask = (
+                (prices["sku"] == p.sku) & (prices["week_start"] >= pd.Timestamp(p.start))
+            ).to_numpy()
+            price[mask] = price[mask] * (1.0 + p.magnitude)
+        prices["price"] = price
+    return sales, prices
+
+
 def apply_changes(
     sales: pd.DataFrame, prices: pd.DataFrame, changes: pd.DataFrame, cycle: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -220,33 +289,7 @@ def apply_changes(
     """
     if changes.empty:
         return sales, prices
-    booked = _booked(changes, cycle)
-    rev = booked.loc[booked["kind"] == "data_revision"]
-    pc = booked.loc[booked["kind"] == "price_change"]
-    if not rev.empty:
-        sales = sales.copy()
-        qty = sales["qty"].to_numpy(dtype=np.float64).copy()
-        for sku, c, weeks, m in zip(
-            rev["sku"], rev["cycle"], rev["weeks"], rev["magnitude"], strict=True
-        ):
-            last = pd.Timestamp(last_known_week(str(c)))
-            first = last - timedelta(weeks=int(weeks) - 1)
-            mask = (
-                (sales["sku"] == sku)
-                & (sales["week_start"] >= first)
-                & (sales["week_start"] <= last)
-            ).to_numpy()
-            qty[mask] = np.rint(qty[mask] * (1.0 + float(m)))
-        sales["qty"] = pd.Series(qty, index=sales.index).astype(sales["qty"].dtype)
-    if not pc.empty:
-        prices = prices.copy()
-        price = prices["price"].to_numpy(dtype=np.float64).copy()
-        for sku, c, m in zip(pc["sku"], pc["cycle"], pc["magnitude"], strict=True):
-            last = pd.Timestamp(last_known_week(str(c)))
-            mask = ((prices["sku"] == sku) & (prices["week_start"] >= last)).to_numpy()
-            price[mask] = price[mask] * (1.0 + float(m))
-        prices["price"] = price
-    return sales, prices
+    return apply_specs(sales, prices, *change_specs(_booked(changes, cycle)))
 
 
 def model_for_cycle(

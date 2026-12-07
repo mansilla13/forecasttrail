@@ -19,7 +19,12 @@ import relate
 
 from forecasttrail.config import ProjectConfig
 from forecasttrail.forecast.calendar import Cycle, forecast_id, iso_week
-from forecasttrail.forecast.features import CycleFeatures, build_features, driver_sources
+from forecasttrail.forecast.features import (
+    CycleFeatures,
+    build_features,
+    driver_reads,
+    driver_sources,
+)
 from forecasttrail.forecast.model import CycleForecast, forecast, top_drivers
 from forecasttrail.graph import RetryStats, run_query, transaction, with_retry
 from forecasttrail.graph.build import load_rows
@@ -157,8 +162,20 @@ def revises_rows(forecasts: list[dict[str, Any]], previous: Previous) -> list[di
 def write_lineage(conn: relate.Connection, cfg: ProjectConfig, stats: RetryStats) -> None:
     size = cfg.build.batch_size
     load_rows(conn, "load/sources", [{"name": s} for s in SOURCES], batch_size=size, stats=stats)
-    drivers = [{"name": d, "sources": s} for d, s in driver_sources(cfg.model).items()]
-    load_rows(conn, "load/drivers", drivers, batch_size=size, stats=stats)
+    load_rows(conn, "load/drivers", driver_rows(cfg), batch_size=size, stats=stats)
+
+
+def driver_rows(cfg: ProjectConfig) -> list[dict[str, Any]]:
+    """load/drivers rows: name, sources and the read window (ADR-0022; None = reads no week)."""
+    reads = driver_reads(cfg.model)
+    out = []
+    for name, sources in driver_sources(cfg.model).items():
+        r = reads.get(name)
+        out.append({"name": name, "sources": sources,
+                    "read_anchor": r.read_anchor if r else None,
+                    "read_from": r.read_from if r else None,
+                    "read_to": r.read_to if r else None})  # fmt: skip
+    return out
 
 
 def _write_drivers(

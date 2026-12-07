@@ -78,4 +78,5 @@ markers = [
     "store: needs the committed .rl store (skipped until WP8 exports it)",
     "llm: needs an API key (skipped in CI)",
     "cli: needs the Relate CLI on PATH",
+    "slow: runs the full eval on a built store (minutes); excluded from `make check`, run by `make check-full`",
 ]

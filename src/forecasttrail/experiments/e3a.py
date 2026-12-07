@@ -29,22 +29,46 @@ import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
 import relate
 
-from forecasttrail.config import EvalCfg, ModelCfg, SimulationCfg
+from forecasttrail.config import EvalCfg, ModelCfg, ProjectConfig, SimulationCfg
 from forecasttrail.experiments import backtest_runs
+from forecasttrail.experiments.e3a_lineage import (
+    LOST_REASONS,
+    bump_and_organic_identical,
+    carriers,
+    compare_table,
+    g2_rows,
+    horizon_of,
+    lost_reason,
+    make_readweek_decoys,
+    merge_arms,
+    offsets,
+    readweek_cases,
+    readweek_population,
+)
 from forecasttrail.experiments.stats import mean_ci, resample_counts
-from forecasttrail.explain import BASE_VALUE, Explanation, explain_pair
+from forecasttrail.explain import (
+    BASE_VALUE,
+    Explanation,
+    explain_pair,
+    explain_pair_lineage,
+    lineage_rows,
+)
+from forecasttrail.forecast.backtest import BacktestInputs
 from forecasttrail.forecast.calendar import iso_week, planning_cycles, week_plus
 from forecasttrail.forecast.counterfactual import change_effects
 from forecasttrail.graph import open_store, run_query, transaction
 from forecasttrail.sim import last_known_week
-from forecasttrail.sim.step import CHANGES_CSV, read_changes_csv
+from forecasttrail.sim.lineage import change_alters, known_matrices
+from forecasttrail.sim.step import CHANGES_CSV, alters_rows, read_changes_csv
 from forecasttrail.steps import EvalContext, experiment
 
 SKU_KINDS = ("data_revision", "price_change")
@@ -359,7 +383,11 @@ def decoy_summary(scored: pd.DataFrame, ev: EvalCfg) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _write_decoys(path: Path, decoys: pd.DataFrame) -> int:
+def _write_decoys(
+    path: Path, decoys: pd.DataFrame, alters: list[dict[str, object]] | None = None
+) -> int:
+    """Write the decoy Changes and (ADR-0022) their ALTERS edges into the scratch store at
+    `path`, both through the queries used for real changes' lineage."""
     conn = open_store(path)
     try:
         rows = pd.DataFrame(
@@ -367,6 +395,8 @@ def _write_decoys(path: Path, decoys: pd.DataFrame) -> int:
         )
         with transaction(conn) as tx:
             run_query(tx, "eval/decoy_changes", {"rows": rows.to_dict("records")})
+            if alters:
+                run_query(tx, "load/change_alters", {"rows": alters})
         return int(run_query(conn, "eval/decoy_count")[0]["n"])
     finally:
         conn.close()
@@ -382,22 +412,35 @@ def assert_no_decoys(conn: relate.Connection) -> None:
         )
 
 
-def score_decoys(ctx: EvalContext, decoys: pd.DataFrame, cases: pd.DataFrame) -> pd.DataFrame:
-    """Write the decoys into a scratch copy of the store, explain their pairs there, then check
-    that the source store is unmodified (no decoy in it)."""
+def score_decoys(
+    ctx: EvalContext,
+    decoys: pd.DataFrame,
+    cases: pd.DataFrame,
+    alters: list[dict[str, object]] | None = None,
+    eps: float | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """Write the decoys (and their ALTERS edges) into a scratch copy of the store, explain their
+    pairs there with explain/change and, given `eps`, explain/change_lineage (ADR-0022), then
+    check that the source store is unmodified (no decoy in it)."""
     paths = ctx.cfg.paths
     forbidden = [paths.working_store, paths.committed_store, ctx.store]
-    scored = _score_in_scratch(ctx.store, paths.tmp_stores, forbidden, decoys, cases)
+    scored = _score_in_scratch(ctx.store, paths.tmp_stores, forbidden, decoys, cases, alters, eps)
     with ctx.read_store() as conn:
         assert_no_decoys(conn)
     return scored
 
 
-def _score_in_scratch(
-    src: Path, tmp_root: Path, forbidden: Sequence[Path], decoys: pd.DataFrame, cases: pd.DataFrame
-) -> pd.DataFrame:
+def _score_in_scratch(  # noqa: PLR0917
+    src: Path,
+    tmp_root: Path,
+    forbidden: Sequence[Path],
+    decoys: pd.DataFrame,
+    cases: pd.DataFrame,
+    alters: list[dict[str, object]] | None = None,
+    eps: float | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
     with scratch_store(src, tmp_root, forbidden) as scratch:
-        n = _write_decoys(scratch, decoys)
+        n = _write_decoys(scratch, decoys, alters)
         if n != len(decoys):
             raise RuntimeError(f"scratch store holds {n} decoys, expected {len(decoys)}")
         conn = open_store(scratch, read_only=True)
@@ -406,7 +449,14 @@ def _score_in_scratch(
             def explain(sku: str, week: str, c1: str, c2: str) -> Explanation:
                 return explain_pair(conn, sku, week, c1, c2)
 
-            return score_cases(cases, explain)
+            old = score_cases(cases, explain)
+            if eps is None:
+                return old, None
+
+            def explain_new(sku: str, week: str, c1: str, c2: str) -> Explanation:
+                return explain_pair_lineage(conn, sku, week, c1, c2, eps)
+
+            return old, score_cases(cases, explain_new)
         finally:
             conn.close()
 
@@ -424,6 +474,7 @@ def attach_effects(cases: pd.DataFrame, effects: pd.DataFrame) -> pd.DataFrame:
 @experiment("e3a")
 def e3a(ctx: EvalContext) -> pd.DataFrame:
     cfg, ev = ctx.cfg, ctx.cfg.eval
+    eps = cfg.explain.lineage_epsilon
     if not decoy_offset_ok(ev.e3a_decoy_revision_offset, cfg.model, cfg.cycles.horizons):
         raise ValueError("eval.e3a_decoy_revision_offset falls inside a feature window")
     changes = read_changes_csv(cfg.paths.ground_truth_dir / CHANGES_CSV)
@@ -442,26 +493,81 @@ def e3a(ctx: EvalContext) -> pd.DataFrame:
         def explain(sku: str, week: str, c1: str, c2: str) -> Explanation:
             return explain_pair(conn, sku, week, c1, c2)
 
-        scored = score_cases(pd.concat([cases, organic], ignore_index=True), explain)
+        def explain_new(sku: str, week: str, c1: str, c2: str) -> Explanation:
+            return explain_pair_lineage(conn, sku, week, c1, c2, eps)
+
+        all_cases = pd.concat([cases, organic], ignore_index=True)
+        scored = score_cases(all_cases, explain)
         t_explain = time.perf_counter() - t0
+        scored_new = score_cases(all_cases, explain_new)
+        t_lineage = time.perf_counter() - t0 - t_explain
+        deltas, stored_alters = _lineage_reads(conn, cycles)
         inp = backtest_runs.inputs(ctx)
+        t1 = time.perf_counter()
         effects, refit = change_effects(
             conn, cfg, planned, inp.sales, inp.prices, inp.skus, changes, forecasts,
             backtest_runs.tm_cache(ctx),
         )  # fmt: skip
-    t_cf = time.perf_counter() - t0 - t_explain
-    decoys = make_decoys(candidates, ev, cfg.simulation)
-    scored_decoys = score_decoys(ctx, decoys, decoy_cases(decoys, candidates))
-    t_decoys = time.perf_counter() - t0 - t_explain - t_cf
+        t_cf = time.perf_counter() - t1
+        decoys = make_decoys(candidates, ev, cfg.simulation)
+        t2 = time.perf_counter()
+        pop, rw_decoys, alters = _lineage_decoys(ctx, inp, changes, cycles, deltas, decoys)
+        t_alters = time.perf_counter() - t2
+        dec_cases = decoy_cases(decoys, candidates)
+        rw_cases = readweek_cases(rw_decoys, deltas, eps)
+        lost = _lost_pairs(scored, scored_new, effects, ev)
+        lost_rows = _lost_rows(conn, lost, eps)
+    t3 = time.perf_counter()
+    (scored_decoys, scored_decoys_new), (scored_rw, scored_rw_new) = (
+        score_decoys(ctx, d, c, alters_rows(alters.loc[alters["id"].isin(d["id"])]), eps)
+        for d, c in ((decoys, dec_cases), (rw_decoys, rw_cases))
+    )
+    t_decoys = time.perf_counter() - t3
 
     injected = attach_effects(scored.loc[scored["group"] != "organic"], effects)
     scored = pd.concat(
         [injected, scored.loc[scored["group"] == "organic"], scored_decoys], ignore_index=True
     )
-    ctx.results_dir.mkdir(parents=True, exist_ok=True)
-    scored.to_csv(ctx.results_dir / "e3a_cases.csv", index=False)
-    decoys.to_csv(ctx.results_dir / "e3a_decoys.csv", index=False)
-    refit.to_csv(ctx.results_dir / "e3a_refit.csv", index=False)
+    previous = _write_source_files(ctx.results_dir, scored, decoys, refit)
+    table = _source_table(injected, scored, scored_decoys, unscoreable, cases, changes, cycles,
+                          refit, ev)  # fmt: skip
+    cols = ["section", "group", "stratum", "n_units", "n_pairs", "top1", "top3"]
+    ctx.console.print(table[cols].round(3).to_string(index=False))
+
+    # ---- week-level arm (ADR-0022): written to its own files; the outputs above are unchanged
+    assert scored_decoys_new is not None and scored_rw_new is not None
+    run = LineageRun(
+        scored=scored, scored_rw=scored_rw,
+        scored_new=pd.concat([scored_new, scored_decoys_new, scored_rw_new], ignore_index=True),
+        injected=injected, changes=changes, decoys=decoys, rw_decoys=rw_decoys, pop=pop,
+        alters=alters, stored_alters=stored_alters, lost=lost, lost_rows=lost_rows,
+        cycles=cycles, table=table, previous=previous,
+        seconds={"explain_old": t_explain, "explain_new": t_lineage, "alters": t_alters,
+                 "decoys": t_decoys},
+    )  # fmt: skip
+    write_lineage(ctx, run)
+    ctx.console.print(
+        f"E3a: explain {t_explain:.1f} s ({len(all_cases):,} calls), week-level explain "
+        f"{t_lineage:.1f} s, counterfactual refits {t_cf:.1f} s ({len(refit)} cycles, max "
+        f"|refit/stored - 1| = {refit['max_rel_diff'].max():.2e}), ALTERS diff {t_alters:.1f} s, "
+        f"decoys {t_decoys:.1f} s ({len(decoys)} + {len(rw_decoys)} read-week decoys, "
+        f"{len(scored_decoys)} + {len(scored_rw)} pairs, scratch stores removed)."
+    )
+    return table
+
+
+def _source_table(  # noqa: PLR0917
+    injected: pd.DataFrame,
+    scored: pd.DataFrame,
+    scored_decoys: pd.DataFrame,
+    unscoreable: pd.DataFrame,
+    cases: pd.DataFrame,
+    changes: pd.DataFrame,
+    cycles: Sequence[str],
+    refit: pd.DataFrame,
+    ev: EvalCfg,
+) -> pd.DataFrame:
+    """e3a.csv: the source-level (explain/change) table of ADR-0017/0020, unchanged."""
     bump = changes.loc[changes["kind"] == MODEL_KIND, "cycle"].astype(str)
     prev = dict(zip(cycles[1:], cycles, strict=False))
     bump_window = f"{prev[bump.iloc[0]]} -> {bump.iloc[0]}" if len(bump) else ""
@@ -491,12 +597,255 @@ def e3a(ctx: EvalContext) -> pd.DataFrame:
         price_changes_zero_effect=int(price.loc[zero, "unit"].nunique()),
         price_pairs_zero_effect_named=int(price.loc[zero, "top1"].astype(bool).sum()),
     ).reset_index(drop=True)
-    cols = ["section", "group", "stratum", "n_units", "n_pairs", "top1", "top3"]
-    ctx.console.print(table[cols].round(3).to_string(index=False))
-    ctx.console.print(
-        f"E3a: explain {t_explain:.1f} s ({len(scored) - len(scored_decoys):,} calls), "
-        f"counterfactual refits {t_cf:.1f} s ({len(refit)} cycles, max |refit/stored - 1| = "
-        f"{refit['max_rel_diff'].max():.2e}), decoys {t_decoys:.1f} s "
-        f"({len(decoys)} decoys, {len(scored_decoys)} pairs, scratch store removed)."
-    )
     return table
+
+
+def _write_source_files(
+    results: Path, scored: pd.DataFrame, decoys: pd.DataFrame, refit: pd.DataFrame
+) -> dict[str, str | None]:
+    """Write e3a_cases/e3a_decoys/e3a_refit.csv; return the previous text of e3a.csv and of
+    e3a_decoys.csv (None if absent) for gate G0 (ADR-0022)."""
+    results.mkdir(parents=True, exist_ok=True)
+    prev = {}
+    for name in ("e3a", "e3a_decoys"):
+        path = results / f"{name}.csv"
+        prev[name] = path.read_text(encoding="utf-8") if path.is_file() else None
+    for name, df in (("e3a_cases", scored), ("e3a_decoys", decoys), ("e3a_refit", refit)):
+        df.to_csv(results / f"{name}.csv", index=False)
+    return prev
+
+
+def g0_rows(run: LineageRun, results: Path) -> list[dict[str, object]]:
+    """G0: the source-level arm reproduces the previous e3a.csv and e3a_decoys.csv byte for byte
+    (not checked when there was no previous file, e.g. a fresh results directory)."""
+    now = {"e3a": run.table.to_csv(index=False),
+           "e3a_decoys": (results / "e3a_decoys.csv").read_text(encoding="utf-8")}  # fmt: skip
+    rows: list[dict[str, object]] = []
+    for name, text in now.items():
+        before = run.previous.get(name)
+        rows.append({"section": "gate",
+                     "name": f"G0: {name}.csv identical to the previous file",
+                     "value": "not checked (no previous file)" if before is None
+                     else int(before != text),
+                     "passed": None if before is None else before == text})  # fmt: skip
+    return rows
+
+
+def _lineage_reads(
+    conn: relate.Connection, cycles: Sequence[str]
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(read-driver deltas of every consecutive-cycle pair, the store's ALTERS rows)."""
+    deltas = pd.concat(
+        [pd.DataFrame(run_query(conn, "eval/pair_driver_deltas", {"c1": c1, "c2": c2}))
+         .assign(c1=c1, c2=c2) for c1, c2 in itertools.pairwise(cycles)],
+        ignore_index=True,
+    )  # fmt: skip
+    return deltas, pd.DataFrame(run_query(conn, "sim/change_alters"))
+
+
+def _lineage_decoys(  # noqa: PLR0917
+    ctx: EvalContext,
+    inp: BacktestInputs,
+    changes: pd.DataFrame,
+    cycles: Sequence[str],
+    deltas: pd.DataFrame,
+    decoys: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """(read-week population, read-week decoys, ALTERS rows of the real changes and of all
+    decoys), by the diff of sim.lineage.change_alters (ADR-0022)."""
+    cfg = ctx.cfg
+    eps = cfg.explain.lineage_epsilon
+    known = known_matrices(inp.sales, inp.prices, changes, cycles[-1], inp.skus)
+    pop = readweek_population(deltas, changes, cycles, known, eps)
+    rw_decoys = make_readweek_decoys(pop, cfg.eval, cfg.simulation)
+    alters = change_alters(
+        inp.sales, inp.prices, changes, cycles[-1], inp.skus,
+        decoys=pd.DataFrame(pd.concat([decoys, rw_decoys[list(decoys.columns)]])),
+    )  # fmt: skip
+    return pop, rw_decoys, alters
+
+
+def _order_like(new: pd.DataFrame, old: pd.DataFrame) -> pd.DataFrame:
+    """new arm rows in the old arm's order (organic and injected rows were concatenated in a
+    different order there)."""
+    keys = ["group", "unit", "sku", "week", "c1", "c2"]
+    out = old[keys].merge(new, on=keys, how="left", validate="one_to_one")
+    return out
+
+
+def _lost_rows(
+    conn: relate.Connection, lost: pd.DataFrame, eps: float
+) -> dict[Any, dict[str, list[dict[str, Any]]]]:
+    """explain/change_lineage ('new') and explain/change ('old') rows of each lost pair (for its
+    loss reason and the driver that carried it in the old arm)."""
+    out = {}
+    for i, r in lost.iterrows():
+        params = {"sku": r["sku"], "week": r["week"], "c1": r["c1"], "c2": r["c2"]}
+        out[i] = {"new": lineage_rows(conn, {**params, "eps": eps}),
+                  "old": run_query(conn, "explain/change", params)}  # fmt: skip
+    return out
+
+
+def _lost_pairs(
+    old: pd.DataFrame, new: pd.DataFrame, effects: pd.DataFrame, ev: EvalCfg
+) -> pd.DataFrame:
+    """Material pairs (|effect| > threshold) of data_revision / price_change changes named top-1
+    by the source-level arm but not by the week-level arm."""
+    keys = ["group", "unit", "change_id", "description", "sku", "week", "c1", "c2"]
+    m = old[[*keys, "top1"]].merge(new[[*keys, "top1"]], on=keys, suffixes=("_old", "_new"))
+    m = m.loc[m["group"].isin(SKU_KINDS)]
+    e = pd.DataFrame(effects[["change_id", "sku", "target_week", "effect"]]).set_axis(
+        ["change_id", "sku", "week", "effect"], axis=1
+    )
+    m = m.merge(e, on=["change_id", "sku", "week"], how="left")
+    sel = (m["effect"].abs() > ev.e3a_effect_threshold) & m["top1_old"] & ~m["top1_new"]
+    return pd.DataFrame(m.loc[sel]).reset_index(drop=True)
+
+
+def lineage_table(
+    both: pd.DataFrame,
+    ev: EvalCfg,
+    cfg: ProjectConfig,
+    run: LineageRun,
+    g0: list[dict[str, object]],
+    *,
+    zero_named: int,
+) -> pd.DataFrame:
+    """e3a_lineage.csv: section 'compare' (both arms, paired diff), 'gate' (G2, G3), 'criterion'
+    (S1, S2), 'lost' (material true positives lost, by reason), 'note' (reported numbers)."""
+    eps = cfg.explain.lineage_epsilon
+    alters, lost = run.alters, run.lost
+    compare = compare_table(both, ev).assign(section="compare")
+    rows: list[dict[str, object]] = list(g0)
+    real_alters = alters.loc[~alters["id"].str.startswith("decoy:")]
+    for g in g2_rows(alters, run.changes, run.decoys, run.cycles[-1]):
+        rows.append({"section": "gate", "name": f"{g['gate']}: {g['check']}", "value": g["value"],
+                     "passed": g["value"] == g["expected"]})  # fmt: skip
+    same = _same_alters(real_alters, run.stored_alters)
+    rows.append({"section": "gate", "name": "G2: ALTERS edges in the store equal the diff",
+                 "value": int(not same), "passed": same})  # fmt: skip
+    for name in ("decoy_price_change", "decoy_data_revision"):
+        sub = both.loc[both["group"] == name]
+        for k in ("top1", "top3"):
+            v = float(pd.DataFrame(sub.groupby("unit")[f"{k}_new"].mean()).to_numpy().mean())
+            rows.append({"section": "gate",
+                         "name": f"G3: {name} false attribution {k} (week-level, by construction)",
+                         "value": v, "passed": v == 0.0})  # fmt: skip
+    thr = ev.e3a_effect_threshold
+    for kind in SKU_KINDS:
+        r = compare.loc[(compare["table"] == "stratified") & (compare["group"] == kind)
+                        & (compare["stratum"] == f"|effect| > {thr:g}")].iloc[0]  # fmt: skip
+        drop = float(r["top1_old"]) - float(r["top1_new"])
+        rows.append({"section": "criterion",
+                     "name": f"S1: {kind} material top-1 drop (old - new) <= 0.10",
+                     "value": drop, "passed": drop <= 0.10 + 1e-12})  # fmt: skip
+    for group, n_diff in bump_and_organic_identical(both).items():
+        rows.append({"section": "criterion", "name": f"S2: {group} pairs identical in both arms",
+                     "value": n_diff, "passed": n_diff == 0})  # fmt: skip
+    reasons, carried = [], []
+    for i, r in lost.iterrows():
+        offs = offsets(alters, str(r["change_id"]), str(r["c2"]))
+        h = horizon_of(str(r["c2"]), str(r["week"]))
+        rows_i, desc = run.lost_rows[i], str(r["description"])
+        reasons.append(lost_reason(rows_i["new"], offs, h, cfg.model, eps, desc))
+        carried.append("+".join(carriers(rows_i["old"], desc)))
+    lost = lost.assign(reason=reasons, old_driver=carried)
+    for kind in SKU_KINDS:
+        for key, text in LOST_REASONS.items():
+            sub = lost.loc[(lost["group"] == kind) & (lost["reason"] == key)]
+            rows.append({"section": "lost", "name": f"{kind}: {text}", "value": len(sub),
+                         "units": int(sub["unit"].nunique()), "kind": kind, "reason": key,
+                         "pairs": _pairs_text(sub)})  # fmt: skip
+    rows.append({"section": "note", "name": "zero-effect price pairs named top-1 (week-level)",
+                 "value": zero_named})  # fmt: skip
+    bump = both.loc[both["group"] == "model_bump"]
+    for arm in ("old", "new"):
+        rows.append({"section": "note",
+                     "name": f"model_bump pairs whose base_value row carries the bump ({arm})",
+                     "value": int(bump[f"model_cause_{arm}"].astype(bool).sum())})  # fmt: skip
+    rows.append({"section": "note", "name": "real changes with an ALTERS edge",
+                 "value": int(real_alters["id"].nunique())})  # fmt: skip
+    return pd.concat([compare, pd.DataFrame(rows)], ignore_index=True)
+
+
+def _pairs_text(df: pd.DataFrame) -> str:
+    """'change week (old arm's carrying driver)' per pair."""
+    return "; ".join(f"{u} {w} ({d})" for u, w, d in
+                     zip(df["unit"], df["week"], df["old_driver"], strict=True))  # fmt: skip
+
+
+def _same_alters(diff: pd.DataFrame, stored: pd.DataFrame) -> bool:
+    if stored.empty:
+        return diff.empty
+    cols = ["id", "week", "delta"]
+    a = pd.DataFrame(diff[cols]).sort_values(by=["id", "week"]).reset_index(drop=True)
+    b = pd.DataFrame(stored[cols]).sort_values(by=["id", "week"]).reset_index(drop=True)
+    return len(a) == len(b) and bool(
+        (a["id"] == b["id"]).all()
+        and (a["week"] == b["week"]).all()
+        and np.allclose(a["delta"], b["delta"], rtol=0, atol=1e-12)
+    )
+
+
+@dataclass(frozen=True)
+class LineageRun:
+    """What E3a collected for the week-level arm (ADR-0022)."""
+
+    scored: pd.DataFrame  # source-level arm: injected (with effects), organic, decoys
+    scored_rw: pd.DataFrame  # source-level arm: read-week decoys
+    scored_new: pd.DataFrame  # week-level arm: the same pairs (any order)
+    injected: pd.DataFrame
+    changes: pd.DataFrame
+    decoys: pd.DataFrame
+    rw_decoys: pd.DataFrame
+    pop: pd.DataFrame  # read-week decoy population
+    alters: pd.DataFrame  # sim.lineage.change_alters rows, real changes and all decoys
+    stored_alters: pd.DataFrame  # sim/change_alters rows of the store
+    lost: pd.DataFrame
+    lost_rows: dict[Any, dict[str, list[dict[str, Any]]]]
+    cycles: list[str]
+    table: pd.DataFrame  # e3a.csv as `ft eval` writes it
+    previous: dict[str, str | None]  # e3a.csv / e3a_decoys.csv text before this run (G0)
+    seconds: dict[str, float]
+
+
+def write_lineage(ctx: EvalContext, run: LineageRun) -> pd.DataFrame:
+    """e3a_lineage.csv, e3a_lineage_cases.csv and e3a_readweek_decoys.csv (ADR-0022)."""
+    cfg, ev = ctx.cfg, ctx.cfg.eval
+    old = pd.concat(
+        [run.scored.drop(columns=["value", "value_cf", "effect", "log_change"], errors="ignore"),
+         run.scored_rw], ignore_index=True,
+    )  # fmt: skip
+    both = merge_arms(old, _order_like(run.scored_new, old))
+    both = both.merge(
+        pd.DataFrame(run.injected[["unit", "sku", "week", "c2", "effect"]]),
+        on=["unit", "sku", "week", "c2"], how="left",
+    )  # fmt: skip
+    with_edge = sorted(set(run.alters["id"]))
+    both["has_alters"] = both["change_id"].isin(with_edge)
+    zero_price = (both["group"] == "price_change") & (both["effect"] == 0.0)
+    lineage = lineage_table(
+        both,
+        ev,
+        cfg,
+        run,
+        g0_rows(run, ctx.results_dir),
+        zero_named=int(both.loc[zero_price, "top1_new"].astype(bool).sum()),
+    )
+    revs = run.decoys.loc[run.decoys["kind"] == "data_revision", "id"]
+    lineage = lineage.assign(
+        simulated=True, bootstrap_resamples=ev.bootstrap_resamples, ci_level=ev.ci_level,
+        effect_threshold=ev.e3a_effect_threshold, lineage_epsilon=cfg.explain.lineage_epsilon,
+        readweek_decoys=len(run.rw_decoys), readweek_population=len(run.pop),
+        readweek_decoys_without_edge=int((~run.rw_decoys["id"].isin(with_edge)).sum()),
+        revision_decoys_without_edge=int((~revs.isin(with_edge)).sum()),
+        alters_edges=int((~run.alters["id"].str.startswith("decoy:")).sum()),
+        **{f"seconds_{k}": round(v, 1) for k, v in run.seconds.items()},
+    )  # fmt: skip
+    ctx.results_dir.mkdir(parents=True, exist_ok=True)
+    run.rw_decoys.to_csv(ctx.results_dir / "e3a_readweek_decoys.csv", index=False)
+    both.to_csv(ctx.results_dir / "e3a_lineage_cases.csv", index=False)
+    lineage.to_csv(ctx.results_dir / "e3a_lineage.csv", index=False)
+    show = lineage.loc[lineage["section"] != "compare", ["section", "name", "value", "passed"]]
+    ctx.console.print(show.to_string(index=False))
+    return lineage

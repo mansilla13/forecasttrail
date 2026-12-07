@@ -1,0 +1,85 @@
+{
+  "params": {},
+  "query": "explain/driver_reads",
+  "rows": [
+    {
+      "name": "OTHER",
+      "read_anchor": null,
+      "read_from": null,
+      "read_to": null
+    },
+    {
+      "name": "christmas_season",
+      "read_anchor": null,
+      "read_from": null,
+      "read_to": null
+    },
+    {
+      "name": "horizon",
+      "read_anchor": null,
+      "read_from": null,
+      "read_to": null
+    },
+    {
+      "name": "lag_1",
+      "read_anchor": "origin",
+      "read_from": 0,
+      "read_to": 0
+    },
+    {
+      "name": "lag_2",
+      "read_anchor": "origin",
+      "read_from": -1,
+      "read_to": -1
+    },
+    {
+      "name": "lag_4",
+      "read_anchor": "origin",
+      "read_from": -3,
+      "read_to": -3
+    },
+    {
+      "name": "lag_52",
+      "read_anchor": "target",
+      "read_from": -52,
+      "read_to": -52
+    },
+    {
+      "name": "price",
+      "read_anchor": "origin",
+      "read_from": 0,
+      "read_to": 0
+    },
+    {
+      "name": "rolling_12",
+      "read_anchor": "origin",
+      "read_from": -11,
+      "read_to": 0
+    },
+    {
+      "name": "rolling_4",
+      "read_anchor": "origin",
+      "read_from": -3,
+      "read_to": 0
+    },
+    {
+      "name": "sku_age",
+      "read_anchor": null,
+      "read_from": null,
+      "read_to": null
+    },
+    {
+      "name": "theme_momentum",
+      "read_anchor": null,
+      "read_from": null,
+      "read_to": null
+    },
+    {
+      "name": "week_of_year",
+      "read_anchor": null,
+      "read_from": null,
+      "read_to": null
+    }
+  ],
+  "total": 13
+}

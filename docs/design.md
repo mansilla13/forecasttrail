@@ -85,7 +85,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | `Week` | `iso` (`2011-W30`) | `start` (date) | \~105 |
 | `Cycle` | `id` (`2011-W30`) | `as_of` (date), `model_version`, `base_value` (SHAP base, log scale) | 12 |
 | `Forecast` | `id` (`sku:cycle:target_week`, colon-separated) | `sku`, `cycle`, `target_week`, `horizon` (1–4 for statistical forecasts; weeks since launch, 1–8, for cold-start), `kind` (`statistical` \| `cold_start`), `value` (units, not log scale), `p10`, `p90`. Cold-start: `cycle` = the launch week's ISO id. SHAP on `DRIVEN_BY` stays on the log scale; the SHAP base value is on `Cycle` | \~15k |
-| `Driver` | `name` | `lag_1`, `rolling_4`, `price`, `week_of_year`, `theme_momentum`, … plus `OTHER` | \~20 |
+| `Driver` | `name` | `lag_1`, `rolling_4`, `price`, `week_of_year`, `theme_momentum`, … plus `OTHER`; `read_anchor` (`origin` \| `target`), `read_from`, `read_to` (inclusive week offsets of the input weeks the driver reads; absent for drivers that read no week a Change can alter, ADR-0022) | \~20 |
 | `Source` | `name` | `sales_history`, `price_list`, `product_graph`, `calendar`, `model` | 5 |
 | `Change` | `id` | `kind` (`data_revision`\|`price_change`\|`model_bump`), `cycle`, `description`, `injected` (bool) | \~60 |
 | `Override` | `id` | `delta_pct`, `reason`, `cycle` | \~150 |
@@ -103,6 +103,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | `(Forecast)-[:DRIVEN_BY]->(Driver)` | `shap`, `feature_value`, `rank` | Top 5 SHAP contributions + `OTHER` residual |
 | `(Driver)-[:COMPUTED_FROM]->(Source)` | — | Static lineage of each feature |
 | `(Change)-[:IN_SOURCE]->(Source)`, `-[:AFFECTS]->(Product)` | — | What changed, where, for whom |
+| `(Change)-[:ALTERS]->(Week)` | `delta` | The input weeks the change altered (diff of the feature input matrices with and without it; units for qty, currency for price). Explanation-time only, never read by features (ADR-0022) |
 | `(Planner)-[:MADE]->(Override)-[:ADJUSTS]->(Forecast)` | — | Manual adjustments |
 | `(Forecast {kind:'cold_start'})-[:BASED_ON]->(Product)` | `weight`, `method`, `rank` | A launch forecast and its analogs |
 

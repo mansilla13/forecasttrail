@@ -342,6 +342,8 @@ main after merge, entry in `docs/progress.md`, commit.
 | --- | --- | --- |
 | `explain/history` | sku, week | cycle, value, p10, p90 |
 | `explain/change` | sku, week, c1, c2 | driver, factor, source, changes, overrides |
+| `explain/change_lineage` (ADR-0022; week-level lineage, E3a second arm) | sku, week, c1, c2, eps | driver, factor, source, changes, overrides |
+| `explain/driver_reads` (ADR-0022) | none | name, read_anchor, read_from, read_to |
 | `fva/by_planner` | none | planner, reason, n, mae_model, mae_final, fva |
 | `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, price_dist, score |
 | `analog/week1` | new, launch, launch_week, k | sku, description, shared_customers, p_customers, overlap, cosine |
@@ -358,6 +360,9 @@ main after merge, entry in `docs/progress.md`, commit.
 | `forecast/clear_stale_driven_by` (write) | rows: id, drivers | none |
 | `load/{sources,drivers,cycles,forecasts,driven_by,revises}` (write) | rows | none |
 | `load/{changes,change_affects,planners,overrides}` (write) | rows | none |
+| `load/drivers` (write) | rows: name, sources, read_anchor, read_from, read_to (ADR-0022) | none |
+| `load/change_alters` (write; ADR-0022) | rows: id, week, delta | none |
+| `sim/change_alters` (ADR-0022) | none | id, kind, sku, week, delta |
 | `sim/clear_changes`, `sim/clear_overrides` (write) | none | none |
 | `sim/statistical_forecasts` | none | id, sku, cycle, target_week, horizon, value, actual (SOLD qty of the target week, 0 when missing) |
 | `sim/theme_skus` | theme, skus | sku |
@@ -366,6 +371,7 @@ main after merge, entry in `docs/progress.md`, commit.
 | `sim/planners` | none | name, persona, simulated, overrides |
 | `eval/decoy_changes` (write; scratch store only, ADR-0020) | rows: id, kind, cycle, sku, magnitude, description, source | none |
 | `eval/decoy_count` | none | n |
+| `eval/pair_driver_deltas` (ADR-0022, read-week decoy sampling) | c1, c2 | sku, week, driver, delta |
 | `agent/list_cycles` | none | cycle, as_of, model_version |
 | `agent/product` | sku | sku, description, first_sale, launch_price, is_launch |
 | `agent/analogs_by_text` | emb, dims, launch, themes, w_theme, k | sku, description, sim, shared_themes, score |

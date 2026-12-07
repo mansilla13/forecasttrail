@@ -1,7 +1,8 @@
 """`ft build --step simulation` (WP4): SIMULATED changes and planner overrides into the graph.
 
 Runs after `cycles`, which already applied the same (deterministic) change plan to its inputs.
-Writes Change (injected = true) -[:IN_SOURCE]-> Source and -[:AFFECTS]-> Product, Planner
+Writes Change (injected = true) -[:IN_SOURCE]-> Source, -[:AFFECTS]-> Product and
+-[:ALTERS {delta}]-> Week (ADR-0022, the input weeks it altered), Planner
 (persona) -[:MADE]-> Override -[:ADJUSTS]-> Forecast, and data/ground_truth/{changes,overrides}.csv.
 Simulated nodes are deleted and rewritten on every run (queries/sim/clear_*), all other writes
 MERGE on unique ids, so a re-run with the same seed gives an identical graph and CSVs.
@@ -36,6 +37,7 @@ from forecasttrail.sim import (
     planners,
     stockout_drops,
 )
+from forecasttrail.sim.lineage import change_alters
 from forecasttrail.steps import BuildContext, build_step
 
 CHANGES_CSV = "changes.csv"
@@ -86,6 +88,14 @@ def affects_rows(changes: pd.DataFrame, skus: list[str]) -> list[dict[str, Any]]
         targets = skus if kind == "model_bump" else [str(sku)]
         out.extend({"id": str(cid), "sku": s} for s in targets)
     return out
+
+
+def alters_rows(alters: pd.DataFrame) -> list[dict[str, Any]]:
+    """load/change_alters rows (id, week, delta) from sim.lineage.change_alters (ADR-0022)."""
+    return [
+        {"id": str(i), "week": str(w), "delta": float(d)}
+        for i, w, d in zip(alters["id"], alters["week"], alters["delta"], strict=True)
+    ]
 
 
 def persona_inputs(  # noqa: PLR0917
@@ -150,6 +160,8 @@ def run_simulation(  # noqa: PLR0917
     load_rows(
         conn, "load/change_affects", affects_rows(changes, skus), batch_size=size, stats=stats
     )
+    alters = change_alters(sales, prices, changes, cycle_ids[-1], skus)
+    load_rows(conn, "load/change_alters", alters_rows(alters), batch_size=size, stats=stats)
 
     people = pd.DataFrame(
         [{"name": p.name, "persona": p.persona, "reason": p.reason} for p in planners(sim)]

@@ -8,13 +8,13 @@ One Cypher query per `.cypher` file, always parameterized (`$name`). Loaded by n
 | `schema/` | Constraints and indexes (idempotent) | WP0/WP2 |
 | `meta/` | Counts and health checks | WP0 |
 | `features/` | Graph features fed to the model | WP3 |
-| `explain/` | Why a forecast changed; revision history | WP5 |
+| `explain/` | Why a forecast changed (source-level `change`, week-level `change_lineage`, ADR-0022); revision history | WP5 |
 | `fva/` | Forecast value added of overrides | WP5 |
 | `forecast/` | Cycle bookkeeping: driver rewrite, additivity and IN_CYCLE checks, summaries | WP3 |
 | `sim/` | Simulated changes, planners and overrides: clears, reads and checks | WP4 |
 | `analog/` | Day-0 and week-1 analog search | WP6 |
 | `agent/` | Agent tool reads, `record_override` and the two-writer workload write | WP7a |
-| `eval/` | E3a decoy changes, written only into a scratch copy of the store (ADR-0020) | WP5 |
+| `eval/` | E3a decoy changes, written only into a scratch copy of the store (ADR-0020); per-pair driver deltas for the read-week decoys (ADR-0022) | WP5 |
 | `export/` | Viewer JSON subgraphs (`ft export-json`): demo picks, path parts, actuals | WP8 |
 | `fixture/` | Forecast/cause-layer loads for the test fixture graph (`tests/fixtures/trail.py`) only | SEAM |
 | `golden/` | Expected outputs (JSON) checked in CI against the committed store | WP5+ |

@@ -148,8 +148,9 @@ def _e3a(df: pd.DataFrame) -> list[str]:
             "",
             f"In {int(zero)} of {int(r0['price_pairs'])} price-change pairs "
             f"({int(r0['price_changes_zero_effect'])} changes) the change moved the price "
-            "feature but not the forecast (counterfactual effect exactly 0: the model does not "
-            "split on price there); the explainer still named the change as top-1 in "
+            "feature but not the forecast (counterfactual effect exactly 0: the price shift "
+            "crossed no split threshold on those rows); the explainer still named the change as "
+            "top-1 in "
             f"{int(r0['price_pairs_zero_effect_named'])} of them.",
         ]
     out += [
@@ -187,6 +188,129 @@ def _e3a(df: pd.DataFrame) -> list[str]:
             f"{_f(c['false_attribution'], 3)}{upper}; changes must AFFECT the SKU inside the "
             "window, which organic pairs never have.",
         ]
+    return out
+
+
+def _v(x: object) -> str:
+    """A value cell of e3a_lineage.csv: integers without decimals, rates with 3."""
+    try:
+        f = float(str(x))
+    except ValueError:
+        return str(x)
+    return str(int(f)) if f.is_integer() else f"{f:.3f}"
+
+
+def _arms(r: pd.Series, m: str) -> list[str]:
+    return [_ci(r, f"{m}_old"), _ci(r, f"{m}_new"), _ci(r, f"{m}_diff")]
+
+
+def _e3a_lineage(df: pd.DataFrame) -> list[str]:
+    """E3a, both arms (ADR-0022): source-level explain/change (old) vs week-level
+    explain/change_lineage (new) on the same pairs, paired difference new - old."""
+    r0 = df.iloc[0]
+    level = _level(r0)
+    cmp_ = df.loc[df["section"] == "compare"]
+    lines = [
+        "## E3a, week-level change lineage: old vs new (ADR-0022, SIMULATED ground truth)",
+        "",
+        "Both arms score the same pairs with the same seeds, decoys and counterfactual effects "
+        "(ADR-0020 protocol). **old** = `explain/change` (source-level: a Change IN_SOURCE the "
+        "driver's source); **new** = `explain/change_lineage` (the Change must also ALTER a week "
+        "the driver reads for that forecast, and the driver's |delta shap| must exceed epsilon = "
+        f"{_f(float(r0['lineage_epsilon']), 3)}). diff = new - old, paired: {level} CIs from the "
+        f"same bootstrap resamples of units ({int(r0['bootstrap_resamples'])}). Pre-registered "
+        "in ADR-0022 before any rescoring; nothing was tuned on these numbers.",
+        "",
+        "### Gates (a failure is an implementation bug)",
+        "",
+        "G1 (exactness of the read windows) is a test (`tests/test_lineage.py`), not a number. "
+        "G3 is 0 **by construction**: an ADR-0020 revision decoy claims a week no feature reads "
+        "and a +0% price decoy alters no week, so neither can match a read window.",
+        "",
+    ]
+    gates = df.loc[df["section"].isin(["gate", "criterion"])]
+    out = lines + _table(
+        ["Check", "Value", "Passed"],
+        [[str(r["name"]), _v(r["value"]), _f(r["passed"])] for _, r in gates.iterrows()],
+    )
+    crit = df.loc[df["section"] == "criterion"]
+    failed = [str(r["name"]) for _, r in crit.iterrows() if str(r["passed"]) != "True"]
+    out += [
+        "",
+        "Values: G0/G2/S2 count mismatches (0 = none), G3 is a rate, S1 a drop in top-1 share. "
+        + (
+            "**Failed criteria (ADR-0022 section 4: no retuning; the agent tool, viewer and "
+            "`forecasttrail.explain` keep `explain/change`):** " + "; ".join(failed) + "."
+            if failed
+            else "All success criteria hold."
+        ),
+    ]
+    sections = [
+        ("raw", "Raw (unstratified)", ["top1", "top3", "via_expected"]),
+        ("stratified", f"Stratified by counterfactual effect (|effect| > "
+         f"{_f(float(r0['effect_threshold']), 2)})", ["top1", "top3", "via_expected"]),
+        ("decoys", "False attribution on ADR-0020 decoys (by construction 0 in the new arm)",
+         ["top1", "top3"]),
+        ("readweek", "Read-week decoys (diagnostic, no threshold)", ["top1", "top3"]),
+        ("check", "Organic check (0 by construction in both arms)", ["false_attribution"]),
+    ]  # fmt: skip
+    names = {"top1": "Top-1", "top3": "Top-3", "via_expected": "Via expected driver",
+             "false_attribution": "False attribution"}  # fmt: skip
+    for key, title, metrics in sections:
+        sub = cmp_.loc[cmp_["table"] == key]
+        if sub.empty:
+            continue
+        header = ["Group", "Stratum", "Units", "Pairs"]
+        for m in metrics:
+            header += [f"{names[m]} old", f"{names[m]} new", f"{names[m]} diff"]
+        rows = [[str(r["group"]), str(r["stratum"]), str(int(r["n_units"])),
+                 str(int(r["n_pairs"])), *[c for m in metrics for c in _arms(r, m)]]
+                for _, r in sub.iterrows()]  # fmt: skip
+        out += ["", f"### {title}", ""]
+        if key == "readweek":
+            out += [
+                f"{int(r0['readweek_decoys'])} seeded `data_revision` decoys (of "
+                f"{int(r0['readweek_population'])} eligible SKU x cycle transitions with no real "
+                "change, a read driver with |delta shap| > epsilon and units > 0 in the claimed "
+                "week) claim the last known week of their cycle, which lag_1, rolling_4 and "
+                "rolling_12 read. They are never applied to any data. Lineage can only check that "
+                "a logged change claims a week a moving driver reads, not that the data really "
+                "changed: explanations are only as reliable as the change log. "
+                f"{int(r0['readweek_decoys_without_edge'])} of them got no ALTERS edge (delta "
+                "rounds to 0).",
+                "",
+            ]
+        if key == "decoys":
+            out += [
+                f"{int(r0['revision_decoys_without_edge'])} revision decoys got no ALTERS edge "
+                "(their week sold 0 units); +0% price decoys get none by construction.",
+                "",
+            ]
+        out += _table(header, rows)
+    lost = df.loc[df["section"] == "lost"]
+    out += [
+        "",
+        "### Material true positives lost by the new arm, by reason",
+        "",
+        "Pairs with |effect| above the threshold that the old arm named top-1 and the new arm "
+        "does not.",
+        "",
+    ]
+    out += _table(
+        ["Kind and reason", "Pairs", "Changes", "Pairs (change, week)"],
+        [[str(r["name"]), _f(r["value"]), _f(r.get("units"), 0),
+          str(r["pairs"]) if isinstance(r.get("pairs"), str) else ""]
+         for _, r in lost.iterrows()],
+    )  # fmt: skip
+    notes = df.loc[df["section"] == "note"]
+    out += [""] + [f"- {r['name']}: {_v(r['value'])}" for _, r in notes.iterrows()]
+    out += [
+        f"- ALTERS edges of real changes: {int(r0['alters_edges'])}",
+        f"- Run time: old explain {_f(float(r0['seconds_explain_old']), 1)} s, new explain "
+        f"{_f(float(r0['seconds_explain_new']), 1)} s, ALTERS diff "
+        f"{_f(float(r0['seconds_alters']), 1)} s, decoy scratch stores "
+        f"{_f(float(r0['seconds_decoys']), 1)} s",
+    ]
     return out
 
 
@@ -299,6 +423,7 @@ RENDERERS: dict[str, Callable[[pd.DataFrame], list[str]]] = {
     "e1": _e1,
     "e2": _e2,
     "e3a": _e3a,
+    "e3a_lineage": _e3a_lineage,
     "fva": _fva,
     "e4": _e4,
 }

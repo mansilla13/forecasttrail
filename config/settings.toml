@@ -139,6 +139,15 @@ e3a_effect_threshold = 0.05                # E3a strata: |counterfactual effect|
 e3a_refit_tolerance = 1e-6                 # E3a: max |refit / stored - 1| before counterfactuals are used
 e3a_decoys_per_kind = 50                   # E3a decoys: no-op price (0%) and old-week revision changes
 e3a_decoy_revision_offset = 24             # decoy revision week = last known week - this (outside all windows)
+# ADR-0022 read-week diagnostic decoys (scratch store only): data_revision decoys claimed on the
+# last known week L of their cycle (read by lag_1, rolling_4, rolling_12). Diagnostic, no threshold.
+e3a_readweek_decoys = 50
+e3a_readweek_decoy_seed = 2029
+
+[explain]
+# ADR-0022 week-level lineage (explain/change_lineage $eps), pre-registered, never tuned on E3a:
+# ln(1.05) / 4 drivers reading a changed week = 0.0122, rounded down.
+lineage_epsilon = 0.012
 
 [agent]
 row_cap = 100

@@ -190,6 +190,14 @@ class EvalCfg(BaseModel):
     e3a_refit_tolerance: float = Field(gt=0)
     e3a_decoys_per_kind: int = Field(ge=1)
     e3a_decoy_revision_offset: int = Field(ge=1)
+    e3a_readweek_decoys: int = Field(ge=1)
+    e3a_readweek_decoy_seed: int
+
+
+class ExplainCfg(BaseModel):
+    """Week-level change lineage (ADR-0022): explain/change_lineage $eps."""
+
+    lineage_epsilon: float = Field(gt=0)
 
 
 class AgentCfg(BaseModel):
@@ -237,6 +245,7 @@ class ProjectConfig(BaseModel):
     analog: AnalogCfg
     simulation: SimulationCfg
     eval: EvalCfg
+    explain: ExplainCfg
     agent: AgentCfg
     graph: GraphCfg
     export: ExportCfg

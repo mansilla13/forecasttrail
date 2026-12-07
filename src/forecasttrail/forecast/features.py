@@ -19,6 +19,7 @@ Features (names are the Driver names in the graph):
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, cast
 
 import numpy as np
@@ -61,6 +62,45 @@ def driver_sources(model: ModelCfg) -> dict[str, list[str]]:
     return out
 
 
+ORIGIN, TARGET = "origin", "target"
+
+
+@dataclass(frozen=True)
+class DriverReads:
+    """The input weeks a driver's prediction-row feature reads (ADR-0022): offsets `read_from` ..
+    `read_to` (inclusive, weeks) from `read_anchor`, either the origin (the last known week L)
+    or the target week (L + horizon + 1). Qty and price read the `InputMatrices`."""
+
+    read_anchor: str
+    read_from: int
+    read_to: int
+
+    def contains(self, offset_from_origin: int, horizon: int) -> bool:
+        """Whether week L + offset_from_origin is read at `horizon`."""
+        shift = horizon + 1 if self.read_anchor == TARGET else 0
+        return self.read_from + shift <= offset_from_origin <= self.read_to + shift
+
+
+def driver_reads(model: ModelCfg) -> dict[str, DriverReads]:
+    """Week lineage Driver -> the weeks it reads (pure function of the config, ADR-0022).
+
+    lag_k reads L - (k - 1); the seasonal lag (k = season_length) reads target - k; rolling_w
+    reads L - (w - 1) .. L; price reads the forward-filled price at L. Drivers with no entry read
+    no week a Change can alter: calendar and horizon; OTHER (no lineage); sku_age (the
+    first-sale week only, which no change moves); theme_momentum (the theme peers' SOLD edges).
+    """
+    out: dict[str, DriverReads] = {}
+    for k in model.lags:
+        if k == model.season_length:
+            out[f"lag_{k}"] = DriverReads(TARGET, -k, -k)
+        else:
+            out[f"lag_{k}"] = DriverReads(ORIGIN, -(k - 1), -(k - 1))
+    for w in model.rolling_windows:
+        out[f"rolling_{w}"] = DriverReads(ORIGIN, -(w - 1), 0)
+    out["price"] = DriverReads(ORIGIN, 0, 0)
+    return out
+
+
 @dataclass(frozen=True)
 class CycleFeatures:
     """Feature rows of one cycle. Columns: sku, origin, target, horizon (also a feature),
@@ -87,6 +127,42 @@ def _shift(m: np.ndarray, s: int) -> np.ndarray:
     return out
 
 
+@dataclass(frozen=True)
+class InputMatrices:
+    """The sku x week input matrices every feature is computed from (shared by `build_features`
+    and the change lineage, ADR-0022, so the two cannot drift apart).
+
+    qty: weekly units, NaN before the SKU's first selling week; price: weekly price, forward
+    filled; first: column index of the first selling week (n_weeks if none). Columns are
+    `weeks` (Mondays) from the first sales week to the last complete week."""
+
+    skus: list[str]
+    weeks: pd.DatetimeIndex
+    qty: np.ndarray
+    price: np.ndarray
+    first: np.ndarray
+
+
+def input_matrices(
+    sales: pd.DataFrame, prices: pd.DataFrame, *, skus: list[str], last_week: date
+) -> InputMatrices:
+    """sales (sku, week_start, qty) and prices (sku, week_start, price) as matrices up to
+    `last_week` (inclusive); every row after it is dropped first."""
+    last = pd.Timestamp(last_week)
+    sales = sales.loc[sales["week_start"] <= last]
+    prices = prices.loc[prices["week_start"] <= last]
+    start = pd.Timestamp(cast(Any, sales["week_start"].min()))
+    weeks = pd.date_range(start, last, freq="W-MON")
+    n_w = len(weeks)
+    q = _matrix(sales, "qty", skus, weeks)
+    sold = np.nan_to_num(q) > 0
+    first = np.where(sold.any(axis=1), sold.argmax(axis=1), n_w).astype(np.float64)
+    col = np.arange(n_w)[None, :]
+    q = np.where(col >= first[:, None], np.nan_to_num(q), np.nan)  # NaN before the first sale
+    p = pd.DataFrame(_matrix(prices, "price", skus, weeks)).T.ffill().T.to_numpy()
+    return InputMatrices(list(skus), weeks, q, p, first)
+
+
 def build_features(
     sales: pd.DataFrame,
     prices: pd.DataFrame,
@@ -103,24 +179,23 @@ def build_features(
     (Monday of the origin week), theme_momentum. Every input row after the last complete week
     is dropped first, so nothing after as_of can reach a feature or a target (leakage test).
     """
+    m = input_matrices(sales, prices, skus=skus, last_week=cycle.last_week)
     last = pd.Timestamp(cycle.last_week)
-    sales = sales.loc[sales["week_start"] <= last]
-    prices = prices.loc[prices["week_start"] <= last]
     graph_features = graph_features.loc[graph_features["origin"] <= last]
-    start = pd.Timestamp(cast(Any, sales["week_start"].min()))
-    weeks = pd.date_range(start, last, freq="W-MON")
-    n_sku, n_w = len(skus), len(weeks)
-
-    q = _matrix(sales, "qty", skus, weeks)
-    sold = np.nan_to_num(q) > 0
-    first = np.where(sold.any(axis=1), sold.argmax(axis=1), n_w).astype(np.float64)
-    col = np.arange(n_w)[None, :]
-    q = np.where(col >= first[:, None], np.nan_to_num(q), np.nan)  # NaN before the first sale
-    p = pd.DataFrame(_matrix(prices, "price", skus, weeks)).T.ffill().T.to_numpy()
     tm_wide = graph_features.pivot_table(
         index="sku", columns="origin", values="theme_momentum", aggfunc="mean"
     )
-    tm = tm_wide.reindex(index=skus, columns=weeks).to_numpy(dtype=np.float64)
+    tm = tm_wide.reindex(index=skus, columns=m.weeks).to_numpy(dtype=np.float64)
+    return matrix_features(m, tm, model=model, horizons=horizons)
+
+
+def matrix_features(
+    m: InputMatrices, tm: np.ndarray, *, model: ModelCfg, horizons: list[int]
+) -> CycleFeatures:
+    """Feature rows from the input matrices and the theme_momentum matrix (sku x origin week)."""
+    skus, weeks, q, p, first = m.skus, m.weeks, m.qty, m.price, m.first
+    n_sku, n_w = len(skus), len(weeks)
+    col = np.arange(n_w)[None, :]
 
     qf = pd.DataFrame(q.T)
     rolling = {

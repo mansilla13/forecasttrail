@@ -1,0 +1,41 @@
+{
+  "params": {
+    "c1": "2011-W30",
+    "c2": "2011-W31",
+    "eps": 0.012,
+    "sku": "20961",
+    "week": "2011-W32"
+  },
+  "query": "explain/change_lineage",
+  "rows": [
+    {
+      "changes": [],
+      "driver": "OTHER",
+      "factor": 0.909288,
+      "overrides": [],
+      "source": null
+    },
+    {
+      "changes": [],
+      "driver": "rolling_12",
+      "factor": 0.953639,
+      "overrides": [],
+      "source": "sales_history"
+    },
+    {
+      "changes": [],
+      "driver": "lag_1",
+      "factor": 0.966717,
+      "overrides": [],
+      "source": "sales_history"
+    },
+    {
+      "changes": [],
+      "driver": "base_value",
+      "factor": 1.005615,
+      "overrides": [],
+      "source": "model"
+    }
+  ],
+  "total": 4
+}

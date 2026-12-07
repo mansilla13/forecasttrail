@@ -1,0 +1,1477 @@
+{
+  "params": {},
+  "query": "sim/change_alters",
+  "rows": [
+    {
+      "delta": 14.0,
+      "id": "chg:2011-W30:data_revision:22079",
+      "kind": "data_revision",
+      "sku": "22079",
+      "week": "2011-W27"
+    },
+    {
+      "delta": 13.0,
+      "id": "chg:2011-W30:data_revision:22079",
+      "kind": "data_revision",
+      "sku": "22079",
+      "week": "2011-W28"
+    },
+    {
+      "delta": 19.0,
+      "id": "chg:2011-W30:data_revision:22079",
+      "kind": "data_revision",
+      "sku": "22079",
+      "week": "2011-W29"
+    },
+    {
+      "delta": 21.0,
+      "id": "chg:2011-W30:data_revision:22356",
+      "kind": "data_revision",
+      "sku": "22356",
+      "week": "2011-W28"
+    },
+    {
+      "delta": 61.0,
+      "id": "chg:2011-W30:data_revision:22356",
+      "kind": "data_revision",
+      "sku": "22356",
+      "week": "2011-W29"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W29"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W30"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W31"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W32"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W33"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W34"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W35"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W30:price_change:21447",
+      "kind": "price_change",
+      "sku": "21447",
+      "week": "2011-W40"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W29"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W30"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W31"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W32"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W33"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W34"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W35"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.0435,
+      "id": "chg:2011-W30:price_change:84077",
+      "kind": "price_change",
+      "sku": "84077",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 62.0,
+      "id": "chg:2011-W31:data_revision:15056BL",
+      "kind": "data_revision",
+      "sku": "15056BL",
+      "week": "2011-W28"
+    },
+    {
+      "delta": 121.0,
+      "id": "chg:2011-W31:data_revision:15056BL",
+      "kind": "data_revision",
+      "sku": "15056BL",
+      "week": "2011-W29"
+    },
+    {
+      "delta": 8.0,
+      "id": "chg:2011-W31:data_revision:15056BL",
+      "kind": "data_revision",
+      "sku": "15056BL",
+      "week": "2011-W30"
+    },
+    {
+      "delta": 14.0,
+      "id": "chg:2011-W31:data_revision:47590B",
+      "kind": "data_revision",
+      "sku": "47590B",
+      "week": "2011-W30"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W30"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W31"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W32"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W33"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W34"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W35"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.315,
+      "id": "chg:2011-W31:price_change:21314",
+      "kind": "price_change",
+      "sku": "21314",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.425,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W30"
+    },
+    {
+      "delta": 0.495,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 0.495,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 0.495,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 0.495,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.425,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.495,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.425,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.51,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.425,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.495,
+      "id": "chg:2011-W31:price_change:21485",
+      "kind": "price_change",
+      "sku": "21485",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 61.0,
+      "id": "chg:2011-W32:data_revision:21242",
+      "kind": "data_revision",
+      "sku": "21242",
+      "week": "2011-W29"
+    },
+    {
+      "delta": 6.0,
+      "id": "chg:2011-W32:data_revision:21242",
+      "kind": "data_revision",
+      "sku": "21242",
+      "week": "2011-W30"
+    },
+    {
+      "delta": 35.0,
+      "id": "chg:2011-W32:data_revision:21242",
+      "kind": "data_revision",
+      "sku": "21242",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 17.0,
+      "id": "chg:2011-W32:data_revision:21903",
+      "kind": "data_revision",
+      "sku": "21903",
+      "week": "2011-W30"
+    },
+    {
+      "delta": 8.0,
+      "id": "chg:2011-W32:data_revision:21903",
+      "kind": "data_revision",
+      "sku": "21903",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 0.072,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.163,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W32:price_change:35961",
+      "kind": "price_change",
+      "sku": "35961",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 0.255,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 0.255,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 0.255,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.255,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.255,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.32,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.255,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W32:price_change:85123A",
+      "kind": "price_change",
+      "sku": "85123A",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 24.0,
+      "id": "chg:2011-W33:data_revision:21154",
+      "kind": "data_revision",
+      "sku": "21154",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 36.0,
+      "id": "chg:2011-W33:data_revision:21154",
+      "kind": "data_revision",
+      "sku": "21154",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 7.0,
+      "id": "chg:2011-W33:data_revision:22072",
+      "kind": "data_revision",
+      "sku": "22072",
+      "week": "2011-W30"
+    },
+    {
+      "delta": 2.0,
+      "id": "chg:2011-W33:data_revision:22072",
+      "kind": "data_revision",
+      "sku": "22072",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 7.0,
+      "id": "chg:2011-W33:data_revision:22072",
+      "kind": "data_revision",
+      "sku": "22072",
+      "week": "2011-W32"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W32"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W33"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W34"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W35"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -0.369,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.1875,
+      "id": "chg:2011-W33:price_change:20717",
+      "kind": "price_change",
+      "sku": "20717",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.149,
+      "id": "chg:2011-W33:price_change:22059",
+      "kind": "price_change",
+      "sku": "22059",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 8.0,
+      "id": "chg:2011-W34:data_revision:20682",
+      "kind": "data_revision",
+      "sku": "20682",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 34.0,
+      "id": "chg:2011-W34:data_revision:20682",
+      "kind": "data_revision",
+      "sku": "20682",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 63.0,
+      "id": "chg:2011-W34:data_revision:21877",
+      "kind": "data_revision",
+      "sku": "21877",
+      "week": "2011-W31"
+    },
+    {
+      "delta": 28.0,
+      "id": "chg:2011-W34:data_revision:21877",
+      "kind": "data_revision",
+      "sku": "21877",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 14.0,
+      "id": "chg:2011-W34:data_revision:21877",
+      "kind": "data_revision",
+      "sku": "21877",
+      "week": "2011-W33"
+    },
+    {
+      "delta": -0.5625,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W33"
+    },
+    {
+      "delta": -0.5625,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W34"
+    },
+    {
+      "delta": -1.119,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W35"
+    },
+    {
+      "delta": -1.119,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -1.119,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.5625,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.5625,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.5625,
+      "id": "chg:2011-W34:price_change:21913",
+      "kind": "price_change",
+      "sku": "21913",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W34:price_change:22088",
+      "kind": "price_change",
+      "sku": "22088",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 3.0,
+      "id": "chg:2011-W35:data_revision:15056P",
+      "kind": "data_revision",
+      "sku": "15056P",
+      "week": "2011-W32"
+    },
+    {
+      "delta": 1.0,
+      "id": "chg:2011-W35:data_revision:15056P",
+      "kind": "data_revision",
+      "sku": "15056P",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 25.0,
+      "id": "chg:2011-W35:data_revision:15056P",
+      "kind": "data_revision",
+      "sku": "15056P",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 15.0,
+      "id": "chg:2011-W35:data_revision:21902",
+      "kind": "data_revision",
+      "sku": "21902",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.375,
+      "id": "chg:2011-W35:price_change:21137",
+      "kind": "price_change",
+      "sku": "21137",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.339,
+      "id": "chg:2011-W35:price_change:21137",
+      "kind": "price_change",
+      "sku": "21137",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.339,
+      "id": "chg:2011-W35:price_change:21137",
+      "kind": "price_change",
+      "sku": "21137",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.339,
+      "id": "chg:2011-W35:price_change:21137",
+      "kind": "price_change",
+      "sku": "21137",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.339,
+      "id": "chg:2011-W35:price_change:21137",
+      "kind": "price_change",
+      "sku": "21137",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.339,
+      "id": "chg:2011-W35:price_change:21137",
+      "kind": "price_change",
+      "sku": "21137",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.339,
+      "id": "chg:2011-W35:price_change:21137",
+      "kind": "price_change",
+      "sku": "21137",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W35:price_change:22196",
+      "kind": "price_change",
+      "sku": "22196",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W35:price_change:22196",
+      "kind": "price_change",
+      "sku": "22196",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W35:price_change:22196",
+      "kind": "price_change",
+      "sku": "22196",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W35:price_change:22196",
+      "kind": "price_change",
+      "sku": "22196",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.163,
+      "id": "chg:2011-W35:price_change:22196",
+      "kind": "price_change",
+      "sku": "22196",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W35:price_change:22196",
+      "kind": "price_change",
+      "sku": "22196",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.085,
+      "id": "chg:2011-W35:price_change:22196",
+      "kind": "price_change",
+      "sku": "22196",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 1.0,
+      "id": "chg:2011-W36:data_revision:21577",
+      "kind": "data_revision",
+      "sku": "21577",
+      "week": "2011-W33"
+    },
+    {
+      "delta": 3.0,
+      "id": "chg:2011-W36:data_revision:21577",
+      "kind": "data_revision",
+      "sku": "21577",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 2.0,
+      "id": "chg:2011-W36:data_revision:21577",
+      "kind": "data_revision",
+      "sku": "21577",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 9.0,
+      "id": "chg:2011-W36:data_revision:72741",
+      "kind": "data_revision",
+      "sku": "72741",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 28.0,
+      "id": "chg:2011-W36:data_revision:72741",
+      "kind": "data_revision",
+      "sku": "72741",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.325,
+      "id": "chg:2011-W36:price_change:21260",
+      "kind": "price_change",
+      "sku": "21260",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.325,
+      "id": "chg:2011-W36:price_change:21260",
+      "kind": "price_change",
+      "sku": "21260",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.663,
+      "id": "chg:2011-W36:price_change:21260",
+      "kind": "price_change",
+      "sku": "21260",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.275,
+      "id": "chg:2011-W36:price_change:21260",
+      "kind": "price_change",
+      "sku": "21260",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.325,
+      "id": "chg:2011-W36:price_change:21260",
+      "kind": "price_change",
+      "sku": "21260",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.663,
+      "id": "chg:2011-W36:price_change:21260",
+      "kind": "price_change",
+      "sku": "21260",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.375,
+      "id": "chg:2011-W36:price_change:84509A",
+      "kind": "price_change",
+      "sku": "84509A",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 0.375,
+      "id": "chg:2011-W36:price_change:84509A",
+      "kind": "price_change",
+      "sku": "84509A",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 0.375,
+      "id": "chg:2011-W36:price_change:84509A",
+      "kind": "price_change",
+      "sku": "84509A",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.375,
+      "id": "chg:2011-W36:price_change:84509A",
+      "kind": "price_change",
+      "sku": "84509A",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.375,
+      "id": "chg:2011-W36:price_change:84509A",
+      "kind": "price_change",
+      "sku": "84509A",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.295,
+      "id": "chg:2011-W36:price_change:84509A",
+      "kind": "price_change",
+      "sku": "84509A",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 209.0,
+      "id": "chg:2011-W37:data_revision:21916",
+      "kind": "data_revision",
+      "sku": "21916",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 49.0,
+      "id": "chg:2011-W37:data_revision:22139",
+      "kind": "data_revision",
+      "sku": "22139",
+      "week": "2011-W34"
+    },
+    {
+      "delta": 20.0,
+      "id": "chg:2011-W37:data_revision:22139",
+      "kind": "data_revision",
+      "sku": "22139",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 37.0,
+      "id": "chg:2011-W37:data_revision:22139",
+      "kind": "data_revision",
+      "sku": "22139",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -0.4425,
+      "id": "chg:2011-W37:price_change:20914",
+      "kind": "price_change",
+      "sku": "20914",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -0.4425,
+      "id": "chg:2011-W37:price_change:20914",
+      "kind": "price_change",
+      "sku": "20914",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.3825,
+      "id": "chg:2011-W37:price_change:20914",
+      "kind": "price_change",
+      "sku": "20914",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.4425,
+      "id": "chg:2011-W37:price_change:20914",
+      "kind": "price_change",
+      "sku": "20914",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.4425,
+      "id": "chg:2011-W37:price_change:20914",
+      "kind": "price_change",
+      "sku": "20914",
+      "week": "2011-W40"
+    },
+    {
+      "delta": -1.869,
+      "id": "chg:2011-W37:price_change:21955",
+      "kind": "price_change",
+      "sku": "21955",
+      "week": "2011-W36"
+    },
+    {
+      "delta": -0.687,
+      "id": "chg:2011-W37:price_change:21955",
+      "kind": "price_change",
+      "sku": "21955",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -1.869,
+      "id": "chg:2011-W37:price_change:21955",
+      "kind": "price_change",
+      "sku": "21955",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -1.2375,
+      "id": "chg:2011-W37:price_change:21955",
+      "kind": "price_change",
+      "sku": "21955",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -1.062,
+      "id": "chg:2011-W37:price_change:21955",
+      "kind": "price_change",
+      "sku": "21955",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 25.0,
+      "id": "chg:2011-W38:data_revision:21544",
+      "kind": "data_revision",
+      "sku": "21544",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 46.0,
+      "id": "chg:2011-W38:data_revision:21544",
+      "kind": "data_revision",
+      "sku": "21544",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 5.0,
+      "id": "chg:2011-W38:data_revision:21544",
+      "kind": "data_revision",
+      "sku": "21544",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 175.0,
+      "id": "chg:2011-W38:data_revision:21931",
+      "kind": "data_revision",
+      "sku": "21931",
+      "week": "2011-W35"
+    },
+    {
+      "delta": 155.0,
+      "id": "chg:2011-W38:data_revision:21931",
+      "kind": "data_revision",
+      "sku": "21931",
+      "week": "2011-W36"
+    },
+    {
+      "delta": 185.0,
+      "id": "chg:2011-W38:data_revision:21931",
+      "kind": "data_revision",
+      "sku": "21931",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.2475,
+      "id": "chg:2011-W38:price_change:20726",
+      "kind": "price_change",
+      "sku": "20726",
+      "week": "2011-W37"
+    },
+    {
+      "delta": -0.2175,
+      "id": "chg:2011-W38:price_change:20726",
+      "kind": "price_change",
+      "sku": "20726",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.2475,
+      "id": "chg:2011-W38:price_change:20726",
+      "kind": "price_change",
+      "sku": "20726",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.2475,
+      "id": "chg:2011-W38:price_change:20726",
+      "kind": "price_change",
+      "sku": "20726",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.125,
+      "id": "chg:2011-W38:price_change:21670",
+      "kind": "price_change",
+      "sku": "21670",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 0.145,
+      "id": "chg:2011-W38:price_change:21670",
+      "kind": "price_change",
+      "sku": "21670",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.145,
+      "id": "chg:2011-W38:price_change:21670",
+      "kind": "price_change",
+      "sku": "21670",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.145,
+      "id": "chg:2011-W38:price_change:21670",
+      "kind": "price_change",
+      "sku": "21670",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 9.0,
+      "id": "chg:2011-W39:data_revision:21497",
+      "kind": "data_revision",
+      "sku": "21497",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 95.0,
+      "id": "chg:2011-W39:data_revision:21497",
+      "kind": "data_revision",
+      "sku": "21497",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 250.0,
+      "id": "chg:2011-W39:data_revision:71459",
+      "kind": "data_revision",
+      "sku": "71459",
+      "week": "2011-W37"
+    },
+    {
+      "delta": 50.0,
+      "id": "chg:2011-W39:data_revision:71459",
+      "kind": "data_revision",
+      "sku": "71459",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.054,
+      "id": "chg:2011-W39:price_change:22029",
+      "kind": "price_change",
+      "sku": "22029",
+      "week": "2011-W38"
+    },
+    {
+      "delta": -0.063,
+      "id": "chg:2011-W39:price_change:22029",
+      "kind": "price_change",
+      "sku": "22029",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.054,
+      "id": "chg:2011-W39:price_change:22029",
+      "kind": "price_change",
+      "sku": "22029",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 0.165,
+      "id": "chg:2011-W39:price_change:85062",
+      "kind": "price_change",
+      "sku": "85062",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 0.165,
+      "id": "chg:2011-W39:price_change:85062",
+      "kind": "price_change",
+      "sku": "85062",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 0.165,
+      "id": "chg:2011-W39:price_change:85062",
+      "kind": "price_change",
+      "sku": "85062",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 10.0,
+      "id": "chg:2011-W40:data_revision:22064",
+      "kind": "data_revision",
+      "sku": "22064",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 4.0,
+      "id": "chg:2011-W40:data_revision:22064",
+      "kind": "data_revision",
+      "sku": "22064",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 12.0,
+      "id": "chg:2011-W40:data_revision:22179",
+      "kind": "data_revision",
+      "sku": "22179",
+      "week": "2011-W38"
+    },
+    {
+      "delta": 4.0,
+      "id": "chg:2011-W40:data_revision:22179",
+      "kind": "data_revision",
+      "sku": "22179",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -1.2435,
+      "id": "chg:2011-W40:price_change:21218",
+      "kind": "price_change",
+      "sku": "21218",
+      "week": "2011-W39"
+    },
+    {
+      "delta": -0.5625,
+      "id": "chg:2011-W40:price_change:21218",
+      "kind": "price_change",
+      "sku": "21218",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 1.413,
+      "id": "chg:2011-W40:price_change:21781",
+      "kind": "price_change",
+      "sku": "21781",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 1.413,
+      "id": "chg:2011-W40:price_change:21781",
+      "kind": "price_change",
+      "sku": "21781",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 13.0,
+      "id": "chg:2011-W41:data_revision:21703",
+      "kind": "data_revision",
+      "sku": "21703",
+      "week": "2011-W40"
+    },
+    {
+      "delta": 10.0,
+      "id": "chg:2011-W41:data_revision:85014B",
+      "kind": "data_revision",
+      "sku": "85014B",
+      "week": "2011-W39"
+    },
+    {
+      "delta": 59.0,
+      "id": "chg:2011-W41:data_revision:85014B",
+      "kind": "data_revision",
+      "sku": "85014B",
+      "week": "2011-W40"
+    },
+    {
+      "delta": -0.6375,
+      "id": "chg:2011-W41:price_change:21411",
+      "kind": "price_change",
+      "sku": "21411",
+      "week": "2011-W40"
+    },
+    {
+      "delta": -1.275,
+      "id": "chg:2011-W41:price_change:22171",
+      "kind": "price_change",
+      "sku": "22171",
+      "week": "2011-W40"
+    }
+  ],
+  "total": 210
+}

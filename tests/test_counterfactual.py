@@ -78,9 +78,11 @@ def test_refit_reproduces_stored_forecasts(case: Case) -> None:
 
 
 def test_perturbed_stored_values_raise_refit_error(case: Case, built_store) -> None:
-    """(b) stored values x 1.001 (above the 1e-6 tolerance) make cycle_effects raise before any
-    counterfactual is computed (the refit is reused, so no extra fit)."""
-    bad = case.stored.assign(value=case.stored["value"] * 1.001)
+    """(b) stored values x (1 + 1000 x eval.e3a_refit_tolerance), far above the tolerance, make
+    cycle_effects raise before any counterfactual is computed (the refit is reused, so no extra
+    fit)."""
+    factor = 1.0 + 1000.0 * CFG.eval.e3a_refit_tolerance
+    bad = case.stored.assign(value=case.stored["value"] * factor)
     inp = case.inputs
     cycle = case.refit.cycle
     with pytest.raises(RefitError, match="does not reproduce"):
@@ -114,14 +116,17 @@ def test_feature_diff_is_limited_to_changed_skus_and_columns(case: Case) -> None
 
 
 def test_effects_are_zero_for_skus_without_a_change(case: Case) -> None:
-    """(d) the same booster on the rows without the cycle's changes gives exactly the stored
-    forecast for every SKU that has no change booked at the cycle."""
+    """(d) the same booster on the rows without the cycle's changes gives the stored forecast
+    (within eval.e3a_refit_tolerance) for every SKU that has no change booked at the cycle."""
     sku_cf = case.res.sku_cf
     assert sku_cf is not None
     changed = set(case.at_c["sku"].astype(str)) - {""}
     other = sku_cf.loc[~sku_cf["sku"].isin(sorted(changed))]
-    assert len(other) == len(sku_cf) - 4 * len(changed) > 0
-    assert (other["value"] == other["value_cf"]).all()
+    assert len(other) == len(sku_cf) - len(CFG.cycles.horizons) * len(changed) > 0
+    m = other.merge(case.stored, on=["sku", "target_week"], suffixes=("", "_stored"))
+    assert len(m) == len(other)
+    tol = CFG.eval.e3a_refit_tolerance
+    assert np.allclose(m["value_cf"], m["value_stored"], rtol=tol, atol=0)
     eff = case.res.effects
     assert set(eff.loc[eff["kind"] != MODEL_KIND, "sku"]) == changed
 

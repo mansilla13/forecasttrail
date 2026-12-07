@@ -37,11 +37,18 @@ typecheck: ## pyright
 	$(RUN) pyright
 
 .PHONY: test
-test: ## pytest (no key, no CLI needed)
+test: ## pytest (no key, no CLI needed; slow tests excluded)
+	$(RUN) pytest -m "not llm and not cli and not slow"
+
+.PHONY: test-full
+test-full: ## pytest including slow tests (full eval on a built store); still no llm/cli
 	$(RUN) pytest -m "not llm and not cli"
 
 .PHONY: check
 check: lint typecheck test ## Everything CI runs
+
+.PHONY: check-full
+check-full: lint typecheck test-full ## make check plus the slow tests
 
 # ---------------------------------------------------------------- pipeline (filled by work packages)
 .PHONY: data

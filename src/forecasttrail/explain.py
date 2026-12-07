@@ -62,3 +62,18 @@ def explain_pair(conn: relate.Connection, sku: str, week: str, c1: str, c2: str)
     """Run explain/change for one forecast pair and rank its causes."""
     rows = run_query(conn, "explain/change", {"sku": sku, "week": week, "c1": c1, "c2": c2})
     return Explanation(sku, week, c1, c2, rank_causes(rows))
+
+
+def explain_pair_lineage(  # noqa: PLR0917
+    conn: relate.Connection, sku: str, week: str, c1: str, c2: str, eps: float
+) -> Explanation:
+    """Run explain/change_lineage (week-level lineage, ADR-0022; eps = explain.lineage_epsilon)
+    for one forecast pair and rank its causes. Same columns as explain/change. Scored by E3a
+    as the second arm only; callers keep `explain_pair` until ADR-0022's criteria pass."""
+    params = {"sku": sku, "week": week, "c1": c1, "c2": c2, "eps": eps}
+    return Explanation(sku, week, c1, c2, rank_causes(lineage_rows(conn, params)))
+
+
+def lineage_rows(conn: relate.Connection, params: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Raw explain/change_lineage rows (driver, factor, source, changes, overrides)."""
+    return [dict(r) for r in run_query(conn, "explain/change_lineage", dict(params))]
