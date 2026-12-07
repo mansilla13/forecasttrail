@@ -264,6 +264,14 @@ main after merge, entry in `docs/progress.md`, commit.
   default switches to v2 at its merge (agent tool, MCP, `ft explain`, `make demo`); v1 stays
   available for the comparison. If it fails, v1 stays the default and the README does not
   mention the v2 option.
+- **Outcome (2026-12-07):** S1 (data_revision) and S2 FAILED as pre-registered; v1 stays the
+  default, v2 callable for the comparison only, not in the README. Explanation evidence (MOVED) is
+  done right after WP7b (lineage failed).
+- **Added ACs (owner, 2026-12-07):** E3a never opens its source store writable (decoys only in the
+  scratch copy); a test runs the full non-LLM eval on a built store and asserts the build
+  fingerprint stays VALID. It takes > 2 min, so it is `@pytest.mark.slow`: `make check` excludes
+  slow tests and `make check-full` (check + slow) is a required step before every merge into main
+  and before `ft export`.
 
 ### WP8: Export, viewer, LLM evals
 - **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b, optional) · **Branch:** main

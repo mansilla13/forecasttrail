@@ -17,6 +17,7 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP8 part 1 export, lean store, viewer (track D) | done, reviewed (pass), merged 7 Dec | see git log |
 | WP5 explain/FVA queries, E1, E2, E3a, FVA | done, reviewed (fail → R2 fail → R3 pass), merged 7 Dec | 46bdb5a |
 | E4 docs round (ADR-0005 decomposition, negative finding, themes-forced-on sensitivity) | done, reviewed (pass), merged 7 Dec | ef45a09 |
+| WP5.3 week-level lineage (ADR-0022) | done; criteria S1/S2 FAILED as pre-registered; reviewed (pass), merged 7 Dec, v1 stays default | 9ae4a44 |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
@@ -318,7 +319,6 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| WP5.3 phase B (lineage; forecasting-scientist) | ../ft-wp5-lineage, branch wp5-lineage, own store stores/tmp/lineage | running |
 | WP7b (agent-engineer) | ../ft-wp7b, branch wp7b, store copy stores/tmp/wp7b | running; recording replays blocked on the owner's key |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
@@ -423,3 +423,25 @@ in report.py `_e4` also on w_price > 0 and on the vector_knn - analog CI excludi
 the forced curves use the forced params (differ from analog on a launch with shared themes) and
 that the sensitivity CIs use the same draws as the main table. Cytoscape vendored file sha256
 matches jsDelivr 3.30.2 (WP8 follow-up closed).
+
+## WP5.3: week-level lineage (ADR-0022, merged 2026-12-07)
+
+Full log in `docs/progress-archive.md` ("WP5.3 log"). Pre-registered ADR-0022 (committed alone,
+8b9b7f8). Date arithmetic works on relate-db 1.5.0, so driver read windows are derived in Cypher;
+210 ALTERS edges by diff. Gates G0-G3 pass (old arm byte-identical; exactness test; ADR-0020 decoy
+false attribution 0 by construction). Criteria FAILED as pre-registered: S1 data_revision material
+top-1 0.965 -> 0.781 (drop 0.184 > 0.10; price_change unchanged 0.422); S2 1 of 900 model_bump
+pairs differs (the SKU's own revision no longer named). Read-week diagnostic 0.947 -> 0.583
+(explanations are only as reliable as the change log). The 10 lost true positives were carried in
+the old arm only by non-reading drivers (sku_age 8, lag_52 1, theme_momentum 1); this is an
+interpretation, not a pass. Per ADR §4 and the owner: no retuning; v1 (`explain/change`) stays the
+default; v2 stays callable for comparison; the README omits the v2 option and describes lineage as
+a measured trade-off. Owner ACs added: e3a never opens its source store writable (only the scratch
+copy); the full non-LLM eval leaves the build fingerprint VALID (slow test, 8 min 53 s), so
+`make check` excludes slow tests and `make check-full` (~11 min) is REQUIRED before every merge
+into main and before `ft export`. `make check-full` on 9ae4a44: 512 passed, 4 skipped. Explanation
+evidence (MOVED effect) is done right after WP7b, since lineage failed (in flight, `../ft-moved`).
+`stores/planning` must be rebuilt (the simulation step now writes ALTERS). Review non-blocking
+notes queued for a cleanup round: shrink the 421 KB pair-deltas golden; G0 in-run check is
+self-referential (git diff is the evidence); lost-TP count column format; "interpreted as" wording
+and the read-week decoy decisions in the ADR note; generic fallback store in the fingerprint test.
