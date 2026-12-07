@@ -158,16 +158,25 @@ ORDER BY score DESC LIMIT $k
 
 The vector filter only accepts equality or range predicates (confirmed), so "whole curve known at launch" is a range on `curve_complete` (= `first_sale` + 8 weeks, declared in the index `WITH [p.first_sale, p.launch_price, p.curve_complete]`), which also excludes the new product itself. Price similarity is `|log(launch price ratio)|`, a continuous distance with no band-edge effects; `price_band` is display-only and is not used in ranking or filters (ADR-0005).
 
-**4. Analog search, week 1 (customer graph).** After the first week, products bought by the same early customers are the strongest analogs.
+**4. Analog search, week 1 (customer graph).** After the first week, products bought by the same early customers are the strongest analogs. Week 1 is the ISO week of the new product's first sale; only its buyers in that week count (amended 2026-12-05: the original `first_week <= $launch_week_plus_1` read week-2 buyers, which are inside the scored weeks 2–8). Leakage rules L-a and L-b apply on the analog side; ranking uses a customer cosine so one-customer analogs don't rank at 1.0 (ADR-0010).
 
 ```cypher
-MATCH (n:Product {sku:$new})<-[b:BOUGHT]-(c:Customer)-[b2:BOUGHT]->(p:Product)
-WHERE b.first_week <= $launch_week_plus_1 AND p.first_sale < $launch AND b2.first_week < $launch_week
-WITH p, count(DISTINCT c) AS shared_customers
-MATCH (p)<-[:BOUGHT]-(buyer:Customer)
-WITH p, shared_customers, count(buyer) AS p_customers
-RETURN p.sku, shared_customers, toFloat(shared_customers) / p_customers AS overlap
-ORDER BY overlap DESC LIMIT 20
+MATCH (n:Product {sku: $new})<-[b:BOUGHT]-(c:Customer)
+WHERE b.first_week = $launch_week
+WITH n, collect(c) AS early
+WITH n, early, size(early) AS n_early
+UNWIND early AS c
+MATCH (c)-[b2:BOUGHT]->(p:Product)
+WHERE b2.first_week < $launch_week AND p.curve_complete <= $launch AND p <> n
+WITH p, n_early, count(DISTINCT c) AS shared_customers
+MATCH (p)<-[b3:BOUGHT]-(:Customer)
+WHERE b3.first_week < $launch_week
+WITH p, n_early, shared_customers, count(b3) AS p_customers
+RETURN p.sku AS sku, p.description AS description, shared_customers, p_customers,
+       toFloat(shared_customers) / p_customers AS overlap,
+       toFloat(shared_customers) / sqrt(toFloat(p_customers) * n_early) AS cosine
+ORDER BY cosine DESC, sku
+LIMIT $k
 ```
 
 **5. Graph feature for the model (`theme_momentum`).** Recent sales of sibling products sharing a theme, computed in Cypher and exported with `execute_arrow()` into the training frame. This is how the graph feeds the model, not only explains it.

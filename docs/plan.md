@@ -251,8 +251,14 @@ main after merge, entry in `docs/progress.md`, commit.
 | `explain/history` | sku, week | cycle, value, p10, p90 |
 | `explain/change` | sku, week, c1, c2 | driver, factor, source, changes, overrides |
 | `fva/by_planner` | none | planner, reason, n, mae_model, mae_final, fva |
-| `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, score |
-| `analog/week1` | new, launch, launch_week, launch_week_plus_1, k | sku, description, shared_customers, overlap |
+| `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, price_dist, score |
+| `analog/week1` | new, launch, launch_week, k | sku, description, shared_customers, p_customers, overlap, cosine |
+| `analog/eligible` | launch | sku, first_sale, curve_complete, launch_price, themes |
+| `analog/products` | skus | sku, first_sale, curve_complete, launch_price, themes |
+| `analog/curves` | skus | sku, first_sale, week_iso, week_start, qty |
+| `analog/cold_start_counts` | none | forecasts, based_on, in_cycle, bad_identity |
+| `load/analog/cold_start_forecasts` (write) | rows: id, sku, cycle, target_week, horizon, value, p10, p90 | none |
+| `load/analog/based_on` (write) | rows: id, analog, weight, method, rank | none |
 | `agent/list_cycles` | none | cycle, as_of, model_version |
 | `agent/product` | sku | sku, description, first_sale, launch_price, is_launch |
 | `agent/analogs_by_text` | emb, dims, launch, themes, w_theme, k | sku, description, sim, shared_themes, score |
@@ -265,8 +271,8 @@ main after merge, entry in `docs/progress.md`, commit.
 New queries add a row here in the same commit.
 
 Week ids (amended 2026-12-05, from track C): every week id (`BOUGHT.first_week`, `Cycle` ids,
-`Forecast.cycle`/`target_week`, and the `analog/week1` params `$launch_week` and
-`$launch_week_plus_1`) is a zero-padded ISO week-year string such as `"2011-W05"`, never an int.
+`Forecast.cycle`/`target_week`, and the `analog/week1` param `$launch_week`;
+`$launch_week_plus_1` was dropped 2026-12-05, owner) is a zero-padded ISO week-year string such as `"2011-W05"`, never an int.
 Queries compare week ids as strings; that is valid only because string order equals date order
 for this format (tested in track B, `tests/test_week_ids.py`). `analog/week1` returns
 `description` (agent tools need it).

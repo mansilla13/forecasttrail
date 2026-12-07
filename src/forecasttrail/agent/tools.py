@@ -8,8 +8,8 @@ analog tools add a key lookup (`agent/product`) for the launch date. The agent f
 Column contracts (docs/plan.md §3) are the only thing the tools rely on:
 explain/history -> cycle, value, p10, p90; explain/change -> driver, factor, source, changes,
 overrides; fva/by_planner -> planner, reason, n, mae_model, mae_final, fva; analog/day0 -> sku,
-description, sim, shared_themes, score; analog/week1 -> sku, shared_customers, overlap.
-New queries under queries/agent/ are listed in docs/progress-track-c.md.
+description, sim, shared_themes, score; analog/week1 -> sku, shared_customers, overlap, cosine
+(score = cosine). Queries under queries/agent/ are listed in docs/plan.md §3.
 
 `record_override` is the only write tool and belongs to the override agent only.
 """
@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from typing import Any, Literal
 
 import numpy as np
@@ -319,11 +319,10 @@ def find_analogs(
                 "new": sku,
                 "launch": start,
                 "launch_week": iso_week(start),
-                "launch_week_plus_1": iso_week(start + timedelta(weeks=1)),
                 "k": k,
             }
             rows = run_query(conn, "analog/week1", params)
-            rows = [{**r, "score": r["overlap"]} for r in rows]
+            rows = [{**r, "score": r["cosine"]} for r in rows]  # week1 ranks by cosine
         return AnalogResult(
             mode=mode,
             sku=sku,

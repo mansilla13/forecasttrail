@@ -11,6 +11,7 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP1 ingest | done, reviewed (fail → fix → pass) | 2558959 |
 | WP1.1 rule 7, launch price, curve_complete; retry policy; ADR-0005 | done, reviewed (pass) | 6dc1264 |
 | WP2 base graph + embeddings | done, reviewed (pass) | see git log |
+| WP6 analogs, cold start, E4 (track B) | done, reviewed (fail → fix → pass; fix round re-reviewed pass), merged 7 Dec | see git log |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
@@ -313,7 +314,6 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
 | WP4 re-review (fresh) | ft-track-a | running 5 Dec on a22d725 (fix round committed, rebased on main 9a6b755, `make check` 350 passed with built store) |
-| WP6 forecasting-scientist (fix round) | ft-track-b | resumed 5 Dec: review FAIL on 9e94c86 (missing goldens for analog/curves, products, eligible, cold_start_counts) + nits; plus owner adds: week1 `first_week = $launch_week`, drop launch_week_plus_1, purge gap validation_launch_to 2010-11-04 + test, rerun tuning/build/E4, ADR-0010 purge text; fresh re-review after |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
@@ -340,3 +340,16 @@ Open, carried to WP5 / track B / WP7b:
   orders by `cosine`; switch the tool's score to `cosine` (WP7b).
 - WASM: relate-wasm 1.5.0 has no API to open a `.rl` (only `opfs://` in a browser worker);
   affects the WP8 viewer.
+
+## WP6: analogs, cold-start forecasts, E4 (track B, merged 2026-12-07)
+
+Full track log moved to `docs/progress-archive.md` ("Track B log"). Done: `analog/` (day0 vector
++ theme + log-price score; week1 customer graph, launch-week buyers only, ranked by customer
+cosine), cold-start curves and Forecasts (3,928 `kind: cold_start`, 19,640 BASED_ON, no
+IN_CYCLE), `experiments/e4.py` (test launches only, paired bootstrap), ADR-0010, ADR-0005 "Score
+scale" (curve weights use 2*score - 1 clipped at 0). Owner decisions applied: `launch_week_plus_1`
+dropped (design query 4 and plan §3 amended at merge; agent tool now passes `launch_week` only
+and scores week1 by `cosine`); purge gap (validation launches to 2010-11-04: 459 validation /
+491 test / 214 none). Review: FAIL (missing goldens) → fix round → fresh re-review PASS.
+Tests: `make check` 346 passed with the track B store. E4 numbers live in
+`eval/results/e4.csv` (README takes numbers only from `make eval`).

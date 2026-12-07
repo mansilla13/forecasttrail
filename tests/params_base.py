@@ -18,7 +18,6 @@ PARAMS: dict[str, Any] = {
     "new": "A",
     "launch": date(2011, 3, 1),
     "launch_week": "2011-W09",
-    "launch_week_plus_1": "2011-W10",
     "w_theme": 0.05,
     "w_price": 0.1,
     "k": 10,
