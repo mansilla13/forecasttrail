@@ -248,6 +248,19 @@ main after merge, entry in `docs/progress.md`, commit.
     message naming the valid scope and pointing to `list_scope`, never an empty result; a test for
     each case.
 
+### WP5.3: Week-level lineage (ADR-0022) and explanation evidence
+- **Owner:** forecasting-scientist · **Branch:** wp5-lineage (worktree `../ft-wp5-lineage`) ·
+  time box: reviewed by Tue 8 Dec 12:00 Europe/Madrid, else revert and report as future work.
+- **Contract:** ADR-0022 (pre-registered, committed alone before code): ALTERS edges by diff,
+  driver read windows derived in Cypher, candidate rule with fixed epsilon, two-arm E3a.
+- **Explanation evidence (owner, 2026-12-07):** for each named change, explain output shows its
+  counterfactual effect on that forecast, precomputed at build time and stored on the graph
+  (e.g. `(Change)-[:MOVED {effect}]->(Forecast)`) so explain stays fast. Done in WP5.3 if lineage
+  passes with time left inside the time box, otherwise right after WP7b; the choice is recorded
+  here and in docs/progress.md. If WP5.3 succeeds, both explainer versions stay callable
+  (v1 source-level `explain/change`, v2 week-level `explain/change_lineage`) so the demo can show
+  v1 vs v2 on the same question.
+
 ### WP8: Export, viewer, LLM evals
 - **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b, optional) · **Branch:** main
 - **Outputs:** `stores/forecasttrail.rl` (< 50 MB, counts match); `viewer/`; E3b (local model) in
@@ -278,11 +291,17 @@ main after merge, entry in `docs/progress.md`, commit.
   cycle 2011-W38, simulated christmas_booster override (+20%, FVA −15.1), planner labeled
   simulated on screen. Overrides from another cycle are labeled with their cycle. Recheck both
   shots after WP5.3 merges or is reverted.
+- **WP8 part 2 (owner, 2026-12-07):** generate a viewer screenshot/GIF of SKU 22139's explanation
+  path for the README top.
 
 ### WP9: README, video script, Devpost
 - **Owner:** orchestrator (me), reviewer checks every number traces to `eval/report.md`.
 - **AC:** A fresh clone on a clean machine reaches `make demo` output in < 10 min following only
   the README
+- **README top (owner, 2026-12-07), in this order:** one-line pitch; the viewer screenshot/GIF of
+  SKU 22139's path (from WP8 part 2); three commands; a 4-sentence "30-second tour" using numbers
+  from `eval/report.md`; then the template sections and the results table, including the
+  negative results.
 - **README content decided by the owner (2026-12-07); every number from `eval/report.md`:**
   - E1, E2, FVA exactly as measured; no claim that the model beats simple baselines or that the
     graph improves accuracy. "By construction" labels for the model-change detection and the
