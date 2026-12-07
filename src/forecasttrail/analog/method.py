@@ -22,6 +22,7 @@ it returned (the tuning-isolation test asserts on that log).
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -43,6 +44,8 @@ Mode = Literal["day0", "week1"]
 Method = Literal["analog", "theme_avg", "vector_knn"]
 MODES: tuple[Mode, ...] = ("day0", "week1")
 METHODS: tuple[Method, ...] = ("analog", "theme_avg", "vector_knn")
+THEMES_FORCED = "analog_themes_forced"  # E4 sensitivity method name (ADR-0005, day 0 only)
+SENSITIVITY_LABEL = "sensitivity (pre-committed in ADR-0005; method unchanged)"
 EPS = 1e-9
 ISO_WEEK = re.compile(r"\d{4}-W\d{2}")
 
@@ -419,6 +422,19 @@ def interval_multipliers(
     return out
 
 
+def forced_theme_weight(cfg: AnalogCfg) -> float:
+    """Smallest nonzero value of grid_w_theme (the "themes forced on" weight, ADR-0005)."""
+    nonzero = [w for w in cfg.grid_w_theme if w > 0]
+    if not nonzero:
+        raise ValueError("grid_w_theme has no nonzero value")
+    return float(min(nonzero))
+
+
+def themes_forced_params(params: AnalogParams, cfg: AnalogCfg) -> AnalogParams:
+    """The tuned params with only w_theme replaced (no retuning; `params` is not modified)."""
+    return dataclasses.replace(params, w_theme=forced_theme_weight(cfg))
+
+
 def tune(reader: GraphReader, launches: Sequence[Launch], cfg: AnalogCfg) -> Tuned:
     """Grid search on validation launches only (raises on any other split).
 
@@ -497,9 +513,16 @@ def tune(reader: GraphReader, launches: Sequence[Launch], cfg: AnalogCfg) -> Tun
 
 
 def evaluate(
-    reader: GraphReader, launches: Sequence[Launch], tuned: Tuned, cfg: AnalogCfg
+    reader: GraphReader,
+    launches: Sequence[Launch],
+    tuned: Tuned,
+    cfg: AnalogCfg,
+    sensitivity: AnalogParams | None = None,
 ) -> pd.DataFrame:
-    """Long frame: sku, mode, method, horizon, forecast, actual, p10, p90 (p10/p90 analog only)."""
+    """Long frame: sku, mode, method, horizon, forecast, actual, p10, p90 (p10/p90 analog only).
+
+    With `sensitivity`, day-0 rows of method THEMES_FORCED are added: the day-0 analog curve with
+    those params on the same pools (no p10/p90). The other rows do not depend on it."""
     weeks = cfg.curve_weeks
     if not launches:
         return pd.DataFrame(
@@ -516,13 +539,15 @@ def evaluate(
         actual = reader.curves([lc.sku], weeks)[lc.sku]  # scoring only
         for mode in MODES:
             obs = float(actual[0]) if mode == "week1" else None  # week 1 only
-            curves: dict[Method, np.ndarray] = {
+            curves: dict[str, np.ndarray] = {
                 "analog": pool_curve(pool, tuned.params, mode, obs),
                 "theme_avg": theme_curve(
                     tp, lc.launch, themes.get(lc.sku, frozenset()), obs, tuned.params.shrink
                 ),
                 "vector_knn": pool_curve(pool, tuned.params, "vector", obs),
             }
+            if sensitivity is not None and mode == "day0":
+                curves[THEMES_FORCED] = pool_curve(pool, sensitivity, "day0", None)
             q = tuned.ratio_q[mode]
             for method, fc in curves.items():
                 for h in range(weeks):
@@ -542,6 +567,12 @@ def evaluate(
     return pd.DataFrame(rows)
 
 
+def bootstrap_draws(n: int, cfg: AnalogCfg) -> np.ndarray:
+    """Seeded launch resamples (bootstrap_resamples x n indices), shared by every E4 table."""
+    rng = np.random.default_rng(cfg.bootstrap_seed)
+    return rng.integers(0, n, size=(cfg.bootstrap_resamples, n))
+
+
 def bootstrap_table(long: pd.DataFrame, cfg: AnalogCfg) -> pd.DataFrame:
     """E4 table: per mode and method, pooled WAPE on the weekly curve (scored weeks: day 0 weeks
     1-8, week 1 weeks 2-8), error on the 8-week total (sum |F - A| / sum A over launches) and
@@ -552,8 +583,7 @@ def bootstrap_table(long: pd.DataFrame, cfg: AnalogCfg) -> pd.DataFrame:
     weeks = cfg.curve_weeks
     skus = sorted(long["sku"].unique())
     n = len(skus)
-    rng = np.random.default_rng(cfg.bootstrap_seed)
-    draws = rng.integers(0, n, size=(cfg.bootstrap_resamples, n))
+    draws = bootstrap_draws(n, cfg)
     alpha = (1.0 - cfg.ci_level) / 2.0
     rows: list[dict[str, Any]] = []
     for mode in MODES:
@@ -612,6 +642,58 @@ def bootstrap_table(long: pd.DataFrame, cfg: AnalogCfg) -> pd.DataFrame:
             )
             rows.append(row)
     return pd.DataFrame(rows)
+
+
+def sensitivity_table(long: pd.DataFrame, cfg: AnalogCfg, w_theme_forced: float) -> pd.DataFrame:
+    """E4 "themes forced on" row (pre-committed in ADR-0005): day-0 WAPE (weeks 1..curve_weeks)
+    and 8-week total error of THEMES_FORCED with percentile CIs, and the paired differences
+    (this row - reference) against the full method (`_minus_analog`) and vector-only kNN
+    (`_minus_vector_knn`), on the same resample draws as `bootstrap_table`."""
+    mode: Mode = "day0"
+    sl = eval_weeks(mode, cfg.curve_weeks)
+    skus = sorted(long["sku"].unique())
+    n = len(skus)
+    draws = bootstrap_draws(n, cfg)
+    alpha = (1.0 - cfg.ci_level) / 2.0
+    parts: dict[str, dict[str, np.ndarray]] = {}
+    for method in (THEMES_FORCED, "analog", "vector_knn"):
+        sub = long[(long["mode"] == mode) & (long["method"] == method)]
+        f = sub.pivot(index="sku", columns="horizon", values="forecast").loc[skus].to_numpy()
+        a = sub.pivot(index="sku", columns="horizon", values="actual").loc[skus].to_numpy()
+        parts[method] = {
+            "curve_err": np.abs(f[:, sl] - a[:, sl]).sum(axis=1),
+            "curve_act": np.abs(a[:, sl]).sum(axis=1),
+            "tot_err": np.abs(f.sum(axis=1) - a.sum(axis=1)),
+            "tot_act": a.sum(axis=1),
+        }
+
+    def point(m: str, num: str, den: str) -> float:
+        return float(parts[m][num].sum() / parts[m][den].sum())
+
+    def boot(m: str, num: str, den: str) -> np.ndarray:
+        return parts[m][num][draws].sum(axis=1) / parts[m][den][draws].sum(axis=1)
+
+    row: dict[str, Any] = {
+        "split": TEST,
+        "mode": mode,
+        "method": THEMES_FORCED,
+        "label": SENSITIVITY_LABEL,
+        "scored_weeks": f"{sl.start + 1}-{sl.stop}",
+        "n_launches": n,
+        "w_theme_forced": w_theme_forced,
+    }
+    metrics = (("wape", "curve_err", "curve_act"), ("total_err", "tot_err", "tot_act"))
+    for metric, num, den in metrics:
+        b = boot(THEMES_FORCED, num, den)
+        row[metric] = point(THEMES_FORCED, num, den)
+        row[f"{metric}_lo"] = float(np.quantile(b, alpha))
+        row[f"{metric}_hi"] = float(np.quantile(b, 1 - alpha))
+        for ref in ("analog", "vector_knn"):
+            diff = b - boot(ref, num, den)
+            row[f"{metric}_minus_{ref}"] = row[metric] - point(ref, num, den)
+            row[f"{metric}_minus_{ref}_lo"] = float(np.quantile(diff, alpha))
+            row[f"{metric}_minus_{ref}_hi"] = float(np.quantile(diff, 1 - alpha))
+    return pd.DataFrame([row])
 
 
 def forecast_rows(

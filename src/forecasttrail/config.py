@@ -123,6 +123,17 @@ class AnalogCfg(BaseModel):
     ci_level: float = Field(gt=0, lt=1)
     graph_split: str
     graph_based_on_top: int = Field(ge=1)
+    # E4 sensitivity "themes forced on" (pre-committed in ADR-0005): day-0 analogs with w_theme =
+    # the smallest nonzero value of grid_w_theme, every other tuned value fixed, no retuning.
+    sensitivity_themes_forced: bool = False
+
+    @model_validator(mode="after")
+    def _sensitivity_needs_nonzero_theme_weight(self) -> AnalogCfg:
+        if self.sensitivity_themes_forced and not any(w > 0 for w in self.grid_w_theme):
+            raise ValueError(
+                "analog.sensitivity_themes_forced needs a nonzero value in grid_w_theme"
+            )
+        return self
 
     @model_validator(mode="after")
     def _pool_within_search_limit(self) -> AnalogCfg:

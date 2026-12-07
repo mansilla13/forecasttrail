@@ -82,3 +82,13 @@ committed before the code that computes it).
 - **The method does not change, whatever the row shows.** The tuned values stay as selected on
   validation launches; a better test number for the sensitivity row is not a reason to switch,
   since that would tune on the test set.
+
+**Results note (2026-12-07, after the pre-committed run).** The "themes forced on" row is in
+`eval/results/e4.csv` (method `analog_themes_forced`) and in the E4 section of `eval/report.md`,
+labelled "sensitivity (pre-committed in ADR-0005; method unchanged)"; numbers are only there,
+generated from the CSV. Reading: against the full method, the paired 95 % CIs of both day-0 WAPE
+and 8-week total error include 0 (forcing the theme bonus on changes nothing measurable); against
+vector-only kNN, both CIs stay below 0 (the forced-on row still beats vector-only kNN, as expected
+since it keeps the price penalty). This is consistent with (a): the graph theme bonus adds no
+measurable day-0 accuracy. As committed, the method is unchanged. The run also reproduced the
+other six E4 rows exactly (the row does not touch the tuned values or the main table).

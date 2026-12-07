@@ -219,19 +219,70 @@ def _fva(df: pd.DataFrame) -> list[str]:
 
 
 def _e4(df: pd.DataFrame) -> list[str]:
+    sens_method = "analog_themes_forced"  # ADR-0005 sensitivity row (method unchanged)
+    main = df[df["method"] != sens_method]
+    sens = df[df["method"] == sens_method]
+    r0 = main.iloc[0]
     lines = [
         "## E4: do analogs beat simpler cold-start methods?",
         "",
-        f"Test launches only, weeks {df.iloc[0]['scored_weeks']} (tuned on validation launches). "
+        f"Test launches only, weeks {r0['scored_weeks']} (tuned on validation launches). "
         "CIs: bootstrap over launches.",
         "",
     ]
     rows = [
         [str(r["mode"]), str(r["method"]), str(int(r["n_launches"])), _ci(r, "wape"),
          _ci(r, "total_err")]
-        for _, r in df.iterrows()
+        for _, r in main.iterrows()
     ]  # fmt: skip
-    return lines + _table(["Mode", "Method", "Launches", "WAPE", "8-week total error"], rows)
+    lines += _table(["Mode", "Method", "Launches", "WAPE", "8-week total error"], rows)
+    if "w_theme" not in df.columns:
+        return lines
+    lines += [
+        "",
+        f"Tuned on {r0['tuned_on']}: day 0 w_theme = {_f(r0['w_theme'], 3)}, "
+        f"w_price = {_f(r0['w_price'], 3)}, k = {int(r0['k'])}; vector-only kNN "
+        f"k = {int(r0['k_vector'])}; week 1 mix = {_f(r0['mix'], 2)}, "
+        f"k = {int(r0['k_week1'])}, shrink = {_f(r0['shrink'], 2)} (ADR-0005, ADR-0010).",
+        "",
+    ]
+    if float(r0["w_theme"]) == 0.0 and int(r0["k"]) == int(r0["k_vector"]):
+        lines += [
+            "**Decomposition.** With these values fixed, day-0 analogs and vector-only kNN "
+            "differ only by the launch-price penalty, which changes both which "
+            f"{int(r0['k'])} analogs are chosen and their weights. The theme (graph) bonus got "
+            "zero weight in validation tuning, and the week-1 shrink applies to week 1 only. "
+            "So the day-0 gain over vector-only kNN comes entirely from the price penalty, a "
+            "product property, not a graph relationship.",
+            "",
+        ]
+    if float(r0["mix"]) == 0.0:
+        lines += [
+            "**Negative finding.** Week-1 early-customer overlap (customer graph, design doc "
+            "query 4) added nothing once the week-1 level is rescaled: its tuned weight mix is "
+            f"{_f(r0['mix'], 2)}. Query 4 is kept as an explored option, not a demo feature.",
+            "",
+        ]
+    if not sens.empty:
+        s = sens.iloc[0]
+        lines += [
+            f"**{s['label']}.** Themes forced on: day 0 with w_theme = "
+            f"{_f(s['w_theme_forced'], 3)} (smallest nonzero value of the tuning grid), every "
+            f"other tuned value fixed, no retuning; test launches only, weeks {s['scored_weeks']}."
+            " Differences are this row minus the reference, paired bootstrap over launches "
+            "(same resamples as the table above; negative = more accurate).",
+            "",
+        ]
+        srows = [
+            [str(s["mode"]), str(s["method"]), str(int(s["n_launches"])), _ci(s, m),
+             _ci(s, f"{m}_minus_analog"), _ci(s, f"{m}_minus_vector_knn")]
+            for m in ("wape", "total_err")
+        ]  # fmt: skip
+        for row, name in zip(srows, ("WAPE", "8-week total error"), strict=True):
+            row.insert(3, name)
+        lines += _table(["Mode", "Row", "Launches", "Metric", "Value", "minus full method",
+                         "minus vector-only kNN"], srows)  # fmt: skip
+    return lines
 
 
 def _level(r: pd.Series) -> str:

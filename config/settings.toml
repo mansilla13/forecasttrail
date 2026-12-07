@@ -91,6 +91,7 @@ bootstrap_seed = 2026
 ci_level = 0.95
 graph_split = "test"                       # launches that get cold-start Forecasts in the graph
 graph_based_on_top = 5                     # BASED_ON edges per cold-start Forecast (top analogs)
+sensitivity_themes_forced = true          # E4 row: w_theme = min nonzero grid_w_theme, rest tuned (ADR-0005)
 
 [simulation]
 # WP4: SIMULATED planning events (ground truth for explanations and FVA). ADR-0008.
