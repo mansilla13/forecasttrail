@@ -187,7 +187,8 @@ future work in eval/report.md and the README. This ADR's status then becomes "de
 ## Phase B result (2026-12-07; numbers only in eval/report.md, "E3a, week-level change lineage")
 - Spike: `date +/- duration({weeks: n})` compiles and is exact on relate-db 1.5.0 (pinned in
   tests/test_lineage.py). Path taken: derived windows (option 3); the READS fallback was not used.
-- Gates: G0 (e3a.csv and e3a_decoys.csv byte-identical to the committed files), G1 (exactness
+- Gates: G0 (e3a.csv and e3a_decoys.csv byte-identical to the files in eval/results before
+  the run, which were the committed files at that run), G1 (exactness
   test), G2 and G3 all pass. epsilon, windows, rule and criteria unchanged.
 - S1 **fails** for data_revision (top-1 drop on material changes above 0.10) and holds for
   price_change (no drop). S2 **fails** as worded: the organic check is identical in both arms,
@@ -196,12 +197,20 @@ future work in eval/report.md and the README. This ADR's status then becomes "de
   that SKU's own data_revision (W35) above the bump through `sku_age`; the new arm does not list
   the revision, so the bump becomes top-1.
 - Every lost material true positive is "carried only by a driver that does not read the altered
-  weeks": mostly `sku_age`, once `lag_52`, once `theme_momentum`. Contrary to section 2, the
-  `moved` filter does not exclude `sku_age`: `moved` is also true when the driver is in only
-  one of the two forecasts' stored top-k (feature value unknown on one side), so the source-level
-  arm attributed revisions to `sku_age` deltas. These were coincidental source matches.
+  weeks": mostly `sku_age`, once `lag_52`, once `theme_momentum`.
+- **Erratum** (to section 2, `sku_age`): contrary to section 2, the `moved` filter does not
+  exclude `sku_age`: `moved` is also true when the driver is in only one of the two forecasts'
+  stored top-k (feature value unknown on one side), so the source-level arm attributed revisions
+  to `sku_age` deltas. These are interpreted as coincidental source matches (tree-model
+  interactions spread a change's SHAP effect into drivers that do not read the changed weeks);
+  this interpretation is not itself measured.
+- Read-week decoy decisions (section 1 diagnostic, made in implementation): one decoy per
+  distinct SKU; the model_bump transition is excluded from the population; scored only on pairs
+  of the decoy's transition with a read driver |delta shap| > epsilon; written into their own
+  scratch copy of the store (separate from the ADR-0020 decoys); seed from config
+  (`eval.e3a_readweek_decoy_seed`).
 - Consequence (section 4): no retuning. `explain/change` stays the explainer for the agent tool,
   the viewer and `forecasttrail.explain`; week-level lineage is reported as a measured trade-off
   (decoy false attribution falls to 0 by construction, read-week decoys fall but stay high, and
-  some material revisions lose their only, coincidental, attribution). Any change to the rule or
+  some material revisions lose their only attribution, interpreted as coincidental). Any change to the rule or
   criteria needs a new ADR and is post hoc.

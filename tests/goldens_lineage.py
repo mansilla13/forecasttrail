@@ -52,6 +52,13 @@ CASES: dict[str, tuple[str, dict[str, Any]]] = {
 }
 
 
+# name -> SKUs whose rows the golden keeps (the query has no SKU filter; its full output is a few
+# hundred KB). The SKUs of the explain/change_lineage cases above.
+GOLDEN_SKUS: dict[str, tuple[str, ...]] = {
+    "lineage_pair_driver_deltas_W30_W31": ("15056BL", "20961", "22079", "85123A"),
+}
+
+
 def _plain(v: Any) -> Any:
     if isinstance(v, float):
         return round(v, 6)
@@ -65,7 +72,12 @@ def _plain(v: Any) -> Any:
 def compute(conn: relate.Connection, name: str) -> dict[str, Any]:
     query, params = CASES[name]
     rows = [{k: _plain(v) for k, v in r.items()} for r in run_query(conn, query, params)]
-    return {"query": query, "params": params, "total": len(rows), "rows": rows}
+    out: dict[str, Any] = {"query": query, "params": params, "total": len(rows)}
+    skus = GOLDEN_SKUS.get(name)
+    if skus is not None:
+        rows = [r for r in rows if r.get("sku") in skus]
+        out["skus"] = list(skus)
+    return {**out, "rows": rows}
 
 
 def golden_path(name: str) -> Path:

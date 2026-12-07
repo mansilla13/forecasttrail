@@ -5,8 +5,8 @@ built store with a valid clean-build record, with results and report written to 
 over eval/results or eval/report.md), then checks that the build record is still valid:
 `clean_build_problems` hashes the store's data files, so any write by an experiment fails it.
 
-Store: the working store (FT_STORE or settings), else the WP5.3 working store
-`<tmp_stores>/lineage`, and only if it has a valid record; skipped otherwise. No build record is
+Store: the working store only (FT_STORE or settings), and only if it has a valid record; skipped
+otherwise (e.g. `FT_STORE=stores/tmp/<track> make check-full` on a worktree). No build record is
 ever created here. Marked `slow` (the full eval takes minutes): `make check-full` runs it,
 `make check` does not.
 """
@@ -25,15 +25,13 @@ from forecasttrail.graph.build_record import clean_build_problems
 from forecasttrail.steps import BUILD_STEPS, EXPERIMENTS, EvalContext, result_path, write_report
 
 CFG = get_config()
-FALLBACK_STORE = "lineage"  # stores/tmp/lineage: the WP5.3 phase B working store
 
 
 def _valid_store() -> Path:
-    steps = BUILD_STEPS.names
-    for store in (CFG.paths.working_store, CFG.paths.tmp_stores / FALLBACK_STORE):
-        if (store / "manifest.json").is_file() and not clean_build_problems(store, steps):
-            return store
-    pytest.skip("no built store with a valid clean-build record (run `ft build --force`)")
+    store = CFG.paths.working_store
+    if (store / "manifest.json").is_file() and not clean_build_problems(store, BUILD_STEPS.names):
+        return store
+    pytest.skip(f"no valid clean-build record for the working store {store} (set FT_STORE)")
 
 
 @pytest.mark.slow

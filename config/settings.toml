@@ -142,6 +142,9 @@ e3a_decoy_revision_offset = 24             # decoy revision week = last known we
 # last known week L of their cycle (read by lag_1, rolling_4, rolling_12). Diagnostic, no threshold.
 e3a_readweek_decoys = 50
 e3a_readweek_decoy_seed = 2029
+# ADR-0022 section 4, pre-registered (never tuned): S1 passes when the material top-1 share drops
+# by at most this (old - new) for data_revision and price_change.
+e3a_lineage_s1_max_drop = 0.10
 
 [explain]
 # ADR-0022 week-level lineage (explain/change_lineage $eps), pre-registered, never tuned on E3a:

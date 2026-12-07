@@ -6,11 +6,17 @@ one section per experiment whose result CSV exists (E1, E2, E3a, FVA, E4).
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from forecasttrail.config import get_config
+from forecasttrail.experiments.e3a_lineage import differing_pairs
+from forecasttrail.forecast.features import ORIGIN, driver_reads
 
 
 def _f(x: object, nd: int = 3) -> str:
@@ -205,9 +211,92 @@ def _arms(r: pd.Series, m: str) -> list[str]:
     return [_ci(r, f"{m}_old"), _ci(r, f"{m}_new"), _ci(r, f"{m}_diff")]
 
 
-def _e3a_lineage(df: pd.DataFrame) -> list[str]:
+def _last_week_readers() -> str:
+    """The qty drivers that read the last known week L at every horizon (features.driver_reads):
+    the drivers a read-week decoy's claimed week reaches."""
+    names = [n for n, d in driver_reads(get_config().model).items()
+             if n != "price" and d.read_anchor == ORIGIN and d.contains(0, 0)]  # fmt: skip
+    return ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else "".join(names)
+
+
+def _carriers(rows: pd.DataFrame) -> Counter[str]:
+    counts: Counter[str] = Counter()
+    for text in rows["pairs"]:
+        if isinstance(text, str):
+            counts.update(m.group(1) for m in re.finditer(r"\(([^()]*)\)(?:;|$)", text))
+    return counts
+
+
+def _lost_carriers(lost: pd.DataFrame) -> list[str]:
+    """Lost material true positives counted by the old arm's carrying driver, parsed from the
+    'pairs' text ('change week (driver)' per pair) of the 'lost' rows."""
+    total = int(sum(int(float(v)) for v in lost["value"]))
+    if total == 0:
+        return []
+    counts = _carriers(lost)
+    by = ", ".join(f"{k} {v}" for k, v in counts.most_common())
+    no_reader = lost.loc[lost["reason"].astype(str) == "no_reader"]
+    n_nr = int(sum(int(float(v)) for v in no_reader["value"]))
+    lead = (
+        f"all {total} via drivers that do not read the changed weeks"
+        if n_nr == total
+        else f"{total} pairs ({n_nr} via drivers that do not read the changed weeks)"
+    )
+    lines = [f"Lost material true positives by the old arm's carrying driver: {lead} ({by})."]
+    if n_nr:
+        names = ", ".join(_carriers(no_reader))
+        lines += [
+            "",
+            "*Interpretation (not a measured result):* tree-model interactions spread a "
+            "change's SHAP effect into features that do not read the changed weeks (here "
+            f"{names}), so source-level matching credited the change through them; week-level "
+            "lineage does not.",
+        ]
+    return lines
+
+
+def _bump_s2(df: pd.DataFrame, cases: pd.DataFrame | None) -> list[str]:
+    """One line explaining the model_bump S2 mismatches from e3a_lineage_cases.csv."""
+    if cases is None:
+        return []
+    diff = differing_pairs(cases, "model_bump")
+    n_all = int((cases["group"] == "model_bump").sum())
+    notes = df.loc[df["section"] == "note"].set_index("name")["value"]
+    carry = [notes.get(f"model_bump pairs whose base_value row carries the bump ({a})")
+             for a in ("old", "new")]  # fmt: skip
+    parts = []
+    for _, r in diff.iterrows():
+        c1, c2 = str(r["c1"]), str(r["c2"])
+        (y1, _), (y2, w2) = c1.split("-", 1), c2.split("-", 1)
+        c2s = w2 if y1 == y2 else c2
+        own = cases.loc[(cases["description"] == r["first_cause_old"])]
+        who = "another change"
+        if not own.empty:
+            o = own.iloc[0]
+            mine = "own " if str(o["sku"]) == str(r["sku"]) else ""
+            who = f"the SKU's {mine}{str(o['change_id']).split(':')[1]} {o['kind']}"
+        new = ("the new arm does not name it (the bump is its only cause), so the bump becomes "
+               "top-1" if str(r["top1_new"]) == "True" and int(r["n_causes_new"]) == 1
+               else f"the new arm ranks {r['first_driver_new']} first")  # fmt: skip
+        parts.append(f"(SKU {r['sku']}, {c1} → {c2s}, target {r['week']}): the old arm ranked "
+                     f"{who} first (via {r['first_driver_old']}); {new}")  # fmt: skip
+    head = f"S2 model_bump: {len(diff)} of {n_all} model_bump pairs "
+    head += "differ" if len(diff) != 1 else "differs"
+    line = head + (" " + "; ".join(parts) if parts else "")
+    if all(v is not None and not pd.isna(v) for v in carry):
+        same = int(float(carry[0])) == int(float(carry[1]))
+        line += "; the base_value row carries the bump in " + (
+            f"{_v(carry[0])}/{n_all} pairs in both arms"
+            if same
+            else f"{_v(carry[0])}/{n_all} (old) and {_v(carry[1])}/{n_all} (new) pairs"
+        )
+    return ["", line + "."]
+
+
+def _e3a_lineage(df: pd.DataFrame, cases: pd.DataFrame | None = None) -> list[str]:
     """E3a, both arms (ADR-0022): source-level explain/change (old) vs week-level
-    explain/change_lineage (new) on the same pairs, paired difference new - old."""
+    explain/change_lineage (new) on the same pairs, paired difference new - old. `cases` is
+    e3a_lineage_cases.csv (for the S2 model_bump explanation), when present."""
     r0 = df.iloc[0]
     level = _level(r0)
     cmp_ = df.loc[df["section"] == "compare"]
@@ -226,7 +315,11 @@ def _e3a_lineage(df: pd.DataFrame) -> list[str]:
         "",
         "G1 (exactness of the read windows) is a test (`tests/test_lineage.py`), not a number. "
         "G3 is 0 **by construction**: an ADR-0020 revision decoy claims a week no feature reads "
-        "and a +0% price decoy alters no week, so neither can match a read window.",
+        "and a +0% price decoy alters no week, so neither can match a read window. "
+        "G0 compares the source-level arm's e3a.csv and e3a_decoys.csv, byte for byte, with the "
+        "files that were in the results directory when `ft eval e3a` started (the committed "
+        "files on a clean checkout); it does not compare with git, so a second run in the same "
+        "directory checks only that the run reproduces the first.",
         "",
     ]
     gates = df.loc[df["section"].isin(["gate", "criterion"])]
@@ -246,6 +339,8 @@ def _e3a_lineage(df: pd.DataFrame) -> list[str]:
             else "All success criteria hold."
         ),
     ]
+    if crit.loc[crit["name"].str.startswith("S2: model_bump"), "value"].astype(float).sum() > 0:
+        out += _bump_s2(df, cases)
     sections = [
         ("raw", "Raw (unstratified)", ["top1", "top3", "via_expected"]),
         ("stratified", f"Stratified by counterfactual effect (|effect| > "
@@ -273,8 +368,8 @@ def _e3a_lineage(df: pd.DataFrame) -> list[str]:
                 f"{int(r0['readweek_decoys'])} seeded `data_revision` decoys (of "
                 f"{int(r0['readweek_population'])} eligible SKU x cycle transitions with no real "
                 "change, a read driver with |delta shap| > epsilon and units > 0 in the claimed "
-                "week) claim the last known week of their cycle, which lag_1, rolling_4 and "
-                "rolling_12 read. They are never applied to any data. Lineage can only check that "
+                f"week) claim the last known week of their cycle, which {_last_week_readers()} "
+                "read. They are never applied to any data. Lineage can only check that "
                 "a logged change claims a week a moving driver reads, not that the data really "
                 "changed: explanations are only as reliable as the change log. "
                 f"{int(r0['readweek_decoys_without_edge'])} of them got no ALTERS edge (delta "
@@ -299,10 +394,12 @@ def _e3a_lineage(df: pd.DataFrame) -> list[str]:
     ]
     out += _table(
         ["Kind and reason", "Pairs", "Changes", "Pairs (change, week)"],
-        [[str(r["name"]), _f(r["value"]), _f(r.get("units"), 0),
+        [[str(r["name"]), _v(r["value"]), _f(r.get("units"), 0),
           str(r["pairs"]) if isinstance(r.get("pairs"), str) else ""]
          for _, r in lost.iterrows()],
     )  # fmt: skip
+    carriers = _lost_carriers(lost) if not lost.empty else []
+    out += ["", *carriers] if carriers else []
     notes = df.loc[df["section"] == "note"]
     out += [""] + [f"- {r['name']}: {_v(r['value'])}" for _, r in notes.iterrows()]
     out += [
@@ -439,7 +536,10 @@ def _horizons(df: pd.DataFrame) -> str:
     return f"{hs[0]}-{hs[-1]}" if hs else "-"
 
 
-RENDERERS: dict[str, Callable[[pd.DataFrame], list[str]]] = {
+# Extra result CSVs a renderer reads (keyword argument -> file stem), when present.
+COMPANIONS: dict[str, dict[str, str]] = {"e3a_lineage": {"cases": "e3a_lineage_cases"}}
+
+RENDERERS: dict[str, Callable[..., list[str]]] = {
     "e1": _e1,
     "e2": _e2,
     "e3a": _e3a,
@@ -459,8 +559,11 @@ def sections(results_dir: Path) -> list[str]:
         df = pd.read_csv(path)
         if df.empty:
             continue
+        extra = {k: pd.read_csv(results_dir / f"{stem}.csv")
+                 for k, stem in COMPANIONS.get(name, {}).items()
+                 if (results_dir / f"{stem}.csv").is_file()}  # fmt: skip
         try:
-            out += ["", *render(df)]
+            out += ["", *render(df, **extra)]
         except KeyError as err:  # a CSV that is not this experiment's table (e.g. a test stub)
             out += ["", f"## {name}", "", f"(not rendered: column {err} missing)"]
     return out

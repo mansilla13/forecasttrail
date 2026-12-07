@@ -616,8 +616,10 @@ def _write_source_files(
 
 
 def g0_rows(run: LineageRun, results: Path) -> list[dict[str, object]]:
-    """G0: the source-level arm reproduces the previous e3a.csv and e3a_decoys.csv byte for byte
-    (not checked when there was no previous file, e.g. a fresh results directory)."""
+    """G0: the source-level arm reproduces, byte for byte, the e3a.csv and e3a_decoys.csv that
+    were in the results directory when this run started (the committed files on a clean checkout;
+    not compared with git, so after one run it checks run-to-run reproducibility only). Not
+    checked when there was no previous file, e.g. a fresh results directory."""
     now = {"e3a": run.table.to_csv(index=False),
            "e3a_decoys": (results / "e3a_decoys.csv").read_text(encoding="utf-8")}  # fmt: skip
     rows: list[dict[str, object]] = []
@@ -736,9 +738,10 @@ def lineage_table(
         r = compare.loc[(compare["table"] == "stratified") & (compare["group"] == kind)
                         & (compare["stratum"] == f"|effect| > {thr:g}")].iloc[0]  # fmt: skip
         drop = float(r["top1_old"]) - float(r["top1_new"])
+        lim = ev.e3a_lineage_s1_max_drop
         rows.append({"section": "criterion",
-                     "name": f"S1: {kind} material top-1 drop (old - new) <= 0.10",
-                     "value": drop, "passed": drop <= 0.10 + 1e-12})  # fmt: skip
+                     "name": f"S1: {kind} material top-1 drop (old - new) <= {lim:.2f}",
+                     "value": drop, "passed": drop <= lim + 1e-12})  # fmt: skip
     for group, n_diff in bump_and_organic_identical(both).items():
         rows.append({"section": "criterion", "name": f"S2: {group} pairs identical in both arms",
                      "value": n_diff, "passed": n_diff == 0})  # fmt: skip

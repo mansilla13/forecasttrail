@@ -114,7 +114,7 @@ Both arms score the same pairs with the same seeds, decoys and counterfactual ef
 
 ### Gates (a failure is an implementation bug)
 
-G1 (exactness of the read windows) is a test (`tests/test_lineage.py`), not a number. G3 is 0 **by construction**: an ADR-0020 revision decoy claims a week no feature reads and a +0% price decoy alters no week, so neither can match a read window.
+G1 (exactness of the read windows) is a test (`tests/test_lineage.py`), not a number. G3 is 0 **by construction**: an ADR-0020 revision decoy claims a week no feature reads and a +0% price decoy alters no week, so neither can match a read window. G0 compares the source-level arm's e3a.csv and e3a_decoys.csv, byte for byte, with the files that were in the results directory when `ft eval e3a` started (the committed files on a clean checkout); it does not compare with git, so a second run in the same directory checks only that the run reproduces the first.
 
 | Check | Value | Passed |
 | --- | --- | --- |
@@ -136,6 +136,8 @@ G1 (exactness of the read windows) is a test (`tests/test_lineage.py`), not a nu
 | S2: organic pairs identical in both arms | 0 | True |
 
 Values: G0/G2/S2 count mismatches (0 = none), G3 is a rate, S1 a drop in top-1 share. **Failed criteria (ADR-0022 section 4: no retuning; the agent tool, viewer and `forecasttrail.explain` keep `explain/change`):** S1: data_revision material top-1 drop (old - new) <= 0.10; S2: model_bump pairs identical in both arms.
+
+S2 model_bump: 1 of 900 model_bump pairs differs (SKU 21902, 2011-W34 → W35, target 2011-W37): the old arm ranked the SKU's own 2011-W35 data_revision first (via sku_age); the new arm does not name it (the bump is its only cause), so the bump becomes top-1; the base_value row carries the bump in 900/900 pairs in both arms.
 
 ### Raw (unstratified)
 
@@ -190,12 +192,16 @@ Pairs with |effect| above the threshold that the old arm named top-1 and the new
 
 | Kind and reason | Pairs | Changes | Pairs (change, week) |
 | --- | --- | --- | --- |
-| data_revision: carried only by a driver that does not read the altered weeks (no reading driver in the top 3) | 10.000 | 6 | chg:2011-W31:data_revision:47590B 2011-W32 (sku_age); chg:2011-W31:data_revision:47590B 2011-W33 (sku_age); chg:2011-W31:data_revision:47590B 2011-W34 (sku_age); chg:2011-W34:data_revision:21877 2011-W35 (lag_52); chg:2011-W35:data_revision:21902 2011-W37 (sku_age); chg:2011-W36:data_revision:21577 2011-W39 (sku_age); chg:2011-W37:data_revision:21916 2011-W40 (sku_age); chg:2011-W38:data_revision:21544 2011-W39 (sku_age); chg:2011-W38:data_revision:21544 2011-W40 (sku_age); chg:2011-W38:data_revision:21544 2011-W41 (theme_momentum) |
-| data_revision: reading driver in the top 3 but \|delta shap\| <= epsilon | 0.000 | 0 |  |
-| data_revision: named, but ranked below another cause | 0.000 | 0 |  |
-| price_change: carried only by a driver that does not read the altered weeks (no reading driver in the top 3) | 0.000 | 0 |  |
-| price_change: reading driver in the top 3 but \|delta shap\| <= epsilon | 0.000 | 0 |  |
-| price_change: named, but ranked below another cause | 0.000 | 0 |  |
+| data_revision: carried only by a driver that does not read the altered weeks (no reading driver in the top 3) | 10 | 6 | chg:2011-W31:data_revision:47590B 2011-W32 (sku_age); chg:2011-W31:data_revision:47590B 2011-W33 (sku_age); chg:2011-W31:data_revision:47590B 2011-W34 (sku_age); chg:2011-W34:data_revision:21877 2011-W35 (lag_52); chg:2011-W35:data_revision:21902 2011-W37 (sku_age); chg:2011-W36:data_revision:21577 2011-W39 (sku_age); chg:2011-W37:data_revision:21916 2011-W40 (sku_age); chg:2011-W38:data_revision:21544 2011-W39 (sku_age); chg:2011-W38:data_revision:21544 2011-W40 (sku_age); chg:2011-W38:data_revision:21544 2011-W41 (theme_momentum) |
+| data_revision: reading driver in the top 3 but \|delta shap\| <= epsilon | 0 | 0 |  |
+| data_revision: named, but ranked below another cause | 0 | 0 |  |
+| price_change: carried only by a driver that does not read the altered weeks (no reading driver in the top 3) | 0 | 0 |  |
+| price_change: reading driver in the top 3 but \|delta shap\| <= epsilon | 0 | 0 |  |
+| price_change: named, but ranked below another cause | 0 | 0 |  |
+
+Lost material true positives by the old arm's carrying driver: all 10 via drivers that do not read the changed weeks (sku_age 8, lag_52 1, theme_momentum 1).
+
+*Interpretation (not a measured result):* tree-model interactions spread a change's SHAP effect into features that do not read the changed weeks (here sku_age, lag_52, theme_momentum), so source-level matching credited the change through them; week-level lineage does not.
 
 - zero-effect price pairs named top-1 (week-level): 4
 - model_bump pairs whose base_value row carries the bump (old): 900

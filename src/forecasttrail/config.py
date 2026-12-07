@@ -191,6 +191,7 @@ class EvalCfg(BaseModel):
     e3a_decoy_revision_offset: int = Field(ge=1)
     e3a_readweek_decoys: int = Field(ge=1)
     e3a_readweek_decoy_seed: int
+    e3a_lineage_s1_max_drop: float = Field(ge=0, lt=1)
 
 
 class ExplainCfg(BaseModel):

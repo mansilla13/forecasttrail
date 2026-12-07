@@ -486,3 +486,19 @@ the explained forecast itself needs per-cycle refits (build cost). Non-blocking 
 evidence keys untested in test_export; the wide-window built-store test can skip silently if the
 seed changes; no query-level test with joint_with > 0. The committed `.rl` and `viewer/data` predate
 MOVED: regenerate from one clean rebuild (`make build`, `make export`, `make export-json`).
+
+## WP5.3 report and cleanup round (2026-12-07, branch wp53-cleanup)
+
+Owner decision: WP5.3 accepted as pre-registered; v1 stays the default; the report keeps both arms.
+Report/code/test/doc only; eval/results CSVs unchanged (no `ft build`, no `ft eval`). report.py now
+derives from the CSVs: the lost-TP count by old-arm carrying driver (parsed from the lost rows'
+pair text), a sentence labelled "Interpretation (not a measured result)", a one-line S2 model_bump
+explanation (from e3a_lineage_cases.csv via `e3a_lineage.differing_pairs`, the S2 definition), the
+G0 wording (compares with the files in the results dir at run start; not with git; no git test,
+as main moves), integer "Pairs" in the lost table, and the read-week readers from
+`features.driver_reads`. S1 limit moved to `eval.e3a_lineage_s1_max_drop = 0.10` (ADR-0022 §4,
+same value, same CSV text). Pair-deltas golden restricted to the 4 SKUs of the lineage cases
+(`GOLDEN_SKUS` in tests/goldens_lineage.py; `total` still counts all rows); the query is unchanged.
+Fingerprint test uses only the working store (FT_STORE / settings). ADR-0022 phase-B note: sku_age
+paragraph titled "Erratum" with "interpreted as" wording, read-week decoy decisions recorded;
+pre-registered text and status unchanged. New tests: tests/test_report_lineage.py.

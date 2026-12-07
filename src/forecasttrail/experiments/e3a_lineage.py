@@ -245,18 +245,24 @@ def carriers(rows: Sequence[Mapping[str, object]], description: str) -> list[str
     return [str(r["driver"]) for r in rows if description in change_descriptions(r)]
 
 
+S2_COLUMNS = ("top1", "top3", "n_causes", "model_cause", "first_cause", "first_driver")
+
+
+def differing_pairs(cases: pd.DataFrame, group: str) -> pd.DataFrame:
+    """The pairs of `group` that do not score identically in both arms (S2: top-1, top-3,
+    causes, base_value cause, first cause and its driver)."""
+    sub = cases.loc[cases["group"] == group]
+    differ = np.zeros(len(sub), dtype=bool)
+    for c in S2_COLUMNS:
+        a, b = sub[f"{c}_old"].astype(str), sub[f"{c}_new"].astype(str)
+        differ |= a.to_numpy() != b.to_numpy()
+    return sub.loc[differ]
+
+
 def bump_and_organic_identical(cases: pd.DataFrame) -> dict[str, int]:
     """S2: per group (model_bump, organic), the number of pairs that do not score identically
-    in both arms (top-1, top-3, causes, base_value cause, first cause and its driver)."""
-    out = {}
-    for group in ("model_bump", "organic"):
-        sub = cases.loc[cases["group"] == group]
-        differ = np.zeros(len(sub), dtype=bool)
-        for c in ("top1", "top3", "n_causes", "model_cause", "first_cause", "first_driver"):
-            a, b = sub[f"{c}_old"].astype(str), sub[f"{c}_new"].astype(str)
-            differ |= a.to_numpy() != b.to_numpy()
-        out[group] = int(differ.sum())
-    return out
+    in both arms (see `differing_pairs`)."""
+    return {group: len(differing_pairs(cases, group)) for group in ("model_bump", "organic")}
 
 
 def g2_rows(
