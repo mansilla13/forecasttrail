@@ -32,7 +32,7 @@ SEAM  (orchestrator, ~1 h): freeze schema, query column contracts, CLI/eval regi
 WP7b integration: tools on the real store, planner + override agents, recorded replay,
   │                two-writer demo via `relate serve`
   │
-WP8 export (.rl) + viewer + LLM evals (E3b/c, needs key)
+WP8 export (.rl) + viewer (+ E3b with the local model if time allows; E3c dropped)
   │
 WP9 README (numbers from `make eval`), video script, Devpost
 ```
@@ -55,7 +55,8 @@ Corrections to the initial view:
    columns in §3; WP5 may change a query's body but not its columns without telling the
    orchestrator.
 5. **E3 splits:** E3a (Cypher-only) needs WP4 ground truth + WP5 queries (Track A). E3b/E3c
-   need the agent (WP7b) and an API key, so they move to WP8.
+   need the agent (WP7b), so they move to WP8. Owner 2026-12-07: no API key; E3b runs with the
+   local model only if time allows after the must-haves; E3c is dropped.
 6. **FVA** needs WP4 personas and WP5's `fva/by_planner` query: Track A, WP5.
 
 ## 2. Work packages
@@ -210,12 +211,13 @@ main after merge, entry in `docs/progress.md`, commit.
 
 ### WP7b: Agent integration
 - **Owner:** agent-engineer · **Branch:** main (after A, B, C merged)
-- **Outputs:** PydanticAI planner + override agent; recorded sessions in `runs/replay/`;
-  `make demo` (no key); `make writers` two-writer demo through `relate serve`.
+- **Outputs:** PydanticAI planner + override agent; `make demo` (no key, no LLM);
+  `make writers` two-writer demo through `relate serve`; `forecasttrail-mcp` as the primary
+  AI-agent path.
 - **AC (WP7, covers 7a + 7b):** `make demo` works with no key; two-writer invariant test passes;
   MCP config snippet tested in Claude Desktop or Claude Code
 - **Proving test:** `make demo` exits 0 without key; `@cli` test for two writers via Bolt;
-  `@llm` smoke test (run only with my OK).
+  MCP server starts and lists its tools.
 - **Added ACs (owner, 2026-12-05, after the WP7a merge):**
   - `run_cypher` is provably read-only: it always runs on a `read_only=True` connection (the
     planner agent and MCP server get a read-only GraphWorker), and a test shows that `CREATE`,
@@ -223,12 +225,25 @@ main after merge, entry in `docs/progress.md`, commit.
     leave the store unchanged (node/relationship counts and a property checksum before = after).
   - WP7a re-review notes: the `timeout_s` clamp has a test (a value above the setting runs with
     the setting); `row_cap` / `timeout_s` <= 0 are rejected with a clear error.
+- **Scope change (owner, 2026-12-07: no API key, none will be bought):**
+  1. `make demo` uses no LLM: it runs the Cypher-only explainer, FVA and the cold-start forecast
+     through the planner tools and prints the answers. No replay recordings; no recording command.
+  2. The planner agent's default provider is an OpenAI-compatible local endpoint (Ollama, e.g.
+     `qwen2.5:7b`, configured in settings.toml); Anthropic/OpenAI are optional providers via `.env`
+     for judges with keys. Tests use the stubbed model; nothing in `make check` needs a model or the
+     network.
+  3. `forecasttrail-mcp` is the primary "AI agent" path: README documents
+     `claude mcp add forecasttrail -- uv run forecasttrail-mcp` (Claude Code) plus a Claude Desktop
+     config snippet. The video uses Claude Code as the MCP client.
+  4. E3b with the local model only if time allows after the must-haves; E3c dropped.
+  5. The explain tool is switched to `explain/change_lineage` only if WP5.3 passes (separate commit).
 
 ### WP8: Export, viewer, LLM evals
-- **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b/c) · **Branch:** main
-- **Outputs:** `stores/forecasttrail.rl` (< 50 MB, counts match); `viewer/`; E3b/E3c in report;
+- **Owners:** graph-engineer (export, viewer) + agent-engineer (E3b, optional) · **Branch:** main
+- **Outputs:** `stores/forecasttrail.rl` (< 50 MB, counts match); `viewer/`; E3b (local model) in
+  the report only if time allows (E3c dropped);
   `store`-marked tests enabled in CI.
-- **AC:** Viewer opens the committed store (or JSON fallback); E3 table complete
+- **AC:** Viewer opens the committed store (or JSON fallback); E3 table has E3a (E3b if run)
 - **Proving test:** `pytest -m store` against the `.rl`; size check; viewer smoke test.
 - **Store-size decision (owner, 2026-12-05):** the committed `.rl` keeps `Product.desc_emb` so it
   is self-contained (MCP and the viewer can run analog search on it). Re-measure after the WP3
@@ -273,6 +288,15 @@ main after merge, entry in `docs/progress.md`, commit.
     is explanation, lineage and override evaluation (E3, FVA), and leakage-safe retrieval."
   - The committed store is lean (list the 6 dropped properties); `make build` produces the full
     store.
+  - Day-0 sensitivity (from `eval/report.md` E4, pre-committed in ADR-0005): forcing the theme
+    (graph) bonus on at the smallest nonzero grid weight changes nothing measurable against the
+    tuned method (both CIs include 0) and still beats vector-only search because the price penalty
+    stays; the method is unchanged.
+  - Rules §4 statement: the planner agent's default provider is a local OpenAI-compatible model
+    (Ollama, `qwen2.5:7b`); judges with keys can pick Anthropic or OpenAI and enter the key in
+    `.env` (see `.env.example`); `make demo` needs no key and no LLM. The primary AI-agent path is
+    `forecasttrail-mcp` with Claude Code (`claude mcp add forecasttrail -- uv run forecasttrail-mcp`)
+    or Claude Desktop (config snippet).
 - **Stretch after WP7b:** split-conformal scaling of p10/p90 fitted on validation launches only,
   coverage reported on test launches.
 - **Proving test:** fresh-clone run timed; a script that checks every number in the README Results section appears in
@@ -365,7 +389,7 @@ Analog queries keep `$k` from settings.toml (the doc's fixed LIMIT 10/20 were sh
 | Sun 6 | merge C | WP3 → WP4 | WP6 | WP7a review/merge |
 | Mon 7 | merge B | WP5 (queries, E1, E2, E3a, FVA) | WP6 review/merge | |
 | Tue 8 | merge A; WP7b (planner, override agent, replay, two writers, MCP) | | | |
-| Wed 9 | WP8 (export, viewer, E3b/c) | | | |
+| Wed 9 | WP8 (export, viewer; E3b with the local model if time allows) | | | |
 | Thu 10 | WP9, fresh-clone test, **submit** | | | |
 
 Design doc days for comparison: WP1+WP2 Fri 4, WP3+WP4 Sat 5, WP5 Sun 6, WP6 Mon 7, WP7 Tue 8,

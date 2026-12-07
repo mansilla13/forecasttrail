@@ -11,7 +11,7 @@ We build one entry: **ForecastTrail**, a planning graph where every forecast exp
 - **Data:** Online Retail II (UCI, CC BY 4.0): real transactions from a UK gift-ware wholesaler, Dec 2009 to Dec 2011, with product descriptions and anonymized customers.
 - **Scope:** one submission (the rules allow one entry per person). The Beer Game and SupplyGraph benchmark are out of scope; SupplyGraph can stay as an optional, uncommitted benchmark.
 - **Deadline:** Fri 11 Dec, 6 PM PST = Sat 12 Dec, 03:00 Madrid. Target submission: Thu 10 Dec.
-- **What a judge experiences:** `git clone` → `make demo` → in under 5 minutes they see an explained forecast change, an FVA table and a cold-start forecast, with no API key (recorded agent replay). The committed `stores/forecasttrail.rl` can be opened directly or in the browser viewer.
+- **What a judge experiences:** `git clone` → `make demo` → in under 5 minutes they see an explained forecast change, an FVA table and a cold-start forecast, with no API key and no LLM (the demo calls the planner tools directly; owner decision 2026-12-07). The committed `stores/forecasttrail.rl` can be opened directly or in the browser viewer.
 
 **Build split:** this doc is the design. Implementation is done in Claude Code, one work package at a time (see the plan section); each package has acceptance criteria Claude Code can test against.
 
@@ -243,7 +243,7 @@ Every claim in the README is backed by one of four experiments, each with a base
 | --- | --- | --- | --- | --- | --- |
 | E1 | Is the model sound? | Rolling-origin backtest over the 12 cycles | Seasonal naive, ETS / Croston (`statsforecast`) | WAPE, MASE, bias per horizon | Table |
 | E2 | Does the graph improve the forecast? | Ablation: with vs without `theme_momentum` | Same model without it | ΔWAPE with block-bootstrap 95% CI | One number + CI |
-| E3 | Are explanations right? | For each injected change, is it the top-1 / top-3 cause? For organic changes, does the explainer stay silent? | (a) Cypher-only explainer, (b) LLM + graph tools, (c) LLM reading raw pipeline logs | Top-1, top-3 accuracy; false-attribution rate | Table, (a) runs with no key |
+| E3 | Are explanations right? | For each injected change, is it the top-1 / top-3 cause? For organic changes, does the explainer stay silent? | (a) Cypher-only explainer, (b) LLM + graph tools (local model, only if time allows after the must-haves), (c) dropped (owner 2026-12-07) | Top-1, top-3 accuracy; false-attribution rate | Table, (a) runs with no key |
 | E4 | Do analogs beat simpler cold-start methods? | Pseudo-launch backtest on test launches, first 8 weeks | Theme-average curve; vector-only kNN | WAPE on weekly curve, error on 8-week total, bootstrap CI over launches | Table: day-0 vs week-1 |
 | — | Do overrides help? | FVA per planner and reason | Model forecast without override | ΔMAE | Table (simulated personas, known by design) |
 
@@ -257,7 +257,7 @@ Every claim in the README is backed by one of four experiments, each with a base
 **Statistical care**
 
 - Bootstrap over SKUs/launches (resample units, not weeks) for CIs; with \~12 cycles, report the CI, not just a point estimate.
-- The LLM in E3 runs each case once at temperature 0, on a fixed sample of ≤ 100 cases to cap cost; store prompts and outputs in `runs/` for replay.
+- If E3b runs, the local model answers each case once at temperature 0, on a fixed sample of ≤ 100 cases; prompts and outputs are stored in `runs/`.
 - Leakage checks as unit tests: no feature uses data after `as_of`; analog candidates all have `first_sale` before the launch date.
 
 ## Agent design
@@ -284,9 +284,10 @@ The agent is thin on purpose: the reasoning lives in the graph queries, and the 
 
 **LLM provider and keys (rules §4).**
 
-- Default: Anthropic, `claude-sonnet-5-5` for the demo and `claude-haiku-5-5` for E3 batch runs. Framework: PydanticAI (typed tools, provider-agnostic, so a judge with an OpenAI key can switch with one setting).
-- Key goes in `.env` (`ANTHROPIC_API_KEY=`), with a committed `.env.example`; no keys in the repo.
-- `make demo` runs in **replay mode**: recorded agent transcripts in `runs/replay/` are played back, while every Cypher query still runs live against the committed store. `make agent` runs live with the judge's key.
+Owner decision 2026-12-07: the project uses no paid API key.
+- Primary AI-agent path: the `forecasttrail-mcp` server with Claude Code as the MCP client (`claude mcp add forecasttrail -- uv run forecasttrail-mcp`), plus a Claude Desktop config snippet in the README. The demo video uses Claude Code.
+- Planner agent (PydanticAI): default provider is an OpenAI-compatible local endpoint (Ollama), model `qwen2.5:7b`; base URL and model live in `config/settings.toml`. Anthropic and OpenAI are optional providers for judges who have keys: they choose the provider and enter their key in `.env` (template in the committed `.env.example`); no keys in the repo.
+- `make demo` needs no key and no LLM: it runs the Cypher-only explainer, FVA and the cold-start forecast through the planner tools and prints the answers. There are no recorded agent sessions. Tests use a stubbed model; nothing in `make check` needs a model or the network.
 - If you already work in LangGraph, it is a fine substitute: the tool layer is plain functions, so the framework choice doesn't touch the graph code.
 
 **Thread affinity.** Relate connections only work on the thread that opened them. The MCP server and the agent each own one connection on one worker thread; no connection pool.
@@ -336,11 +337,11 @@ forecasttrail/
 │   ├── forecast/             # features, cycles, shap
 │   ├── sim/                  # injected changes, planner personas
 │   ├── analog/               # embeddings, search, curves
-│   ├── agent/                # tools, planner agent, override agent, replay
+│   ├── agent/                # tools, planner agent, override agent, MCP server
 │   ├── mcp_server.py
 │   └── cli.py
 ├── eval/                     # E1–E4 scripts, results/*.csv, report.md
-├── runs/replay/              # recorded agent transcripts
+├── runs/                     # optional E3b prompts/outputs (local model)
 ├── viewer/                   # static WASM viewer
 ├── docs/adr/                 # one file per decision
 └── tests/
@@ -351,14 +352,14 @@ forecasttrail/
 | Target | Does | Needs key? |
 | --- | --- | --- |
 | `make setup` | `uv sync`, installs pre-commit, checks the Relate CLI is on PATH | No |
-| `make demo` | Opens the committed `.rl`, runs the explain / FVA / analog queries, plays the recorded agent session | No |
+| `make demo` | Opens the committed `.rl`, runs the explain / FVA / cold-start tools and prints the answers (no LLM) | No |
 | `make data` | Downloads and cleans the dataset (skipped if processed files exist) | No |
 | `make build` | Base graph + 12 cycles + analogs into `stores/planning/` | No |
 | `make export` | `relate clone` directory → `stores/forecasttrail.rl` (Python exporter as fallback) | No |
 | `make eval` | E1, E2, E4 and the Cypher-only part of E3; writes `eval/report.md` | No |
-| `make eval-llm` | LLM parts of E3 | Yes |
-| `make agent` | Interactive planner agent | Yes |
-| `make serve` / `make writers` | `relate serve`; then cycle runner + override agent concurrently | Agent: yes, or replay |
+| `make eval-llm` | E3b with the local model (optional, if time allows) | Local model (Ollama), no key |
+| `make agent` | Interactive planner agent | Local model (Ollama) by default; optional key for Anthropic/OpenAI |
+| `make serve` / `make writers` | `relate serve`; then cycle runner + override writer concurrently | No (the override writer is the simulated persona, labelled simulated) |
 | `make viewer` | Serves `viewer/` locally | No |
 | `make check` | ruff, pyright, pytest, golden Cypher tests | No |
 
@@ -440,7 +441,7 @@ Ten work packages over seven days, must-haves done by Tue 8 Dec, so Wed–Thu go
 | WP4 | Sat 5 | Injection + personas: `changes.csv`, `Change`/`Source` nodes, overrides | Every injected change is in the graph and in `changes.csv`; seeded rerun gives identical output |
 | WP5 | Sun 6 | Queries 1, 2, 5 as `.cypher` files + golden outputs; Cypher-only explainer; E1, E2, E3(a) | Golden tests in CI; `eval/report.md` has E1, E2, E3(a) with CIs |
 | WP6 | Mon 7 | Analog: queries 3–4, curve construction, cold-start `Forecast` + `BASED_ON`, E4 | E4 table for day 0 and week 1 vs both baselines; tuning used 2010 launches only (test) |
-| WP7 | Tue 8 | Agent: tools, PydanticAI planner, replay recorder/player, `forecasttrail-mcp`, override agent, `relate serve` two-writer run | `make demo` works with no key; two-writer invariant test passes; MCP config snippet tested in Claude Desktop or Claude Code |
+| WP7 | Tue 8 | Agent: tools, PydanticAI planner (local model default), no-LLM `make demo`, `forecasttrail-mcp`, override agent, `relate serve` two-writer run | `make demo` works with no key; two-writer invariant test passes; MCP config snippet tested in Claude Desktop or Claude Code |
 | WP8 | Wed 9 | Viewer, `make export` to `.rl`, E3(b,c) LLM runs | Viewer opens the committed store (or JSON fallback); E3 table complete |
 | WP9 | Wed 9 – Thu 10 | README (template first), ADRs, schema diagram, Devpost text, video, fresh-clone test | A fresh clone on a clean machine reaches `make demo` output in < 10 min following only the README |
 
