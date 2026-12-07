@@ -95,11 +95,11 @@ src/forecasttrail/
   forecast/               cycles, LightGBM, SHAP                       WP3
   sim/                    injected changes, planner personas           WP4
   analog/                 embeddings, analog search, curves            WP6
-  agent/                  tools, agents, MCP server, replay            WP7
+  agent/                  tools, MCP server, agents, demo, writers     WP7
 data/                     raw (ignored), processed, ground_truth
 stores/                   planning/ (ignored), forecasttrail.rl (committed)
 eval/                     experiment scripts + results + report.md
-runs/replay/              recorded agent sessions for `make demo`
+runs/                     optional E3b prompts/outputs (local model)
 viewer/                   static browser viewer (WASM)
 docs/adr/                 architecture decision records
 tests/                    pytest

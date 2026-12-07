@@ -269,19 +269,20 @@ The agent is thin on purpose: the reasoning lives in the graph queries, and the 
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
+| `list_scope` | optional page offsets | Valid inputs: forecast SKUs with descriptions, cycles, horizons, launch products (validation/test), planners (simulated); paged, flags truncation |
 | `list_cycles` | — | Cycle ids, dates, model versions |
 | `forecast_history` | `sku`, `target_week` | The `REVISES` chain: value per cycle |
-| `explain_change` | `sku`, `target_week`, `cycle_from`, `cycle_to` | Top drivers with factors, sources, logged changes, overrides |
+| `explain_change` | `sku`, `target_week`, `cycle_from`, `cycle_to`, `version` (`v1` default, `v2` week-level lineage, ADR-0022) | Top drivers with factors, sources, logged changes, overrides |
 | `fva_report` | `group_by` (`planner`\|`reason`) | FVA table |
 | `find_analogs` | `sku` or free-text `description`, `mode` (`day0`\|`week1`) | Ranked analogs with similarity, shared themes or customers |
 | `cold_start_forecast` | `sku` | 8-week curve + the analogs and weights behind it |
 | `run_cypher` | `query` | Escape hatch: read-only, 100-row cap, 5 s statement timeout |
 
-**Override agent** (the second writer): reads the latest cycle, applies its persona's rule and calls one write tool, `record_override(sku, target_week, delta_pct, reason, planner)`, inside a transaction.
+**Override agent** (the second writer): reads the latest cycle, applies its persona's rule and calls one write tool, `record_override(sku, target_week, delta_pct, reason, planner)`, inside a transaction. It applies to the current forecast of a week after the latest cycle (`target_week > max(Cycle.id)`), so an old cycle's forecast cannot be edited in hindsight (ADR-0013 amendment). Out-of-scope inputs to any tool return a message naming the valid scope and pointing to `list_scope`, never an empty result. The same tools are `ft` CLI commands (`ft scope`, `ft history`, `ft explain`, `ft fva`, `ft analogs`, `ft cold-start`, `ft cypher`).
 
 **Concurrent writers (covers "transactions let multiple agents share a graph").** A store allows only one writer process (spike: the second `connect()` fails with *storage locked*). So the demo runs `relate serve --database stores/planning --bolt 7687 --mcp 7475`, and both the cycle runner and the override agent connect through the official `neo4j` Python driver over Bolt. Writes run in explicit transactions; on an error with `retryable = true`, retry with jittered exponential backoff (attempts, backoff and a total-wait cap in `settings.toml`, default 10 attempts; the 4 Dec spike showed that 3 attempts drop transactions under contention), and report the number of retried conflicts. A test checks the invariants after both finish: every override has exactly one `ADJUSTS` edge, no duplicate `Forecast.id`, every statistical forecast has exactly one `IN_CYCLE` (cold-start forecasts have none). A third terminal follows the store with `--read-only=live` to show the graph growing.
 
-**MCP.** Two servers, both documented in the README with a Claude Desktop / Claude Code config snippet: `relate serve --mcp` (Relate's built-in schema and query tools) and `forecasttrail-mcp` (a small FastMCP server exposing the planner tools above). The domain server is what a planner would actually use; the raw one shows Relate's native agent support.
+**MCP.** Two servers, both documented in the README with a Claude Desktop / Claude Code config snippet: `relate serve --mcp` (Relate's built-in schema and query tools) and `forecasttrail-mcp` (a small FastMCP server exposing the planner tools above, including `list_scope`; run as `uv run forecasttrail-mcp`; works with any MCP client; snippets in `docs/mcp/`). The domain server is what a planner would actually use; the raw one shows Relate's native agent support.
 
 **LLM provider and keys (rules §4).**
 

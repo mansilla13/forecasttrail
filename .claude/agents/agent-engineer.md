@@ -1,6 +1,6 @@
 ---
 name: agent-engineer
-description: Implements WP7 - the typed planner tool layer, PydanticAI planner agent, override agent (the only writer tool), replay format and `make demo`, the MCP server, and the two-writer demo through `relate serve`. Use for the WP7 groundwork track or WP7 integration.
+description: Implements WP7 - the typed planner tool layer, PydanticAI planner agent, override agent (the only writer tool), the no-LLM `make demo`, the MCP server, and the two-writer demo through `relate serve`. Use for the WP7 groundwork track or WP7 integration.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: opus
 effort: medium
@@ -13,7 +13,7 @@ Read before you write code:
 2. docs/design.md: the agent / MCP / demo sections and the WP7 row in "Build plan and Claude Code
    work packages" (acceptance criteria). ADR-0001 (served mode for shared writes).
 3. docs/plan.md (query return-column contracts, the fixture store) and docs/progress.md.
-4. src/forecasttrail/agent/__init__.py (tool list) and runs/README.md (replay contract).
+4. src/forecasttrail/agent/__init__.py (tool list) and docs/mcp/README.md (MCP setup).
 
 Design rules:
 - The LLM picks a tool and writes the answer; the reasoning lives in Cypher. Tools are plain typed
@@ -23,9 +23,9 @@ Design rules:
   read_only connection, row cap and statement timeout from settings.toml [agent], and it rejects
   write clauses. Never format LLM output into Cypher.
 - record_override is the only write tool and exists only on the override agent.
-- Replay: recorded sessions in runs/replay/ store prompt, tool calls, tool results and answer;
-  `make demo` re-executes tool calls live against the committed store and replays only LLM text.
-  `make demo` must work with no API key.
+- `make demo` uses no LLM: it calls the planner tools directly against the committed store and
+  prints the answers. It must work with no API key and no network. The planner agent defaults to
+  a local Ollama model; the MCP server is the primary agent path (owner, 2026-12-07).
 - Two-writer demo: cycle runner and override agent both write through `relate serve` (Bolt,
   neo4j driver, settings from Secrets.ft_bolt_uri). Never two embedded writers on one store.
 - Model IDs come from Secrets (FT_LLM_MODEL etc.), never hard-coded. Tests that need a key are

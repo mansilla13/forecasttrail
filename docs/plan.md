@@ -339,6 +339,11 @@ main after merge, entry in `docs/progress.md`, commit.
     `forecasttrail-mcp` with Claude Code (`claude mcp add forecasttrail -- uv run forecasttrail-mcp`)
     or Claude Desktop (config snippet).
   - The tools work with any MCP client, not only Claude.
+  - Safety line: `run_cypher` is read-only (read-only connection, write clauses rejected, row cap
+    and timeout), proven by tests for CREATE, MERGE, SET, DELETE and DETACH DELETE.
+- **Before the repo goes public (owner, 2026-12-07):** untrack `CLAUDE.md` and `.claude/`
+  (`git rm --cached`, add both to `.gitignore`, keep them locally) and replace their role in the
+  docs with neutral wording.
 - **Stretch after WP7b:** split-conformal scaling of p10/p90 fitted on validation launches only,
   coverage reported on test launches.
 - **Proving test:** fresh-clone run timed; a script that checks every number in the README Results section appears in
@@ -387,6 +392,15 @@ main after merge, entry in `docs/progress.md`, commit.
 | `agent/latest_forecasts` | planner | cycle, sku, target_week, horizon, value, p10, p90, override_delta_pct |
 | `agent/planner` | planner | planner, persona |
 | `agent/record_override` (write) | sku, target_week, planner, delta_pct, reason | override_id, forecast_id, cycle, value, adjusted_value |
+| `agent/scope_summary` | none | cycles, first_cycle, last_cycle, skus, first_week, last_week, horizons |
+| `agent/scope_skus` | offset, limit | total, skus (list of {sku, description}) |
+| `agent/scope_launches` | from, to, offset, limit | total, launches (list of {sku, description, first_sale, cold_start}) |
+| `agent/sku_scope` | sku | known, description, statistical, cold_start |
+| `agent/check_forecast_ids` | none | forecasts, ids |
+| `agent/check_in_cycle` | none | bad |
+| `agent/check_cold_start` | none | forecasts, bad |
+| `agent/check_overrides` | none | overrides, bad |
+| `agent/check_cycle` | cycle | forecasts, revises, bad |
 | `agent/writers_progress` (write, two-writer test) | run | commits |
 | `export/demo_candidates` | limit | sku, week, c1, c2, delta, changes, overrides |
 | `export/path_forecasts` | sku, week | id, cycle, horizon, value, p10, p90, revises, delta, model_version |

@@ -18,6 +18,8 @@ findings) is in `docs/progress-archive.md`; open it only when a brief points you
 | WP5 explain/FVA queries, E1, E2, E3a, FVA | done, reviewed (fail → R2 fail → R3 pass), merged 7 Dec | 46bdb5a |
 | E4 docs round (ADR-0005 decomposition, negative finding, themes-forced-on sensitivity) | done, reviewed (pass), merged 7 Dec | ef45a09 |
 | WP5.3 week-level lineage (ADR-0022) | done; criteria S1/S2 FAILED as pre-registered; reviewed (pass), merged 7 Dec, v1 stays default | 9ae4a44 |
+| WP7b agent integration (no-LLM demo, local model, MCP, list_scope, tool CLI) | done, reviewed (pass), merged 8 Dec | e29f114 |
+| E4 follow-ups (gated gain sentence, sensitivity tests) | done, reviewed (pass), merged 8 Dec | 857c379 |
 | WP7a agent groundwork (track C) | done, reviewed (fail → fix → pass), merged 5 Dec | e47db52 |
 
 `make check`: 133 passed (after WP2). Relate CLI v1.5.0 on PATH; two-writer `relate serve` risk check PASS.
@@ -319,7 +321,8 @@ merged, then its worktree and branch were removed (owner, 5 Dec; its tree equall
 
 | Agent | Worktree | State at last check |
 | --- | --- | --- |
-| WP7b (agent-engineer) | ../ft-wp7b, branch wp7b, store copy stores/tmp/wp7b | running; recording replays blocked on the owner's key |
+| explanation evidence (MOVED, ADR-0023; also v2 callable) | ../ft-moved, branch moved-effect | running |
+| WP5.3 report additions + review cleanup | ../ft-wp5-lineage, branch wp53-cleanup | running |
 
 ## WP7a: agent groundwork (track C, merged 2026-12-05)
 
@@ -445,3 +448,23 @@ evidence (MOVED effect) is done right after WP7b, since lineage failed (in fligh
 notes queued for a cleanup round: shrink the 421 KB pair-deltas golden; G0 in-run check is
 self-referential (git diff is the evidence); lost-TP count column format; "interpreted as" wording
 and the read-week decoy decisions in the ADR note; generic fallback store in the fingerprint test.
+
+## WP7b: agent integration (merged 2026-12-08)
+
+Full log in `docs/progress-archive.md` ("WP7b log"). Owner scope change (no API key): `make demo`
+calls the planner tools directly (no LLM, no network; replay removed); planner agent defaults to a
+local Ollama model (qwen3:8b, fallback qwen3.5:latest; thinking off and `<think>` stripped,
+tested); Anthropic/OpenAI optional via `.env`; `make agent-smoke` outside `make check` (passed once
+against local Ollama with read-only tools). `forecasttrail-mcp` console script is the primary agent
+path (snippets in `docs/mcp/`; a live Claude Code/Desktop session not yet tested). `list_scope` +
+`ft` tool CLI (same functions), out-of-scope messages naming the scope (tested per case).
+`run_cypher` proven read-only: relate-db 1.5.0 lets a write run inside an explicit transaction on a
+read_only connection and refuses it only at commit, so `run_cypher` runs auto-commit (refused at
+once); tests for CREATE/MERGE/SET/DELETE/DETACH DELETE leave counts, a property checksum and the
+file fingerprint unchanged. `record_override` only for weeks after the latest cycle (ADR-0013
+amendment). `make writers` without LLM on a scratch copy (PASS, 0 conflicts). Explain version
+selector (single config default v1; v2 enabled by the MOVED branch). Review: PASS (combined with
+the E4 follow-ups, also PASS). At merge the orchestrator fixed width-dependent truncation in the
+demo tables (57ea53d: identifiers and numbers are never cut; only free text wraps); `make
+check-full` on 57ea53d: 623 passed, 4 skipped; `pytest -m cli`: 3 passed. Store copies must include
+`.relate.lock` and `.relate.writer` (a read_only open needs them).
