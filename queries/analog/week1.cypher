@@ -3,7 +3,8 @@
 // chronologically), $launch its launch date (DATE, = first_sale).
 // Leakage rule L-a: only BOUGHT edges with first_week < $launch_week count on the analog side,
 // both for shared customers and for the analog's customer total (p_customers); the new product's
-// own customers are those of its launch week (first_week <= $launch_week, the observed week 1).
+// own customers are those of its launch week (first_week = $launch_week, the observed week 1;
+// owner decision 2026-12-05: no $launch_week_plus_1, week-2 buyers are never read).
 // Leakage rule L-b: an analog is eligible only if its whole 8-week curve was known at launch
 // (curve_complete <= $launch). Never uses BOUGHT.qty / n_orders (whole-period totals).
 // overlap = shared / p_customers (design doc); cosine = shared / sqrt(p_customers * n_early)
@@ -11,7 +12,7 @@
 // by cosine. This customer cosine is a plain ratio in [0, 1] (0 = no shared customer), not the
 // (1 + cos) / 2 vector SEARCH score of analog/day0.
 MATCH (n:Product {sku: $new})<-[b:BOUGHT]-(c:Customer)
-WHERE b.first_week <= $launch_week
+WHERE b.first_week = $launch_week
 WITH n, collect(c) AS early
 WITH n, early, size(early) AS n_early
 UNWIND early AS c

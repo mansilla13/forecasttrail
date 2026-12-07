@@ -8,7 +8,7 @@
     "Year 2009-2010": 525461,
     "Year 2010-2011": 541910
   },
-  "run_at": "2026-12-04T18:47:43+00:00",
+  "run_at": "2026-12-05T11:45:35+00:00",
   "rows": {
     "raw": 1067371,
     "rule7_no_exact_duplicates": 1033036,
@@ -37,9 +37,9 @@
     "cycles_first": "2011-W30"
   },
   "launch_set": 1164,
-  "launch_validation": 526,
+  "launch_validation": 459,
   "launch_test": 491,
-  "launch_other": 147,
+  "launch_other": 214,
   "price_band_weeks": 2,
   "price_band_counts": {
     "1": 986,
@@ -53,6 +53,6 @@
     "products": 94514,
     "customer_product": 1674121,
     "forecast_set": 6924,
-    "launch_set": 14990
+    "launch_set": 15013
   }
 }

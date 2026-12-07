@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,6 +84,13 @@ class BuildCfg(BaseModel):
     embed_batch_size: int = Field(ge=1)
 
 
+# The vector SEARCH in queries/analog/day0.cypher keeps a literal `LIMIT 50`: a `$pool` parameter
+# works in Relate, but every caller of the frozen analog/day0 contract (agent tools, tests) would
+# then have to pass it. The day-0 candidate pool and every k therefore must not exceed it
+# (tests/test_analog.py checks the query text against this constant).
+DAY0_SEARCH_LIMIT = 50
+
+
 class AnalogCfg(BaseModel):
     k: int
     w_theme: float
@@ -101,6 +108,18 @@ class AnalogCfg(BaseModel):
     ci_level: float = Field(gt=0, lt=1)
     graph_split: str
     graph_based_on_top: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _pool_within_search_limit(self) -> AnalogCfg:
+        too_big = {"day0_pool": self.day0_pool, "k": self.k, "max(grid_k)": max(self.grid_k)}
+        bad = {name: v for name, v in too_big.items() if v > DAY0_SEARCH_LIMIT}
+        if bad or self.day0_pool < max(self.k, *self.grid_k):
+            raise ValueError(
+                f"analog: need k, grid_k <= day0_pool <= {DAY0_SEARCH_LIMIT} (the SEARCH LIMIT in "
+                f"queries/analog/day0.cypher); got day0_pool={self.day0_pool}, k={self.k}, "
+                f"grid_k={self.grid_k}"
+            )
+        return self
 
 
 class SimulationCfg(BaseModel):

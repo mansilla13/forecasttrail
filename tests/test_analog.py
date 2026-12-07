@@ -29,6 +29,7 @@ from forecasttrail.analog.method import (
     iso_week_id,
     iso_week_plus,
     rank,
+    read_launches,
     tune,
 )
 from forecasttrail.analog.step import write_cold_start
@@ -42,6 +43,12 @@ from tests.fixtures.plugin_track_b import (
     LEAK_PRODUCTS,
     LEAK_WEEK,
     ORTHO_LAUNCH,
+)
+from tests.goldens_track_b import (
+    COLD_START_COUNTS,
+    cold_start_counts,
+    compute_goldens,
+    golden_path,
 )
 
 ACFG = get_config().analog
@@ -248,6 +255,18 @@ def test_forecasts_ignore_new_product_weeks_after_week1(
 # ---------------------------------------------------------------- tuning isolation
 
 
+def test_purge_gap_validation_curves_end_before_test_launches() -> None:
+    """Every validation launch's curve (launch + curve_weeks weeks) ends before test_launch_from,
+    so tuning and the p10/p90 multipliers never see an outcome dated inside the test window."""
+    cfg = get_config()
+    gap = timedelta(weeks=cfg.analog.curve_weeks)
+    test_from = as_date(cfg.scope.test_launch_from)
+    assert as_date(cfg.scope.validation_launch_to) + gap < test_from
+    validation = read_launches(cfg.paths.processed_dir, "validation")
+    assert validation, "no validation launches in the processed launch set"
+    assert max(lc.launch for lc in validation) + gap < test_from
+
+
 def test_tuning_reads_only_validation_launches(
     analog_slice: tuple[relate.Connection, list[Launch]],
 ) -> None:
@@ -337,21 +356,54 @@ def test_forecast_rows_refuse_week1_mode(
 
 # ---------------------------------------------------------------- goldens on the real store
 
-GOLDEN_ANALOG = get_config().paths.queries_dir / "golden" / "analog_22957.json"
+
+def _approx_equal(got: object, want: object) -> None:
+    """Recursive equality with floats at 1e-6 (goldens are rounded to 6 decimals)."""
+    if isinstance(want, dict):
+        assert isinstance(got, dict) and set(got) == set(want)
+        for key in want:
+            _approx_equal(got[key], want[key])
+    elif isinstance(want, list):
+        assert isinstance(got, list) and len(got) == len(want)
+        for a, b in zip(got, want, strict=True):
+            _approx_equal(a, b)
+    elif isinstance(want, float):
+        assert got == pytest.approx(want, abs=1e-6)
+    else:
+        assert got == want
 
 
-@pytest.mark.parametrize("mode", ["day0", "week1"])
-def test_built_store_analog_golden(built_store: relate.Connection, mode: str) -> None:
-    """analog/day0 and analog/week1 for test launch 22957 match queries/golden (floats 1e-6)."""
-    golden = json.loads(GOLDEN_ANALOG.read_text(encoding="utf-8"))
-    g = golden["launch"]
-    lc = Launch(g["sku"], as_date(g["launch"]), "test")
-    assert lc.launch_week == g["launch_week"]
-    p = golden[mode]["params"]
-    got = find_analogs(GraphReader(built_store), lc, "day0" if mode == "day0" else "week1",
-                       p["k"], w_theme=p.get("w_theme", 0.0), w_price=p.get("w_price", 0.0))  # fmt: skip
-    want = golden[mode]["rows"]
-    assert got["sku"].tolist() == [r["sku"] for r in want]
-    for col in want[0]:
-        for a, b in zip(got[col].tolist(), [r[col] for r in want], strict=True):
-            assert a == pytest.approx(b, abs=1e-6) if isinstance(b, float) else a == b
+@pytest.fixture(scope="module")
+def built_goldens(built_store: relate.Connection) -> dict[str, dict[str, object]]:
+    return compute_goldens(built_store)
+
+
+@pytest.mark.parametrize("name", ["analog_22957", "analog_curves_22957", "analog_eligible_22957"])
+def test_built_store_analog_goldens(built_goldens: dict[str, dict[str, object]], name: str) -> None:
+    """analog/day0, week1 (launch 22957), curves + products (22957 and 2 analogs), eligible
+    (row count + sha256 of sorted skus) match queries/golden/<name>.json."""
+    want = json.loads(golden_path(name).read_text(encoding="utf-8"))
+    _approx_equal(built_goldens[name], want)
+
+
+def test_built_store_cold_start_counts_golden(built_store: relate.Connection) -> None:
+    got = cold_start_counts(built_store)
+    if not got.get("forecasts"):
+        pytest.skip("the analogs build step has not run on this store")
+    want = json.loads(golden_path(COLD_START_COUNTS).read_text(encoding="utf-8"))
+    assert got == want == {"forecasts": 3928, "based_on": 19640, "in_cycle": 0, "bad_identity": 0}
+
+
+def test_golden_files_end_with_a_newline() -> None:
+    for path in sorted(golden_path("x").parent.glob("analog_*.json")):
+        assert path.read_bytes().endswith(b"\n"), path
+
+
+def test_day0_search_limit_matches_config() -> None:
+    from forecasttrail.config import DAY0_SEARCH_LIMIT  # noqa: PLC0415
+
+    text = (get_config().paths.queries_dir / "analog" / "day0.cypher").read_text(encoding="utf-8")
+    assert f"LIMIT {DAY0_SEARCH_LIMIT}) SCORE AS sim" in text
+    assert max(ACFG.k, *ACFG.grid_k) <= ACFG.day0_pool <= DAY0_SEARCH_LIMIT
+    with pytest.raises(ValueError, match="SEARCH LIMIT"):
+        ACFG.model_validate({**ACFG.model_dump(), "day0_pool": DAY0_SEARCH_LIMIT + 1})

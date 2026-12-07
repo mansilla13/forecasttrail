@@ -1,0 +1,185 @@
+{
+ "launch": {
+  "sku": "22957",
+  "launch": "2011-01-14",
+  "launch_week": "2011-W02"
+ },
+ "skus": [
+  "22957",
+  "35914",
+  "22148"
+ ],
+ "curves": [
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "week_iso": "2009-W49",
+   "week_start": "2009-11-30",
+   "qty": 5
+  },
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "week_iso": "2009-W50",
+   "week_start": "2009-12-07",
+   "qty": 3
+  },
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "week_iso": "2009-W51",
+   "week_start": "2009-12-14",
+   "qty": 135
+  },
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "week_iso": "2010-W01",
+   "week_start": "2010-01-04",
+   "qty": 40
+  },
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "week_iso": "2010-W02",
+   "week_start": "2010-01-11",
+   "qty": 33
+  },
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "week_iso": "2010-W03",
+   "week_start": "2010-01-18",
+   "qty": 156
+  },
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "week_iso": "2010-W04",
+   "week_start": "2010-01-25",
+   "qty": 146
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W02",
+   "week_start": "2011-01-10",
+   "qty": 251
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W03",
+   "week_start": "2011-01-17",
+   "qty": 142
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W04",
+   "week_start": "2011-01-24",
+   "qty": 191
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W05",
+   "week_start": "2011-01-31",
+   "qty": 106
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W06",
+   "week_start": "2011-02-07",
+   "qty": 98
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W07",
+   "week_start": "2011-02-14",
+   "qty": 116
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W08",
+   "week_start": "2011-02-21",
+   "qty": 175
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W09",
+   "week_start": "2011-02-28",
+   "qty": 108
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "week_iso": "2011-W10",
+   "week_start": "2011-03-07",
+   "qty": 109
+  },
+  {
+   "sku": "35914",
+   "first_sale": "2009-12-02",
+   "week_iso": "2009-W49",
+   "week_start": "2009-11-30",
+   "qty": 13
+  },
+  {
+   "sku": "35914",
+   "first_sale": "2009-12-02",
+   "week_iso": "2009-W50",
+   "week_start": "2009-12-07",
+   "qty": 1
+  },
+  {
+   "sku": "35914",
+   "first_sale": "2009-12-02",
+   "week_iso": "2009-W51",
+   "week_start": "2009-12-14",
+   "qty": 1
+  },
+  {
+   "sku": "35914",
+   "first_sale": "2009-12-02",
+   "week_iso": "2010-W03",
+   "week_start": "2010-01-18",
+   "qty": 1
+  }
+ ],
+ "products": [
+  {
+   "sku": "22148",
+   "first_sale": "2009-12-02",
+   "curve_complete": "2010-01-27",
+   "launch_price": 1.95,
+   "themes": [
+    "EASTER"
+   ]
+  },
+  {
+   "sku": "22957",
+   "first_sale": "2011-01-14",
+   "curve_complete": "2011-03-11",
+   "launch_price": 2.55,
+   "themes": [
+    "EASTER",
+    "VINTAGE"
+   ]
+  },
+  {
+   "sku": "35914",
+   "first_sale": "2009-12-02",
+   "curve_complete": "2010-01-27",
+   "launch_price": 2.1,
+   "themes": [
+    "EASTER",
+    "MUG"
+   ]
+  }
+ ]
+}

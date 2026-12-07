@@ -25,11 +25,9 @@ no test launch (as `$new`, in `$skus`, or in any returned row).
 
 Coordinator additions handled: `analog/week1` compares ISO-string weeks (`$launch_week` =
 '2011-W02'), `find_analogs` refuses a non-string week (`test_week1_launch_week_is_an_iso_string`),
-returns `description`. `tests/params_base.py` still passes `launch_week: 70` for EXPLAIN; a
-string in `tests/params_track_b.py` would conflict in `tests/query_params.py` (raises), so the
-string is pinned by the test instead; params_base should change to "2011-W09" on main.
-Load queries moved to `queries/load/analog/` because `tests/test_load.py` counts
-`queries/load/*.cypher` as base-build queries (Track A will hit the same).
+returns `description`; `tests/params_base.py` passes `launch_week: "2011-W09"` (fixed on main).
+Load queries live in `queries/load/analog/` (at the time `tests/test_load.py` counted
+`queries/load/*.cypher` as base-build queries).
 
 ## Milestone 3 (2026-12-05): week ids, score scale, PROFILE
 
@@ -92,8 +90,9 @@ on the 8-week total (curve WAPE tied). Week-1 information cuts weeks 2–8 WAPE 
 WAPE near 1 at day 0 means cold-start levels are hard (intermittent, skewed launches). p10/p90
 over-cover (0.94–0.96 vs nominal 0.80): the validation multipliers are wide.
 
-**Tests** (`make check`: ruff, pyright 0 errors, pytest 223 passed / 10 skipped without a built
-store; with `FT_STORE=stores/tmp/track-b` the analog/week-id suites pass 48/48 incl. the goldens):
+**Tests** (after the rebase onto f74bdcb and the review fixes; `FT_STORE=stores/tmp/track-b
+make check`: ruff, pyright 0 errors, pytest **345 passed, 2 deselected**; `tests/test_analog.py`
+23 tests, `tests/test_week_ids.py` 29):
 - L-a: `test_la_late_customers_change_neither_shared_nor_p_customers`.
 - L-b: `test_lb_day0_excludes_candidate_completing_one_day_after_launch`,
   `test_lb_week1_excludes_candidate_completing_one_day_after_launch`,
@@ -105,9 +104,6 @@ store; with `FT_STORE=stores/tmp/track-b` the analog/week-id suites pass 48/48 i
 - Others: curve shape/level/shrink, Python re-rank = Cypher ranking, E4 table determinism,
   Forecast contract + idempotent writes, ISO-string `$launch_week`, goldens
   (`queries/golden/analog_22957.json`), `tests/test_week_ids.py`.
-- With `FT_STORE` pointing at a store that has run `analogs`, `tests/test_load.py`'s
-  `test_store_counts_match_parquet[built]` and `test_built_store_matches_golden` fail: they expect
-  a base-only store (exact node/relationship counts). Same will happen after Track A's cycles.
 
 **Queries for plan §3** (new or changed):
 
@@ -134,3 +130,64 @@ BASED_ON, censored analogs kept, `queries/load/analog/`); ADR-0005 "Score scale"
 keys appended in `[analog]` (pools, grids, bootstrap, graph_split, graph_based_on_top).
 Stub change: `analog.cold_start_curve(shapes, levels, weights, week1_obs, shrink)` and
 `find_analogs(reader, launch, mode, k, ...)` replace the WP0 signatures (no other callers).
+
+
+## Review fix round (2026-12-05, on 9e94c86)
+
+- B1: goldens for every new query on the built store, written and checked by shared code
+  (`tests/goldens_track_b.py`, `python -m tests.goldens_track_b`; trailing newline):
+  `analog_22957.json` (day0, week1; unchanged), `analog_curves_22957.json` (analog/curves and
+  analog/products for 22957, 35914, 22148), `analog_eligible_22957.json` (4,025 rows + sha256 of
+  the sorted skus), `analog_cold_start_counts.json` (3,928 / 19,640 / 0 / 0; skipped when the
+  analogs step has not run). Tests: `test_built_store_analog_goldens[...]`,
+  `test_built_store_cold_start_counts_golden`, `test_golden_files_end_with_a_newline`.
+- N1: ADR-0010 §6 notes that validation outcomes reach late Feb 2011 (calendar split).
+- N3: a `$pool` parameter works inside SEARCH, but a missing parameter is an error
+  (`ParameterMissing`), so adding it would break every analog/day0 caller (agent tools,
+  tests/test_load.py). Kept the literal `LIMIT 50`, added `config.DAY0_SEARCH_LIMIT` and a validator
+  (`k, grid_k <= day0_pool <= 50`), commented the coupling in day0.cypher; test
+  `test_day0_search_limit_matches_config`.
+- N4: e4.csv now has a `shrink` column (re-ran `ft eval e4`, 439 s wall): every other column and
+  e4_tuning.csv are byte-for-byte identical to the previous run; no E4 number changed.
+- N5: params_track_b.py comment fixed. N7: counts above updated.
+
+## Milestone 5 (2026-12-05/07): owner decisions — week-1 equality, purge gap
+
+- `analog/week1`: the new product's customers are `b.first_week = $launch_week` (equality; no
+  `$launch_week_plus_1` anywhere in Track B code; agent/tools.py still passes it, harmless, WP7b).
+  The week-2 buyer (c4) stays excluded in `test_la_late_customers_change_neither_shared_nor_p_customers`.
+- **Purge gap**: `scope.validation_launch_to` 2010-12-31 → 2010-11-04. Test
+  `test_purge_gap_validation_curves_end_before_test_launches` (config-driven: validation_launch_to
+  + curve_weeks < test_launch_from, and the same for max validation launch in launch_set).
+- **What the split change touched** (this worktree only, `ft data --force`, 36 s): only
+  `data/processed/launch_set.parquet` (`split` column: 67 launches validation → none),
+  `data/processed/provenance.json` (counts, run_at) and `data/README.md` (generated table). The
+  other parquets are identical (frame-equal; git sees them unchanged), `is_launch` membership is
+  unchanged, so the base graph, Product properties and `queries/golden/base_counts.json` do not
+  change; the store needed no rebuild. Launch split now 1,164 = 459 validation / 491 test /
+  214 none (was 526 / 491 / 147).
+- Re-ran `ft build --step analogs` (353 s wall; 3,928 Forecasts, 19,640 BASED_ON, checks pass)
+  and `ft eval e4` (373 s wall). e4 also writes `eval/results/e4_intervals.csv` (p10/p90
+  multipliers per mode and horizon).
+- Tuned params, before (526 validation launches) → after (459): w_theme 0.0 → 0.0, w_price 0.05
+  → 0.05, k 20 → 20, mix 0.25 → **0.0**, k_week1 20 → **10**, shrink 0.5 → **0.25**, kNN k 20 → 20.
+  p90 multipliers day 0 [1.84, 6.93, 4.89, 25.1, 64.2, 8.86, 7.07, 7.86] → [1.94, 7.07, 4.91,
+  28.1, 75.5, 9.70, 8.01, 9.48]; week 1 [1.32, 10.6, 7.80, 40.3, 94.0, 14.8, 10.2, 14.2] →
+  [1.86, 9.25, 7.58, 65.4, 74.2, 15.8, 13.0, 14.8]; p10 multipliers are 0 from week 2 on
+  (intermittent sales) both times, week 1: day0 0.025 → 0.026, week1 0.148 → 0.062.
+  With the purge gap the customer graph is no longer chosen for week 1 (mix 0).
+- E4 after the purge gap (test n = 491; Δ = baseline − analog):
+
+| Mode | Method | WAPE | 8-week total error | Δ WAPE | Δ total error | p10–p90 cov. |
+| --- | --- | --- | --- | --- | --- | --- |
+| day0 | analog | 0.988 [0.935, 1.043] | 0.822 [0.734, 0.895] | — | — | 0.942 |
+| day0 | theme_avg | 0.974 [0.941, 1.005] | 0.829 [0.761, 0.889] | -0.014 [-0.065, +0.028] | +0.007 [-0.046, +0.057] |  |
+| day0 | vector_knn | 1.058 [0.997, 1.148] | 0.899 [0.814, 0.974] | +0.070 [+0.017, +0.147] | +0.077 [+0.021, +0.155] |  |
+| week1 | analog | 0.803 [0.775, 0.836] | 0.677 [0.571, 0.772] | — | — | 0.952 |
+| week1 | theme_avg | 0.828 [0.811, 0.848] | 0.754 [0.677, 0.827] | +0.025 [-0.004, +0.052] | +0.077 [+0.040, +0.125] |  |
+| week1 | vector_knn | 0.810 [0.786, 0.836] | 0.720 [0.626, 0.810] | +0.007 [-0.015, +0.028] | +0.043 [+0.017, +0.073] |  |
+
+  Day-0 rows are unchanged (same day-0 params; coverage 0.938 → 0.942). Week 1 changed: analog
+  total error 0.645 → 0.677; vs theme average the WAPE gain is no longer significant (CI now
+  includes 0), the total-error gain stays; vs vector kNN the total-error gain stays.
+- `FT_STORE=stores/tmp/track-b make check`: ruff, pyright clean, pytest **346 passed, 2 deselected**.

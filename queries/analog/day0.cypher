@@ -10,7 +10,9 @@
 // $launch is a DATE (Python datetime.date): the new product's first_sale.
 // price_dist is returned so callers can re-rank the same pool for other weights (tuning);
 // score = sim + $w_theme * shared_themes - $w_price * price_dist exactly. Call with $k = 50
-// (the SEARCH limit) to get the whole candidate pool.
+// (the SEARCH limit) to get the whole candidate pool. The literal LIMIT 50 is coupled to
+// config.DAY0_SEARCH_LIMIT (settings analog.day0_pool and every k must not exceed it; checked
+// in config.py and tests/test_analog.py); it stays literal so the §3 params are unchanged.
 MATCH (n:Product {sku: $new})
 MATCH (p:Product)
 SEARCH p IN (VECTOR INDEX product_desc FOR n.desc_emb WHERE p.curve_complete <= $launch LIMIT 50) SCORE AS sim

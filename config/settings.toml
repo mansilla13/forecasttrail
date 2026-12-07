@@ -31,7 +31,7 @@ forecast_min_weeks = 80
 launch_min_weeks_after_start = 16
 launch_min_weeks_after_launch = 8
 validation_launch_from = "2010-04-01"
-validation_launch_to = "2010-12-31"
+validation_launch_to = "2010-11-04"        # purge gap: validation curves (launch + 8 wk) end before test_launch_from
 test_launch_from = "2011-01-01"
 test_launch_to = "2011-09-30"
 

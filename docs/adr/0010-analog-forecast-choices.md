@@ -13,9 +13,10 @@ budget. A first full run also showed the exact week-1 rescaling is unstable.
 ## Decisions
 1. **Week 1 = the ISO week of `first_sale`** (horizon 1, the fixture convention), weeks 1–8 since
    launch. The week-1 forecast observes only that week: the new product's customers are those with
-   `BOUGHT.first_week <= launch_week` (the draft query's `$launch_week_plus_1` would have read
-   week 2, so it was dropped from `analog/week1`). Week-1 mode is scored on weeks 2–8 (week 1 is
-   observed); the 8-week-total error includes the observed week 1 for every method.
+   `BOUGHT.first_week = launch_week` (the draft query's `$launch_week_plus_1` would have read
+   week 2, so it was dropped from `analog/week1`; owner decision 2026-12-05). Week-1 mode is
+   scored on weeks 2–8 (week 1 is observed); the 8-week-total error includes the observed week 1
+   for every method.
 2. **Customer score = cosine** `shared / sqrt(p_customers * n_early)`; the design's `overlap`
    (`shared / p_customers`) is still returned, but ranks 1-customer analogs at 1.0.
 3. **Week-1 ranking** over the union of the day-0 pool (50) and the customer pool (200):
@@ -34,6 +35,11 @@ budget. A first full run also showed the exact week-1 rescaling is unstable.
    `analog/day0`); a test checks Python and Cypher rankings agree.
 6. **p10/p90**: per mode and horizon, empirical 10 % / 90 % quantiles of actual / forecast on the
    validation launches, applied as multipliers. Test coverage is reported in e4.csv.
+   **Purge gap** (owner decision 2026-12-05): validation launches end on 2010-11-04
+   (`scope.validation_launch_to`), so every validation curve (launch + 8 weeks), and with it the
+   tuning objective and these multipliers, ends before the first test launch (2011-01-01);
+   launches from 2010-11-05 to 2010-12-31 are in neither split. Tested in
+   `test_purge_gap_validation_curves_end_before_test_launches`.
 7. **Graph writes**: day-0 forecasts only (the contract's `cycle` = launch week is the day-0
    cycle, and one id per sku/target week leaves no room for a second mode), for the test
    launches only (`analog.graph_split`), with BASED_ON to the top 5 analogs

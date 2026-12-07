@@ -3,8 +3,8 @@
 Pseudo-launch backtest: tune on validation launches only (`method.tune`, which refuses any other
 split, reading through its own GraphReader), then forecast every test launch at day 0 and after
 week 1 with the analog method and both baselines (theme-average curve, vector-only kNN), and score
-the first `curve_weeks` weeks. Writes eval/results/e4.csv (the table) and e4_tuning.csv (the
-validation grid).
+the first `curve_weeks` weeks. Writes eval/results/e4.csv (the table), e4_tuning.csv (the
+validation grid) and e4_intervals.csv (the p10/p90 multipliers per mode and horizon).
 """
 
 from __future__ import annotations
@@ -50,10 +50,19 @@ def e4(ctx: EvalContext) -> pd.DataFrame:
         mix=p.mix,
         k_week1=p.k_week1,
         k_vector=p.k_vector,
+        shrink=p.shrink,
         bootstrap_resamples=cfg.analog.bootstrap_resamples,
     )
     ctx.results_dir.mkdir(parents=True, exist_ok=True)
     tuned.grid.to_csv(ctx.results_dir / "e4_tuning.csv", index=False)
+    intervals = pd.DataFrame(
+        [
+            {"mode": mode, "horizon": h + 1, "p10_mult": q[0, h], "p90_mult": q[1, h]}
+            for mode, q in tuned.ratio_q.items()
+            for h in range(q.shape[1])
+        ]
+    )
+    intervals.to_csv(ctx.results_dir / "e4_intervals.csv", index=False)
     show = table[["mode", "method", "wape", "wape_lo", "wape_hi", "total_err", "total_err_lo",
                   "total_err_hi"]].round(3)  # fmt: skip
     ctx.console.print(show.to_string(index=False))
