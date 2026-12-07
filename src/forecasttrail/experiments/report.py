@@ -26,7 +26,7 @@ def _ci(r: pd.Series, name: str, nd: int = 3) -> str:
 
 def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
     out = ["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |"]
-    out += ["| " + " | ".join(r) + " |" for r in rows]
+    out += ["| " + " | ".join(c.replace("|", "\\|") for c in r) + " |" for r in rows]
     return out
 
 
@@ -35,7 +35,8 @@ def _e1(df: pd.DataFrame) -> list[str]:
     lines = [
         "## E1: is the model sound? (rolling-origin backtest)",
         "",
-        f"{int(r0['n_cycles'])} cycles x {int(r0['n_skus'])} SKUs x horizons 1-4, refit per "
+        f"{int(r0['n_cycles'])} cycles x {int(r0['n_skus'])} SKUs x horizons {_horizons(df)}, "
+        "refit per "
         "cycle on data known at as_of. `lightgbm` = configured model on clean history; `deployed`"
         " = the graph's forecasts (SIMULATED revisions, price changes and model bump applied). "
         "WAPE and bias relative to actual units (missing week = 0); MASE scale = in-sample naive "
@@ -73,45 +74,106 @@ def _e2(df: pd.DataFrame) -> list[str]:
     return lines + _table(["Horizon", "n", "WAPE with", "WAPE without", "dWAPE [CI]"], rows)
 
 
+def _e3a_rows(df: pd.DataFrame, cols: Sequence[str]) -> list[list[str]]:
+    out = []
+    for _, r in df.iterrows():
+        row = [str(r["group"]), str(r["stratum"]), str(int(r["n_units"])), str(int(r["n_pairs"]))]
+        for c in cols:
+            if c == "median_abs_effect":
+                row.append(_f(r.get(c), 3))
+            elif c == "n_unscoreable":
+                row.append(_f(r.get(c), 0))
+            else:
+                row.append(_ci(r, c))
+        out.append(row)
+    return out
+
+
 def _e3a(df: pd.DataFrame) -> list[str]:
     r0 = df.iloc[0]
+    level = _level(r0)
+    thr = _f(float(r0["effect_threshold"]), 2)
+    tw = int(r0["target_weeks_per_change"])
+    raw = df.loc[df["section"] == "raw"]
+    strat = df.loc[df["section"] == "stratified"]
+    dec = df.loc[df["section"] == "decoys"]
+    chk = df.loc[df["section"] == "check"]
     lines = [
         "## E3a: are explanations right? (Cypher-only explainer, SIMULATED ground truth)",
         "",
-        "Ground truth: `data/ground_truth/changes.csv` (injected, simulated). Each change "
-        "is scored on the transition into its cycle only (3 target weeks); the model bump "
-        "on every SKU's W34 -> W35 pairs; organic = a seeded sample of revisions with no "
-        "change booked for the SKU in the window, outside the bump window. "
-        "Unit = change (bump: SKU; organic: pair). "
-        f"{_level(r0)} CIs: bootstrap over units ({int(r0['bootstrap_resamples'])} resamples).",
+        "Ground truth: `data/ground_truth/changes.csv` (injected, simulated). Each change is "
+        f"scored on the transition into its cycle only ({tw} target weeks forecast in both "
+        f"cycles); the model bump on every SKU's {r0['bump_window']} pairs. Unit = change (bump: "
+        f"SKU; decoy: decoy). {level} CIs: bootstrap over units "
+        f"({int(r0['bootstrap_resamples'])} resamples). Protocol: ADR-0017, ADR-0020.",
+        "",
+        "What top-1 measures per kind: **data_revision**: source-level linkage (the revision is "
+        "named when any driver computed from `sales_history` whose input moved is among the top "
+        'drivers); "via expected driver" is the stricter check that it came through its '
+        "WP4 expected driver. **price_change**: the price driver (the only `price_list` driver), "
+        'so top-1 equals "via expected driver". **model_bump**: the `base_value` row.',
+        "",
+        "**By construction:** model-change detection is true by construction: explain/change "
+        "always returns the `base_value` row, which carries every model Change that AFFECTS "
+        "the SKU in the window (ADR-0016), so the model_bump rows measure the graph's linkage, "
+        "not an inference.",
+        "",
+        "### Raw (round-1 table, unstratified)",
         "",
     ]
-    rows = []
-    for _, r in df.iterrows():
-        organic = r["group"] == "organic"
-        unscoreable = r.get("n_unscoreable")
-        rows.append(
-            [
-                str(r["group"]),
-                str(int(r["n_units"])),
-                str(int(r["n_pairs"])),
-                "-" if organic else _ci(r, "top1"),
-                "-" if organic else _ci(r, "top3"),
-                "-" if organic else _ci(r, "via_expected"),
-                _ci(r, "false_attribution") if organic else "-",
-                _f(unscoreable, 0),
-            ]
+    out = lines + _table(
+        ["Group", "Stratum", "Units", "Pairs", "Top-1", "Top-3", "Via expected driver",
+           "Median abs effect", "Unscoreable (first cycle)"],
+        _e3a_rows(raw, ["top1", "top3", "via_expected", "median_abs_effect", "n_unscoreable"]),
+    )  # fmt: skip
+    out += [
+        "",
+        f"### Stratified by counterfactual effect (|effect| > {thr} of the forecast)",
+        "",
+        "Effect = (forecast - counterfactual) / forecast: the cycle's model refit "
+        f"(max |refit / stored - 1| = {float(r0['refit_max_rel_diff']):.1e} over "
+        f"{int(r0['refit_cycles'])} cycles) predicting the rows with the change's features "
+        "reset to their pre-change values (bump: pre-bump model settings). A unit appears in "
+        "both strata when its pairs fall on both sides of the threshold.",
+        "",
+    ]
+    out += _table(
+        ["Group", "Stratum", "Units", "Pairs", "Top-1", "Top-3", "Via expected driver",
+         "Median abs effect"],
+        _e3a_rows(strat, ["top1", "top3", "via_expected", "median_abs_effect"]),
+    )  # fmt: skip
+    out += [
+        "",
+        "### False attribution on decoys",
+        "",
+        f"{int(r0['decoys_per_kind'])} seeded no-op logged changes per kind on SKUs whose "
+        "forecast moved for other reasons (a +0% list-price change; a revision of one week "
+        f"{int(r0['decoy_revision_offset'])} weeks before the cycle's last known week, outside "
+        "every feature window), written only into a scratch copy of the store. False "
+        "attribution at k = share of decoys named among the top-k causes.",
+        "",
+    ]
+    out += _table(
+        ["Decoys", "Stratum", "Units", "Pairs", "False attribution top-1",
+         "False attribution top-3"],
+        _e3a_rows(dec, ["top1", "top3"]),
+    )  # fmt: skip
+    if not chk.empty:
+        c = chk.iloc[0]
+        bound = c.get("false_attribution_upper")
+        upper = (
+            f" (one-sided {level} upper bound -ln(1 - {_f(float(r0['ci_level']), 2)}) / n = "
+            f"{_f(bound, 4)})"
+            if bound is not None and not pd.isna(bound)
+            else ""
         )
-    header = ["Group", "Units", "Pairs", "Top-1", "Top-3", "Via expected driver",
-              "False attribution", "Unscoreable (first cycle)"]  # fmt: skip
-    out = lines + _table(header, rows)
-    org = df.loc[df["group"] == "organic"]
-    if not org.empty and not pd.isna(org.iloc[0].get("false_attribution_upper_rule3")):
-        n = int(org.iloc[0]["n_units"])
-        bound = _f(org.iloc[0]["false_attribution_upper_rule3"], 4)
-        out += ["", f"No organic pair got a cause; the bootstrap CI of a zero rate is degenerate, "
-                    f"so the one-sided 95% upper bound is given by the rule of three: 3/{n} = "
-                    f"{bound}."]  # fmt: skip
+        out += [
+            "",
+            f"Implementation check (0 by construction, not an accuracy figure): "
+            f"{int(c['n_units'])} sampled organic pairs got a cause in a share of "
+            f"{_f(c['false_attribution'], 3)}{upper}; changes must AFFECT the SKU inside the "
+            "window, which organic pairs never have.",
+        ]
     return out
 
 
@@ -124,6 +186,14 @@ def _fva(df: pd.DataFrame) -> list[str]:
         "CI: bootstrap over the overrides of each group.",
         "",
     ]
+    informed = sorted({str(r["planners"]) for _, r in df.iterrows()
+                       if isinstance(r["note"], str) and len(r["note"]) > 0})  # fmt: skip
+    if informed:
+        lines += [
+            f"**By construction:** the FVA of {', '.join(informed)} is positive by construction: "
+            "the persona reads the realized actuals before it overrides (ADR-0008, ADR-0011).",
+            "",
+        ]
     rows = [
         [str(r["group_by"]), str(r["group"]), str(int(r["n"])), _f(r["mae_model"], 2),
          _f(r["mae_final"], 2), _ci(r, "fva", 2), _f(r["share_helped"], 2),
@@ -139,7 +209,7 @@ def _e4(df: pd.DataFrame) -> list[str]:
     lines = [
         "## E4: do analogs beat simpler cold-start methods?",
         "",
-        "Test launches only, weeks 1-8 (tuned on validation launches). "
+        f"Test launches only, weeks {df.iloc[0]['scored_weeks']} (tuned on validation launches). "
         "CIs: bootstrap over launches.",
         "",
     ]
@@ -153,7 +223,12 @@ def _e4(df: pd.DataFrame) -> list[str]:
 
 def _level(r: pd.Series) -> str:
     level = r.get("ci_level")
-    return f"{float(level):.0%}" if level is not None and not pd.isna(level) else "95%"
+    return f"{float(level):.0%}" if level is not None and not pd.isna(level) else "Percentile"
+
+
+def _horizons(df: pd.DataFrame) -> str:
+    hs = sorted(int(h) for h in df["horizon"].astype(str) if h.isdigit())
+    return f"{hs[0]}-{hs[-1]}" if hs else "-"
 
 
 RENDERERS: dict[str, Callable[[pd.DataFrame], list[str]]] = {

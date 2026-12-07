@@ -132,7 +132,12 @@ mase_season = 1                            # MASE scale: in-sample mean |y_t - y
 ets_season_length = 1                      # AutoETS: non-seasonal (~85 weeks of history < 2 seasons of 52)
 e2_ablate = "theme_momentum"               # E2: the graph feature removed in the ablation arm
 e3a_min_organic_change = 0.1               # E3a organic pairs: |log(value_c2 / value_c1)| >= this
-e3a_organic_sample = 1000                  # E3a: seeded sample of organic pairs (cap on query count)
+e3a_organic_sample = 1000                  # E3a: seeded sample of organic pairs (implementation check)
+e3a_sample_seed = 2028                     # E3a: organic sample and decoy draw (ADR-0020)
+e3a_effect_threshold = 0.05                # E3a strata: |counterfactual effect| > this share of the forecast
+e3a_refit_tolerance = 1e-6                 # E3a: max |refit / stored - 1| before counterfactuals are used
+e3a_decoys_per_kind = 50                   # E3a decoys: no-op price (0%) and old-week revision changes
+e3a_decoy_revision_offset = 24             # decoy revision week = last known week - this (outside all windows)
 
 [agent]
 row_cap = 100

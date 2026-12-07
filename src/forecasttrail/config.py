@@ -174,6 +174,11 @@ class EvalCfg(BaseModel):
     e2_ablate: str
     e3a_min_organic_change: float = Field(ge=0)
     e3a_organic_sample: int = Field(ge=1)
+    e3a_sample_seed: int
+    e3a_effect_threshold: float = Field(gt=0)
+    e3a_refit_tolerance: float = Field(gt=0)
+    e3a_decoys_per_kind: int = Field(ge=1)
+    e3a_decoy_revision_offset: int = Field(ge=1)
 
 
 class AgentCfg(BaseModel):

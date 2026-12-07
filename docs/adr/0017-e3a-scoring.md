@@ -1,6 +1,7 @@
 # ADR-0017: E3a scoring rules (Cypher-only explainer)
 
-- Status: proposed (WP5)
+- Status: proposed (WP5); amended by ADR-0020 (counterfactual strata, decoys; the organic
+  false-attribution rate is kept only as an implementation check)
 - Date: 2026-12-07
 
 ## Context

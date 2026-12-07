@@ -326,3 +326,110 @@ def test_week_ids_are_iso_strings_in_cases() -> None:
             if key in params:
                 y, w = params[key].split("-W")
                 assert date.fromisocalendar(int(y), int(w), 1)
+
+
+# ---------------------------------------------------------------- round 2: decoys, strata (ADR-0020)
+
+
+def test_decoy_offset_must_avoid_every_feature_window() -> None:
+    from forecasttrail.experiments.e3a import decoy_offset_ok  # noqa: PLC0415
+
+    m, hs = CFG.model, CFG.cycles.horizons
+    assert decoy_offset_ok(CFG.eval.e3a_decoy_revision_offset, m, hs)
+    assert not decoy_offset_ok(max(m.rolling_windows) - 1, m, hs)  # inside rolling_12
+    assert not decoy_offset_ok(m.season_length - 2, m, hs)  # lag_52 week of horizon 1
+
+
+def _candidates() -> pd.DataFrame:
+    rows = [
+        (f"S{i}", f"2011-W{w}", f"2011-W{w - 1}", f"2011-W{w - 2}", 0.2)
+        for i in range(8)
+        for w in (33, 34)
+    ]
+    return pd.DataFrame(rows, columns=pd.Index(["sku", "week", "c2", "c1", "log_change"]))
+
+
+def test_make_decoys_is_seeded_with_distinct_skus() -> None:
+    from forecasttrail.experiments.e3a import decoy_cases, make_decoys  # noqa: PLC0415
+
+    ev = CFG.eval.model_copy(update={"e3a_decoys_per_kind": 3})
+    a = make_decoys(_candidates(), ev, CFG.simulation)
+    pd.testing.assert_frame_equal(a, make_decoys(_candidates(), ev, CFG.simulation))
+    assert a["kind"].value_counts().to_dict() == {"price_change": 3, "data_revision": 3}
+    assert a["sku"].is_unique
+    assert bool(a["decoy"].all()) and bool(a["injected"].all())
+    price = a.loc[a["kind"] == "price_change"]
+    assert (price["magnitude"] == 0.0).all() and (price["source"] == "price_list").all()
+    rev = a.loc[a["kind"] == "data_revision"]
+    lo, hi = CFG.simulation.revision_range
+    assert rev["magnitude"].between(lo, hi).all() and (rev["source"] == "sales_history").all()
+    cases = decoy_cases(a, _candidates())
+    assert set(cases["unit"]) == set(a["id"]) and (cases["description"] != "").all()
+
+
+def test_decoys_are_written_only_into_a_scratch_copy(tmp_path) -> None:
+    from forecasttrail.experiments.e3a import _write_decoys, scratch_store  # noqa: PLC0415
+    from tests.fixtures.trail import write_fixture_store  # noqa: PLC0415
+
+    src = write_fixture_store(tmp_path / "src")
+    decoys = pd.DataFrame([{"id": "decoy:x", "kind": "price_change", "cycle": C2,
+                            "sku": "85123A", "magnitude": 0.0, "description": "d",
+                            "source": "price_list"}])  # fmt: skip
+    with scratch_store(src, tmp_path / "tmp", [src]) as scratch:
+        assert scratch != src and _write_decoys(scratch, decoys) == 1
+        conn = open_store(scratch, read_only=True)
+        try:
+            ex = explain_pair(conn, "85123A", "2011-W32", C1, C2)
+        finally:
+            conn.close()
+        assert "d" in ex.top(3)  # the decoy rides on the moved price driver
+    assert not scratch.exists()
+    conn = open_store(src, read_only=True)
+    try:
+        assert run_query(conn, "eval/decoy_count") == [{"n": 0}]
+    finally:
+        conn.close()
+
+
+def test_built_store_has_no_decoys(built_store: relate.Connection) -> None:
+    assert run_query(built_store, "eval/decoy_count") == [{"n": 0}]
+
+
+def test_stratify_and_decoy_summary() -> None:
+    from forecasttrail.experiments.e3a import decoy_summary, stratify  # noqa: PLC0415
+
+    ev = CFG.eval.model_copy(update={"bootstrap_resamples": 200, "e3a_effect_threshold": 0.05})
+    base = {"via_expected": True, "n_causes": 1, "model_cause": False}
+    scored = pd.DataFrame([
+        {"group": "price_change", "unit": "p1", "top1": True, "top3": True, "effect": 0.2, **base},
+        {"group": "price_change", "unit": "p1", "top1": False, "top3": False, "effect": 0.01,
+         **base},
+        {"group": "price_change", "unit": "p2", "top1": False, "top3": False, "effect": -0.03,
+         **base},
+        {"group": "data_revision", "unit": "r1", "top1": True, "top3": True, "effect": -0.1,
+         **base},
+        {"group": "model_bump", "unit": "m:a", "top1": True, "top3": True, "effect": 0.3, **base},
+    ])  # fmt: skip
+    t = stratify(scored, ev).set_index(["group", "stratum"])
+    assert t.loc[("price_change", "|effect| > 0.05"), "top1"] == 1.0
+    assert t.loc[("price_change", "|effect| <= 0.05"), "top1"] == 0.0
+    assert t.loc[("price_change", "|effect| <= 0.05"), "n_units"] == 2
+    assert t.loc[("injected_sku", "|effect| > 0.05"), "n_units"] == 2
+    dec = pd.DataFrame([
+        {"group": "decoy_price_change", "unit": "d1", "top1": True, "top3": True, **base},
+        {"group": "decoy_data_revision", "unit": "d2", "top1": False, "top3": False, **base},
+    ])  # fmt: skip
+    d = decoy_summary(dec, ev).set_index("group")
+    assert d.loc["decoys", "top1"] == 0.5 and d.loc["decoy_price_change", "top3"] == 1.0
+    assert d.loc["decoy_data_revision", "top1"] == 0.0
+    assert d.loc["decoy_data_revision", "top1_upper"] == pytest.approx(-np.log(0.05) / 1)
+
+
+def test_attach_effects_requires_every_pair() -> None:
+    from forecasttrail.experiments.e3a import attach_effects  # noqa: PLC0415
+
+    cases = pd.DataFrame([{"change_id": "c", "sku": "A", "week": "2011-W32"}])
+    eff = pd.DataFrame(columns=pd.Index(["change_id", "kind", "sku", "target_week", "value",
+                                         "value_cf", "effect"]))  # fmt: skip
+    with pytest.raises(RuntimeError, match="no counterfactual effect"):
+        attach_effects(cases, eff)

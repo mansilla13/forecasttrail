@@ -35,3 +35,8 @@ def lightgbm(ctx: EvalContext, drop: tuple[str, ...] = ()) -> pd.DataFrame:
                 conn, ctx.cfg, inputs(ctx), drop, _TM.setdefault(ctx.store, {})
             )
     return _RUNS[key]
+
+
+def tm_cache(ctx: EvalContext) -> dict[date, pd.DataFrame]:
+    """The shared theme_momentum cache (origin -> rows) for this store."""
+    return _TM.setdefault(ctx.store, {})

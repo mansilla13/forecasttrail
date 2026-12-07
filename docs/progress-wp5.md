@@ -1,7 +1,8 @@
 # WP5 progress (explain + FVA queries, E1, E2, E3a, FVA) - to be folded into docs/progress.md
 
 Store: `FT_STORE=stores/tmp/track-a` (base + 12 cycles + simulation: 49 changes, 4 planners,
-192 overrides). Branch main, not committed.
+192 overrides). Branch `wp5` at f9c0c75 (round 1 committed by the coordinator); round 2 below is
+uncommitted on top of it.
 
 ## Milestone 1 (2026-12-07): queries final (DRAFT removed)
 
@@ -94,3 +95,38 @@ Rejected variants: history via `Forecast(sku)` index 14,400 hits / 15 ms; fva wi
   the existing e4.csv. A full `ft eval` (incl. E4) was not run in WP5.
 - `FT_STORE=stores/tmp/track-a make check`: ruff + pyright clean, 433 passed, 1 skipped (analog
   cold-start counts: no analogs step on track-a), 2 deselected, 44 s.
+
+# Round 2 (review FAIL on by-construction E3a numbers; owner decisions A-C)
+
+## R2 milestone 1: protocol
+- ADR-0020 (counterfactual effect sizes, decoys, reporting) written before any computation.
+
+## R2 milestone 2: counterfactual effects and decoys implemented
+- `forecast/counterfactual.py`: refit per cycle (cycles-step recipe), RefitError unless
+  max |refit/stored - 1| <= eval.e3a_refit_tolerance; measured 0.0 on all 12 cycles
+  (eval/results/e3a_refit.csv). SKU changes: same booster, rows rebuilt without the changes
+  booked at c; bump: pre-bump settings fitted on the same rows.
+- Decoys: `queries/eval/decoy_changes.cypher` (write) and `eval/decoy_count.cypher`; written only
+  into a temp copy of the store under stores/tmp (removed after E3a); E3a refuses to run if the
+  store it reads holds decoys. Ground truth eval/results/e3a_decoys.csv.
+- New [eval] keys: e3a_sample_seed, e3a_effect_threshold, e3a_refit_tolerance,
+  e3a_decoys_per_kind, e3a_decoy_revision_offset.
+- `ft eval e3a`: 1 min 48 s (explain 20.6 s, refits 80.4 s, decoys 5.7 s). Findings: decoy
+  revisions are named 89% of the time (source-level lineage), +0% price decoys 21% (the price
+  driver moves organically with weekly prices).
+
+## R2 milestone 3: report, tests, checks (done)
+- `experiments/report.py`: E3a section = raw (round-1) table + stratified table + decoy table;
+  the organic line is an "implementation check (0 by construction)"; per-kind sentence on what
+  top-1 measures; "By construction" sentences for base_value model detection (E3a) and the
+  informed planner (FVA). Typed numbers removed: horizons (E1) and scored weeks (E4) come from
+  the CSVs, target weeks / bump window / thresholds / decoy settings / refit check are e3a.csv
+  columns, the zero-rate bound is -ln(1 - ci_level)/n. Table cells escape `|`.
+- Tests (tests/test_wp5.py, +6): decoy offset validation, seeded decoys with distinct SKUs,
+  decoys written only into a scratch copy (copy removed, source has 0), built store has no
+  decoys, stratify/decoy_summary, attach_effects guard.
+- `ft eval e3a fva`: 1 min 38 s; e3a.csv and e3a_decoys.csv byte-identical to the previous run.
+- `FT_STORE=stores/tmp/track-a make check`: ruff + pyright clean, 441 passed, 1 skipped,
+  2 deselected (44 s).
+- queries/README.md gets an `eval/` row; plan §3 should add `eval/decoy_changes` (write, rows:
+  id, kind, cycle, sku, magnitude, description, source) and `eval/decoy_count` (-> n).
