@@ -19,7 +19,7 @@
     {
       "tool": "explain_change",
       "args": {"sku": "85123A", "target_week": "2011-W32", "cycle_from": "2011-W30", "cycle_to": "2011-W31"},
-      "result": {"sku": "85123A", "target_week": "2011-W32", "cycle_from": "2011-W30", "cycle_to": "2011-W31", "drivers": [{"driver": "price", "factor": 0.6376281516217733, "source": "price_list", "changes": ["Simulated: list price of 85123A raised 10%"], "overrides": ["Olivia: promo expected"]}, {"driver": "lag_1", "factor": 1.0832870676749586, "source": null, "changes": [], "overrides": ["Olivia: promo expected"]}, {"driver": "rolling_4", "factor": 0.951229424500714, "source": null, "changes": [], "overrides": ["Olivia: promo expected"]}]}
+      "result": {"sku": "85123A", "target_week": "2011-W32", "cycle_from": "2011-W30", "cycle_to": "2011-W31", "drivers": [{"driver": "price", "factor": 0.6376281516217733, "source": "price_list", "changes": ["Simulated: list price of 85123A raised 10%"], "overrides": ["Olivia: promo expected"]}, {"driver": "lag_1", "factor": 1.0832870676749586, "source": "sales_history", "changes": [], "overrides": ["Olivia: promo expected"]}, {"driver": "rolling_4", "factor": 0.951229424500714, "source": "sales_history", "changes": [], "overrides": ["Olivia: promo expected"]}, {"driver": "base_value", "factor": 1.051271096376024, "source": "model", "changes": [], "overrides": ["Olivia: promo expected"]}]}
     },
     {
       "tool": "run_cypher",

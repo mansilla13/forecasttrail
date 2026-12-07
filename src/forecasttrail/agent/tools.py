@@ -214,7 +214,10 @@ def forecast_history(conn: relate.Connection, sku: str, target_week: str) -> For
 def explain_change(
     conn: relate.Connection, sku: str, target_week: str, cycle_from: str, cycle_to: str
 ) -> ChangeExplanation:
-    """Top drivers of the change between two cycles, with sources, logged changes, overrides."""
+    """Top drivers of the change between two cycles, with sources, logged changes, overrides.
+
+    Rows (explain/change, ADR-0016): up to 3 drivers by |log factor| (`horizon` excluded) and a
+    `base_value` row (Cycle.base_value change, source `model`), largest |log factor| first."""
     rows = run_query(
         conn, "explain/change", {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to}
     )

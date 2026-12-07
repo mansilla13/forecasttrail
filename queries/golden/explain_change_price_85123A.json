@@ -1,0 +1,42 @@
+{
+  "params": {
+    "c1": "2011-W31",
+    "c2": "2011-W32",
+    "sku": "85123A",
+    "week": "2011-W33"
+  },
+  "query": "explain/change",
+  "rows": [
+    {
+      "changes": [],
+      "driver": "OTHER",
+      "factor": 0.79913,
+      "overrides": [],
+      "source": null
+    },
+    {
+      "changes": [
+        "Simulated: list price of 85123A changed by +10% from 2011-W32 on"
+      ],
+      "driver": "price",
+      "factor": 0.884085,
+      "overrides": [],
+      "source": "price_list"
+    },
+    {
+      "changes": [],
+      "driver": "lag_52",
+      "factor": 1.10523,
+      "overrides": [],
+      "source": "sales_history"
+    },
+    {
+      "changes": [],
+      "driver": "base_value",
+      "factor": 0.997992,
+      "overrides": [],
+      "source": "model"
+    }
+  ],
+  "total": 4
+}

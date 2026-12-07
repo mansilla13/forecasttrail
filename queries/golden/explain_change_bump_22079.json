@@ -1,0 +1,42 @@
+{
+  "params": {
+    "c1": "2011-W34",
+    "c2": "2011-W35",
+    "sku": "22079",
+    "week": "2011-W36"
+  },
+  "query": "explain/change",
+  "rows": [
+    {
+      "changes": [],
+      "driver": "sku_age",
+      "factor": 0.875067,
+      "overrides": [],
+      "source": "sales_history"
+    },
+    {
+      "changes": [
+        "Simulated: model upgrade to version 2 (learning_rate=0.08, min_child_samples=10, num_leaves=63) for all forecast-set SKUs from 2011-W35 on"
+      ],
+      "driver": "base_value",
+      "factor": 0.907874,
+      "overrides": [],
+      "source": "model"
+    },
+    {
+      "changes": [],
+      "driver": "lag_52",
+      "factor": 0.934698,
+      "overrides": [],
+      "source": "sales_history"
+    },
+    {
+      "changes": [],
+      "driver": "lag_1",
+      "factor": 1.067751,
+      "overrides": [],
+      "source": "sales_history"
+    }
+  ],
+  "total": 4
+}

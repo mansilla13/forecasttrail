@@ -38,7 +38,9 @@ def test_forecast_history_unknown_is_empty(ro_fixture: relate.Connection) -> Non
 
 def test_explain_change_top_driver_is_the_price_change(ro_fixture: relate.Connection) -> None:
     out = tools.explain_change(ro_fixture, "85123A", "2011-W32", "2011-W30", "2011-W31")
-    assert [d.driver for d in out.drivers] == ["price", "lag_1", "rolling_4"]
+    # top 3 drivers (horizon excluded) + the base_value row (model; ADR-0016)
+    assert [d.driver for d in out.drivers] == ["price", "lag_1", "rolling_4", "base_value"]
+    assert out.drivers[3].source == "model" and out.drivers[3].changes == []
     price = out.drivers[0]
     assert price.factor == pytest.approx(math.exp(-0.45))
     assert price.source == "price_list"

@@ -1,0 +1,39 @@
+{
+  "params": {},
+  "query": "fva/by_planner",
+  "rows": [
+    {
+      "fva": -5.093435,
+      "mae_final": 56.698672,
+      "mae_model": 51.605237,
+      "n": 48,
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "fva": -4.348253,
+      "mae_final": 50.490156,
+      "mae_model": 46.141903,
+      "n": 48,
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "fva": -1.488595,
+      "mae_final": 68.187144,
+      "mae_model": 66.698549,
+      "n": 48,
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "fva": 66.186426,
+      "mae_final": 64.053332,
+      "mae_model": 130.239758,
+      "n": 48,
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    }
+  ],
+  "total": 4
+}

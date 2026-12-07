@@ -214,7 +214,10 @@ def result_path(results_dir: Path, name: str) -> Path:
 
 
 def write_report(results_dir: Path, report: Path) -> Path:
-    """Stub report (WP5/WP9 fill it): lists every result CSV in results_dir with its row count."""
+    """eval/report.md: every result CSV in results_dir with its row count, then one section per
+    experiment rendered from its CSV (forecasttrail.experiments.report, WP5)."""
+    from forecasttrail.experiments.report import sections  # noqa: PLC0415 - keep steps light
+
     lines = [
         "# ForecastTrail evaluation report",
         "",
@@ -227,6 +230,7 @@ def write_report(results_dir: Path, report: Path) -> Path:
         n = len(pd.read_csv(csv))
         shown = csv.relative_to(report.parent) if csv.is_relative_to(report.parent) else csv
         lines.append(f"| {csv.stem} | `{shown}` | {n} |")
+    lines += sections(results_dir)
     report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return report
 

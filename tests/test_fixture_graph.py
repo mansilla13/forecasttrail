@@ -12,7 +12,7 @@ import relate
 from forecasttrail.graph import open_store, run_query
 from forecasttrail.graph.build import store_counts
 from forecasttrail.graph.checks import DATE_PROPERTIES, non_date_temporals, temporal_properties
-from tests.fixtures.trail import fixture_rows, write_fixture_store
+from tests.fixtures.trail import fixture_rows, load_fixture, write_fixture_store
 
 SKU, WEEK, C1, C2 = "85123A", "2011-W32", "2011-W30", "2011-W31"
 
@@ -95,13 +95,17 @@ def test_cold_start_forecasts_have_no_in_cycle(fixture_graph: relate.Connection)
 
 
 def test_explain_change_top3_has_no_ties(fixture_graph: relate.Connection) -> None:
-    """Per-driver deltas are distinct, so the top 3 (and a WP5 golden) is deterministic."""
+    """Per-driver deltas are distinct, so the top 3 (and a WP5 golden) is deterministic; the
+    base_value row (Cycle.base_value delta, +0.05) follows, ordered by |log factor| (ADR-0016)."""
     rows = run_query(
         fixture_graph, "explain/change", {"sku": SKU, "week": WEEK, "c1": C1, "c2": C2}
     )
-    assert [r["driver"] for r in rows] == ["price", "lag_1", "rolling_4"]
-    deltas = [abs(math.log(r["factor"])) for r in rows]
+    assert [r["driver"] for r in rows] == ["price", "lag_1", "rolling_4", "base_value"]
+    deltas = [abs(math.log(r["factor"])) for r in rows[:3]]
     assert all(a - b > 0.01 for a, b in itertools.pairwise(deltas))
+    base = rows[3]
+    assert base["source"] == "model" and base["changes"] == []
+    assert math.isclose(base["factor"], math.exp(2.15 - 2.10))
 
 
 def test_fixture_shap_adds_up(fixture_graph: relate.Connection) -> None:
@@ -147,6 +151,9 @@ def test_explain_change_contract(fixture_graph: relate.Connection) -> None:
     assert price["changes"] == ["Simulated: list price of 85123A raised 10%"]
     assert price["overrides"] == ["Olivia: promo expected"]
     assert math.isclose(price["factor"], math.exp(-0.35 - 0.10))
+    # source comes from COMPUTED_FROM even when no change exists (lag_1: no change for 85123A)
+    lag_1 = next(r for r in rows if r["driver"] == "lag_1")
+    assert lag_1["source"] == "sales_history" and lag_1["changes"] == []
 
 
 def test_fva_by_planner_contract(fixture_graph: relate.Connection) -> None:
@@ -178,3 +185,29 @@ def test_fva_by_planner_contract(fixture_graph: relate.Connection) -> None:
         assert math.isclose(r["mae_final"], mae_final, rel_tol=1e-6)
         assert math.isclose(r["fva"], fva, rel_tol=1e-6)
     assert [r["planner"] for r in rows] == ["Olivia", "Sam"]  # ORDER BY fva
+
+
+def test_fva_by_planner_counts_missing_sold_as_zero() -> None:
+    """Owner rule: a target week without SOLD counts as 0 units; the override is still scored.
+    Delete 22423's SOLD row for 2011-W32 (qty 8): Olivia keeps n = 2 and Sam n = 1, with
+      Olivia: 22423:W30:W32 err_model = 11.704812, err_final = 11.704812 * 1.15 = 13.4605338;
+              85123A as before (4.993310, 8.591972) -> mae_model 8.349061, mae_final 11.0262529
+      Sam:    err_model = 15.799843, err_final = 15.799843 * 0.75 = 11.84988225."""
+    conn = open_store()
+    try:
+        load_fixture(conn)
+        conn.execute("MATCH (:Product {sku: '22423'})-[s:SOLD]->(:Week {iso: '2011-W32'}) DELETE s")
+        rows = {r["planner"]: r for r in run_query(conn, "fva/by_planner")}
+    finally:
+        conn.close()
+    want = {
+        "Olivia": (2, 8.349061, 11.0262529),
+        "Sam": (1, 15.799843, 11.84988225),
+    }
+    assert set(rows) == set(want)
+    for planner, (n, mae_model, mae_final) in want.items():
+        r = rows[planner]
+        assert r["n"] == n
+        assert math.isclose(r["mae_model"], mae_model, rel_tol=1e-6)
+        assert math.isclose(r["mae_final"], mae_final, rel_tol=1e-6)
+        assert math.isclose(r["fva"], mae_model - mae_final, rel_tol=1e-6)

@@ -163,6 +163,19 @@ class SimulationCfg(BaseModel):
     informed_noise: float = Field(ge=0)
 
 
+class EvalCfg(BaseModel):
+    """WP5 experiments (E1, E2, E3a, FVA): bootstrap and scoring parameters."""
+
+    bootstrap_resamples: int = Field(ge=100)
+    bootstrap_seed: int
+    ci_level: float = Field(gt=0, lt=1)
+    mase_season: int = Field(ge=1)
+    ets_season_length: int = Field(ge=1)
+    e2_ablate: str
+    e3a_min_organic_change: float = Field(ge=0)
+    e3a_organic_sample: int = Field(ge=1)
+
+
 class AgentCfg(BaseModel):
     row_cap: int = Field(ge=1)
     statement_timeout_s: float = Field(gt=0)
@@ -207,6 +220,7 @@ class ProjectConfig(BaseModel):
     build: BuildCfg
     analog: AnalogCfg
     simulation: SimulationCfg
+    eval: EvalCfg
     agent: AgentCfg
     graph: GraphCfg
     export: ExportCfg
