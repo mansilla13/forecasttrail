@@ -1,0 +1,15 @@
+{
+  "params": {
+    "sku": "22139"
+  },
+  "query": "agent/sku_scope",
+  "rows": [
+    {
+      "cold_start": 0,
+      "description": "RETROSPOT TEA SET CERAMIC 11 PC",
+      "known": true,
+      "statistical": 48
+    }
+  ],
+  "total": 1
+}

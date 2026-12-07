@@ -17,6 +17,7 @@ description, sim, shared_themes, score; analog/week1 -> sku, shared_customers, o
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
@@ -39,6 +40,7 @@ AnalogMode = Literal["day0", "week1"]
 
 # Tool names by agent. The planner agent and the MCP server get PLANNER_TOOLS only.
 PLANNER_TOOLS = (
+    "list_scope",
     "list_cycles",
     "forecast_history",
     "explain_change",
@@ -48,11 +50,28 @@ PLANNER_TOOLS = (
     "run_cypher",
 )
 OVERRIDE_READ_TOOLS = ("list_cycles", "latest_forecasts", "planner_profile")
+# Tools that run model-written text as Cypher: only ever on a read_only=True connection.
+READ_ONLY_CONNECTION_TOOLS = ("run_cypher",)
 WRITE_TOOLS = ("record_override",)
+
+
+ExplainVersion = Literal["v1", "v2"]
+EXPLAIN_VERSIONS: tuple[str, ...] = ("v1", "v2")
 
 
 class CypherTimeoutError(ToolError):
     """run_cypher hit the statement timeout from settings [agent]."""
+
+
+class ScopeError(ToolError):
+    """An input outside the planning scope (unknown SKU, cycle or week, wrong product kind).
+
+    The message names the valid scope and points to list_scope; tools never answer such an
+    input with an empty result."""
+
+
+WEEK_ID = re.compile(r"^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$")
+SCOPE_HINT = "call list_scope for the valid SKUs, cycles and weeks"
 
 
 # ---------------------------------------------------------------- result models
@@ -88,6 +107,11 @@ class DriverChange(BaseModel):
     source: str | None
     changes: list[str]
     overrides: list[str]
+    change_effects: list[float | None] | None = Field(
+        default=None,
+        description="Counterfactual effect of each change (same order as changes); null until "
+        "the store has (Change)-[:MOVED {effect}]->(Forecast) edges",
+    )
 
 
 class ChangeExplanation(BaseModel):
@@ -95,6 +119,7 @@ class ChangeExplanation(BaseModel):
     target_week: str
     cycle_from: str
     cycle_to: str
+    version: str = Field(description="Explainer version: v1 source-level, v2 week-level lineage")
     drivers: list[DriverChange]
 
 
@@ -152,6 +177,48 @@ class ColdStartForecast(BaseModel):
     analogs: list[AnalogWeight]
 
 
+class PageInfo(BaseModel):
+    total: int = Field(description="Items in the whole list")
+    offset: int
+    shown: int
+    truncated: bool = Field(description="True when more items exist than this page shows")
+    next_offset: int | None = Field(description="offset of the next page, null on the last")
+
+
+class ScopeSku(BaseModel):
+    sku: str
+    description: str | None
+
+
+class ScopeLaunch(BaseModel):
+    sku: str
+    description: str | None
+    first_sale: date
+    cold_start: bool = Field(description="True when the store has its cold-start forecast")
+
+
+class ScopePlanner(BaseModel):
+    planner: str
+    persona: str | None
+    simulated: bool
+    overrides: int
+
+
+class Scope(BaseModel):
+    forecast_skus: list[ScopeSku] = Field(description="SKUs with statistical forecasts (page)")
+    forecast_skus_page: PageInfo
+    cycles: list[CycleInfo]
+    horizons: list[int] = Field(description="Weeks ahead a cycle forecasts (cycle week + h)")
+    first_target_week: str | None
+    last_target_week: str | None
+    launches_validation: list[ScopeLaunch] = Field(description="Validation launches (page)")
+    launches_validation_page: PageInfo
+    launches_test: list[ScopeLaunch] = Field(description="Test launches (page)")
+    launches_test_page: PageInfo
+    planners: list[ScopePlanner] = Field(description="Planner personas (all simulated)")
+    note: str
+
+
 class CypherResult(BaseModel):
     columns: list[str]
     rows: list[dict[str, Any]]
@@ -197,6 +264,148 @@ class OverrideRecord(BaseModel):
 # ---------------------------------------------------------------- read tools
 
 
+@dataclass(frozen=True)
+class ScopeSummary:
+    cycles: int
+    first_cycle: str | None
+    last_cycle: str | None
+    skus: int
+    first_week: str | None
+    last_week: str | None
+    horizons: list[int]
+
+    def text(self) -> str:
+        return (
+            f"{self.skus} forecast SKUs, cycles {self.first_cycle}..{self.last_cycle}, "
+            f"target weeks {self.first_week}..{self.last_week}"
+        )
+
+
+def scope_summary(conn: relate.Connection) -> ScopeSummary:
+    rows = run_query(conn, "agent/scope_summary")
+    if not rows:
+        return ScopeSummary(0, None, None, 0, None, None, [])
+    return ScopeSummary(**rows[0])
+
+
+def _out_of_scope(conn: relate.Connection, message: str) -> ScopeError:
+    return ScopeError(f"{message} ({scope_summary(conn).text()}); {SCOPE_HINT}")
+
+
+def check_week_id(conn: relate.Connection, week: str, what: str = "week") -> None:
+    if not isinstance(week, str) or not WEEK_ID.match(week):
+        raise _out_of_scope(
+            conn, f"{what} {week!r} is not a zero-padded ISO week id like 2011-W05 or 2011-W40"
+        )
+
+
+def sku_scope(conn: relate.Connection, sku: str) -> dict[str, Any]:
+    return run_query(conn, "agent/sku_scope", {"sku": sku})[0]
+
+
+def check_known_sku(conn: relate.Connection, sku: str) -> dict[str, Any]:
+    info = sku_scope(conn, sku)
+    if not info["known"]:
+        raise _out_of_scope(conn, f"SKU {sku!r} is not a known product")
+    return info
+
+
+def check_forecast_sku(conn: relate.Connection, sku: str) -> dict[str, Any]:
+    """The SKU must be in the forecast set (it has statistical forecasts)."""
+    info = check_known_sku(conn, sku)
+    if info["statistical"] == 0:
+        if info["cold_start"] > 0:
+            raise _out_of_scope(
+                conn,
+                f"SKU {sku} is a launch product: it has a cold-start forecast, not statistical "
+                "forecasts (use cold_start_forecast)",
+            )
+        raise _out_of_scope(conn, f"SKU {sku} is not in the forecast set")
+    return info
+
+
+def check_cycle_id(conn: relate.Connection, cycle: str, what: str = "cycle") -> None:
+    check_week_id(conn, cycle, what)
+    known = {r["cycle"] for r in run_query(conn, "agent/list_cycles")}
+    if cycle not in known:
+        raise _out_of_scope(conn, f"{what} {cycle} is not a planning cycle")
+
+
+def _page(total: int, offset: int, shown: int) -> PageInfo:
+    nxt = offset + shown
+    return PageInfo(
+        total=total,
+        offset=offset,
+        shown=shown,
+        truncated=nxt < total,
+        next_offset=nxt if nxt < total else None,
+    )
+
+
+def list_scope(conn: relate.Connection, offset: int = 0, limit: int | None = None) -> Scope:
+    """Valid inputs for every tool: forecast SKUs, cycles, horizons, target weeks, launch
+    products (validation / test windows) and the simulated planners. The SKU and launch lists
+    are paged: at most [agent] scope_page_size items from `offset`; PageInfo says when a list
+    is truncated and where the next page starts."""
+    cfg = get_config()
+    cap = cfg.agent.scope_page_size
+    if offset < 0:
+        raise ToolError(f"offset must be >= 0, got {offset}")
+    if limit is not None and limit <= 0:
+        raise ToolError(f"limit must be a positive number of items, got {limit}")
+    n = cap if limit is None else min(limit, cap)
+    summary = scope_summary(conn)
+    skus = run_query(conn, "agent/scope_skus", {"offset": offset, "limit": n})[0]
+    sc = cfg.scope
+    windows = {
+        "validation": (sc.validation_launch_from, sc.validation_launch_to),
+        "test": (sc.test_launch_from, sc.test_launch_to),
+    }
+    launches = {
+        name: run_query(
+            conn,
+            "agent/scope_launches",
+            {
+                "from": date.fromisoformat(lo),
+                "to": date.fromisoformat(hi),
+                "offset": offset,
+                "limit": n,
+            },
+        )[0]
+        for name, (lo, hi) in windows.items()
+    }
+    planners = [
+        ScopePlanner(
+            planner=r["name"],
+            persona=r["persona"],
+            simulated=bool(r["simulated"]) or str(r["persona"] or "").startswith("simulated"),
+            overrides=int(r["overrides"]),
+        )
+        for r in run_query(conn, "sim/planners")
+    ]
+    val, test = launches["validation"], launches["test"]
+    return Scope(
+        forecast_skus=[ScopeSku(**x) for x in skus["skus"]],
+        forecast_skus_page=_page(skus["total"], offset, len(skus["skus"])),
+        cycles=list_cycles(conn).cycles,
+        horizons=summary.horizons,
+        first_target_week=summary.first_week,
+        last_target_week=summary.last_week,
+        launches_validation=[ScopeLaunch(**x) for x in val["launches"]],
+        launches_validation_page=_page(val["total"], offset, len(val["launches"])),
+        launches_test=[ScopeLaunch(**x) for x in test["launches"]],
+        launches_test_page=_page(test["total"], offset, len(test["launches"])),
+        planners=planners,
+        note=(
+            f"Week and cycle ids are zero-padded ISO weeks (2011-W05). A cycle forecasts its "
+            f"week + each horizon. Lists show at most {cap} items per call; pass offset to page. "
+            "Validation launches (settings [scope]) tune the analog method; cold-start forecasts "
+            "exist for test launches. Planners, their overrides and injected changes are "
+            "simulated."
+        ),
+    )
+
+
 def list_cycles(conn: relate.Connection) -> CycleList:
     """All planning cycles (id, as-of date, model version), oldest first."""
     cycles = [CycleInfo(**r) for r in run_query(conn, "agent/list_cycles")]
@@ -204,28 +413,76 @@ def list_cycles(conn: relate.Connection) -> CycleList:
 
 
 def forecast_history(conn: relate.Connection, sku: str, target_week: str) -> ForecastHistory:
-    """The revision chain of one forecast: value and p10/p90 per cycle, newest first."""
+    """The revision chain of one forecast: value and p10/p90 per cycle, newest first.
+
+    Out-of-scope inputs (unknown or launch SKU, bad or unforecast week) raise ScopeError."""
+    check_week_id(conn, target_week, "target_week")
+    check_forecast_sku(conn, sku)
     rows = run_query(conn, "explain/history", {"sku": sku, "week": target_week})
+    if not rows:
+        raise _out_of_scope(conn, f"no cycle forecasts SKU {sku} for target week {target_week}")
     return ForecastHistory(
         sku=sku, target_week=target_week, points=[HistoryPoint(**r) for r in rows]
     )
 
 
-def explain_change(
-    conn: relate.Connection, sku: str, target_week: str, cycle_from: str, cycle_to: str
+def explain_query(version: str | None = None) -> tuple[str, str]:
+    """(version, query name) for explain_change: `version` or settings [agent]
+    explain_default_version, mapped by [agent] explain_queries (never built from text)."""
+    cfg = get_config()
+    v = version or cfg.agent.explain_default_version
+    if v not in EXPLAIN_VERSIONS:
+        raise ToolError(f"explain version must be 'v1' or 'v2', got {v!r}")
+    name = cfg.agent.explain_queries.get(v)
+    if name is None or not (cfg.paths.queries_dir / f"{name}.cypher").is_file():
+        have = ", ".join(sorted(cfg.agent.explain_queries)) or "none"
+        raise ToolError(
+            f"explain version {v} is not available in this build (available: {have}); "
+            "v1 is the source-level explainer"
+        )
+    return v, name
+
+
+def explain_change(  # noqa: PLR0917 - signature from the design doc + version
+    conn: relate.Connection,
+    sku: str,
+    target_week: str,
+    cycle_from: str,
+    cycle_to: str,
+    version: ExplainVersion | None = None,
 ) -> ChangeExplanation:
     """Top drivers of the change between two cycles, with sources, logged changes, overrides.
 
     Rows (explain/change, ADR-0016): up to 3 drivers by |log factor| (`horizon` excluded) and a
-    `base_value` row (Cycle.base_value change, source `model`), largest |log factor| first."""
+    `base_value` row (Cycle.base_value change, source `model`), largest |log factor| first.
+    Both cycles must forecast the SKU for the week (else ScopeError naming those that do).
+    `version` selects the explainer (v1 explain/change, v2 explain/change_lineage when this
+    build has it); default settings [agent] explain_default_version."""
+    v, query = explain_query(version)
+    check_cycle_id(conn, cycle_from, "cycle_from")
+    check_cycle_id(conn, cycle_to, "cycle_to")
+    if cycle_from == cycle_to:
+        raise ToolError(f"cycle_from and cycle_to are both {cycle_from}; give two cycles")
+    history = forecast_history(conn, sku, target_week)
+    have = sorted(p.cycle for p in history.points)
+    missing = [c for c in (cycle_from, cycle_to) if c not in have]
+    if missing:
+        raise _out_of_scope(
+            conn,
+            f"cycle {', '.join(missing)} has no forecast of SKU {sku} for {target_week}; "
+            f"the cycles that forecast it are {', '.join(have)}",
+        )
     rows = run_query(
-        conn, "explain/change", {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to}
+        conn,
+        query,
+        {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to},
     )
     return ChangeExplanation(
         sku=sku,
         target_week=target_week,
         cycle_from=cycle_from,
         cycle_to=cycle_to,
+        version=v,
         drivers=[
             DriverChange(
                 driver=r["driver"],
@@ -265,6 +522,8 @@ def fva_report(conn: relate.Connection, group_by: GroupBy = "planner") -> FvaRep
     if group_by not in ("planner", "reason"):
         raise ToolError(f"group_by must be 'planner' or 'reason', got {group_by!r}")
     rows = run_query(conn, "fva/by_planner")
+    if not rows:
+        raise ScopeError("no planner overrides in this store, so there is no FVA to report")
     return FvaReport(group_by=group_by, rows=regroup_fva(rows, group_by))
 
 
@@ -300,12 +559,15 @@ def find_analogs(
     if (sku is None) == (description is None):
         raise ToolError("give exactly one of sku or description")
     if mode not in ("day0", "week1"):
-        raise ToolError(f"mode must be 'day0' or 'week1', got {mode!r}")
+        raise ToolError(
+            f"mode must be 'day0' (description, themes, price) or 'week1' (first-week "
+            f"customers), got {mode!r}"
+        )
     k = cfg.analog.k
     if sku is not None:
         found = run_query(conn, "agent/product", {"sku": sku})
         if not found:
-            raise ToolError(f"unknown SKU {sku!r}")
+            raise _out_of_scope(conn, f"SKU {sku!r} is not a known product")
         product = found[0]
         start: date = launch or product["first_sale"]
         if mode == "day0":
@@ -326,6 +588,17 @@ def find_analogs(
             }
             rows = run_query(conn, "analog/week1", params)
             rows = [{**r, "score": r["cosine"]} for r in rows]  # week1 ranks by cosine
+        if not rows:
+            why = (
+                "no eligible analog (complete 8-week curve before the launch) shares a "
+                "first-week customer"
+                if mode == "week1"
+                else "no eligible analog (complete 8-week curve before the launch)"
+            )
+            raise ScopeError(
+                f"no {mode} analogs for SKU {sku} launched {start}: {why}; try the other mode, "
+                f"or a launch product from list_scope"
+            )
         return AnalogResult(
             mode=mode,
             sku=sku,
@@ -347,6 +620,8 @@ def find_analogs(
         "k": k,
     }
     rows = run_query(conn, "agent/analogs_by_text", params)
+    if not rows:
+        raise ScopeError(f"no analogs with a complete curve before {start} match the description")
     return AnalogResult(
         mode="day0",
         sku=None,
@@ -358,6 +633,18 @@ def find_analogs(
 
 def cold_start_forecast(conn: relate.Connection, sku: str) -> ColdStartForecast:
     """The cold-start curve of a launch product (weeks since launch) and its analog weights."""
+    info = check_known_sku(conn, sku)
+    if info["cold_start"] == 0:
+        if info["statistical"] > 0:
+            raise _out_of_scope(
+                conn,
+                f"SKU {sku} is in the forecast set: it has statistical forecasts, not a "
+                "cold-start forecast (use forecast_history)",
+            )
+        raise _out_of_scope(
+            conn,
+            f"SKU {sku} has no cold-start forecast (they exist for the test launches)",
+        )
     rows = run_query(conn, "agent/cold_start", {"sku": sku})
     analogs: dict[str, AnalogWeight] = {}
     for r in rows:
@@ -402,16 +689,25 @@ def run_cypher(
     *,
     row_cap: int | None = None,
     timeout_s: float | None = None,
+    read_only: bool = False,
 ) -> CypherResult:
     """Escape hatch: one read-only Cypher query, row cap and statement timeout from [agent]
-    (explicit `row_cap`/`timeout_s` are clamped to those maxima).
+    (explicit `row_cap`/`timeout_s` are clamped to those maxima; <= 0 is rejected).
 
-    The query is checked (cypher_guard: tokenizer + EXPLAIN plan) before it runs, then runs in
-    a transaction that is always rolled back. Open `conn` with read_only=True on a store path;
-    on ':memory:' the rollback-only transaction is the documented equivalent.
+    The query is checked (cypher_guard: tokenizer + EXPLAIN plan) before it runs. With
+    `read_only=True` (`conn` opened read_only=True: the planner agent, MCP and CLI path through
+    call_tool) it runs in auto-commit mode, so the connection refuses any write at once
+    ("WriteOnReadOnlyAccessDatabase"). relate-db 1.5.0 lets a read-only connection stage a
+    write inside an explicit transaction and refuses it only at commit, so an explicit
+    transaction would hide that refusal (WP7b finding, ADR-0013). Otherwise (':memory:' in
+    tests) it runs in a transaction that is always rolled back.
     """
     cfg = get_config().agent
-    # Callers (e.g. a replay file) may tighten the limits, never loosen them.
+    if row_cap is not None and row_cap <= 0:
+        raise ToolError(f"row_cap must be a positive number of rows, got {row_cap}")
+    if timeout_s is not None and not timeout_s > 0:  # also rejects NaN
+        raise ToolError(f"timeout_s must be a positive number of seconds, got {timeout_s}")
+    # Callers may tighten the limits, never loosen them.
     cap = cfg.row_cap if row_cap is None else min(row_cap, cfg.row_cap)
     max_s = cfg.statement_timeout_s
     timeout = max_s if timeout_s is None else min(timeout_s, max_s)
@@ -420,7 +716,7 @@ def run_cypher(
     check_read_only(conn, query)
     previous_timeout = conn.statement_timeout
     conn.statement_timeout = timeout
-    conn.autocommit = False
+    conn.autocommit = read_only  # read-only: auto-commit, refused at once; else rollback-only
     try:
         cursor = conn.execute(query)
         columns = [str(c) for c in cursor.columns]
@@ -432,7 +728,8 @@ def run_cypher(
     except relate.Error as err:
         raise ToolError(str(err).splitlines()[0]) from err
     finally:
-        conn.rollback()
+        if not conn.autocommit:
+            conn.rollback()
         conn.autocommit = True
         conn.statement_timeout = previous_timeout
     return CypherResult(
@@ -503,7 +800,9 @@ def record_override(  # noqa: PLR0917 - signature from the design doc
     rows = with_retry(work, stats=stats)
     if not rows:
         raise ToolError(
-            f"no statistical forecast for {sku} / {target_week}, or unknown planner {planner!r}"
+            f"no open statistical forecast for {sku} / {target_week} (the week must be after "
+            f"the latest cycle and forecast by a cycle), or unknown planner {planner!r}; "
+            "latest_forecasts lists the forecasts you can adjust"
         )
     r = rows[0]
     return OverrideRecord(
@@ -527,14 +826,19 @@ def record_override(  # noqa: PLR0917 - signature from the design doc
 @dataclass
 class ToolEnv:
     """What a tool call needs besides its arguments: the connection (thread-affine: use the
-    env only on the thread that opened `conn`) and an optional embedder for find_analogs."""
+    env only on the thread that opened `conn`) and an optional embedder for find_analogs.
+
+    `read_only` says the connection was opened with read_only=True (relate.Connection does not
+    expose it, so the opener declares it). run_cypher refuses to run on any other env."""
 
     conn: relate.Connection
     embed: Embedder | None = None
+    read_only: bool = False
     retry_stats: RetryStats = field(default_factory=RetryStats)
 
 
 ALL_TOOLS: dict[str, Callable[..., BaseModel]] = {
+    "list_scope": list_scope,
     "list_cycles": list_cycles,
     "forecast_history": forecast_history,
     "explain_change": explain_change,
@@ -551,13 +855,17 @@ ALL_TOOLS: dict[str, Callable[..., BaseModel]] = {
 def call_tool(
     env: ToolEnv, name: str, args: Mapping[str, Any], *, allowed: tuple[str, ...] = PLANNER_TOOLS
 ) -> BaseModel:
-    """Run tool `name` with keyword `args` (as an LLM or a replay file gives them).
+    """Run tool `name` with keyword `args` (as an LLM or an MCP client gives them).
 
-    `allowed` is the agent's tool set; the default is the read-only planner set, so a replay or
-    MCP call can never reach record_override unless the caller opts in.
+    `allowed` is the agent's tool set; the default is the read-only planner set, so an MCP or
+    planner call can never reach record_override unless the caller opts in.
     """
     if name not in allowed or name not in ALL_TOOLS:
         raise ToolError(f"unknown or not allowed tool {name!r}")
+    if name in READ_ONLY_CONNECTION_TOOLS and not env.read_only:
+        raise ToolError(
+            f"{name} runs only on a read-only connection (open the store with read_only=True)"
+        )
     kwargs = dict(args)
     if name == "find_analogs":
         kwargs["embed"] = env.embed
@@ -565,4 +873,6 @@ def call_tool(
             kwargs["launch"] = date.fromisoformat(kwargs["launch"])
     if name == "record_override":
         kwargs["stats"] = env.retry_stats
+    if name == "run_cypher":
+        kwargs["read_only"] = env.read_only
     return ALL_TOOLS[name](env.conn, **kwargs)

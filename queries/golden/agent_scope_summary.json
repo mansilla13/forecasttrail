@@ -1,0 +1,21 @@
+{
+  "params": {},
+  "query": "agent/scope_summary",
+  "rows": [
+    {
+      "cycles": 12,
+      "first_cycle": "2011-W30",
+      "first_week": "2011-W31",
+      "horizons": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "last_cycle": "2011-W41",
+      "last_week": "2011-W45",
+      "skus": 300
+    }
+  ],
+  "total": 1
+}

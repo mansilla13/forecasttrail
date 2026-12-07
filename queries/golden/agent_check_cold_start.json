@@ -1,0 +1,11 @@
+{
+  "params": {},
+  "query": "agent/check_cold_start",
+  "rows": [
+    {
+      "bad": 0,
+      "forecasts": 3928
+    }
+  ],
+  "total": 1
+}

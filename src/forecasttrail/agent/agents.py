@@ -1,8 +1,9 @@
 """PydanticAI wiring: the planner agent (read-only tools) and the override agent (one writer).
 
 The LLM picks a tool and writes the answer; tools are the typed functions in agent/tools.py,
-executed on a GraphWorker thread (thread-affine connection). Model ids come from Secrets
-(FT_LLM_PROVIDER / FT_LLM_MODEL), never from code; tests pass TestModel / FunctionModel.
+executed on a GraphWorker thread (thread-affine connection). The model comes from agent/llm.py
+(settings [llm], default local Ollama; FT_LLM_PROVIDER / FT_LLM_MODEL in .env), never from code;
+tests pass TestModel / FunctionModel. The planner agent only ever runs on a read-only worker.
 Tool errors (unknown SKU, rejected Cypher) go back to the model as a retry prompt.
 """
 
@@ -17,6 +18,7 @@ from pydantic import BaseModel
 from pydantic_ai import Agent, ModelRetry, RunContext, Tool
 from pydantic_ai.models import Model
 
+from forecasttrail.agent.llm import build_model, model_settings, strip_think, strip_think_args
 from forecasttrail.agent.tools import (
     OVERRIDE_READ_TOOLS,
     PLANNER_TOOLS,
@@ -27,29 +29,35 @@ from forecasttrail.agent.tools import (
     ColdStartForecast,
     CycleList,
     CypherResult,
+    ExplainVersion,
     ForecastHistory,
     FvaReport,
     GroupBy,
     LatestForecasts,
     OverrideRecord,
     PlannerProfile,
+    Scope,
     ToolError,
 )
 from forecasttrail.agent.worker import GraphWorker
-from forecasttrail.config import Secrets, get_secrets
 
-os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")  # keep stdout clean (MCP stdio, replays)
+os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")  # keep stdout clean (MCP stdio)
 
 OVERRIDE_TOOLS = (*OVERRIDE_READ_TOOLS, *WRITE_TOOLS)
 
 PLANNER_INSTRUCTIONS = """\
 You help a demand planner understand forecasts in the ForecastTrail planning graph.
 Answer only from tool results; every number you state must come from a tool call.
-Use list_cycles to find cycle ids, forecast_history for a forecast's revisions,
+Use list_scope to find valid SKUs, cycles, weeks, launch products and planners; a tool error
+that names the valid scope means the input was outside it. Use list_cycles to find cycle ids,
+forecast_history for a forecast's revisions,
 explain_change for why it moved between two cycles, fva_report for whether overrides helped,
 find_analogs and cold_start_forecast for new products. Use run_cypher (read-only) only when no
-other tool fits. SHAP factors are multiplicative (factor 0.64 = -36%). Planner personas,
-injected changes and overrides are simulated; say so when you cite them."""
+other tool fits. SHAP factors are multiplicative (factor 0.64 = -36%). explain_change may
+return a row with driver "base_value" (source "model"): the change in the model's base value
+between the two cycles. That row explains model bumps (a new model version moves every
+forecast); it is not a data driver. Planner personas, injected changes and overrides are
+simulated; say so when you cite them."""
 
 OVERRIDE_INSTRUCTIONS = """\
 You are the override agent acting for one planner (a simulated persona). Read the latest
@@ -59,17 +67,32 @@ delta_pct is a fraction: 0.2 means +20%, -0.1 means -10%. Give a short reason.
 Do not adjust a forecast you already overrode with the same delta. Report what you recorded."""
 
 
-def model_id(secrets: Secrets | None = None, *, batch: bool = False) -> str:
-    """'provider:model' from Secrets (FT_LLM_PROVIDER, FT_LLM_MODEL / FT_LLM_BATCH_MODEL)."""
-    s = secrets or get_secrets()
-    return f"{s.ft_llm_provider}:{s.ft_llm_batch_model if batch else s.ft_llm_model}"
+class NotReadOnlyError(ValueError):
+    """The planner agent (and MCP server) need a worker opened with read_only=True."""
+
+
+def require_read_only(worker: GraphWorker) -> GraphWorker:
+    if not worker.read_only:
+        raise NotReadOnlyError(
+            "the planner agent runs only on a read-only GraphWorker "
+            "(GraphWorker.for_store(path, read_only=True))"
+        )
+    return worker
 
 
 async def _call(worker: GraphWorker, name: str, args: dict[str, Any], allowed: tuple[str, ...]):
     try:
-        return await worker.acall_tool(name, args, allowed=allowed)
+        return await worker.acall_tool(name, strip_think_args(args), allowed=allowed)
     except ToolError as err:
         raise ModelRetry(str(err)) from err
+
+
+def clean_answer(output: str) -> str:
+    """Output validator: the answer without thinking blocks; only-thinking answers are retried."""
+    answer = strip_think(output)
+    if not answer:
+        raise ModelRetry("Answer the question for the planner; do not reply with thinking only.")
+    return answer
 
 
 def _typed[M: BaseModel](result: BaseModel, model: type[M]) -> M:
@@ -78,6 +101,16 @@ def _typed[M: BaseModel](result: BaseModel, model: type[M]) -> M:
 
 
 # ---------------------------------------------------------------- planner agent (read-only)
+
+
+async def list_scope(
+    ctx: RunContext[GraphWorker], offset: int = 0, limit: int | None = None
+) -> Scope:
+    """Valid inputs: forecast SKUs with descriptions, cycles, horizons, target weeks, launch
+    products (validation / test) and the simulated planners. Long lists are paged: see each
+    *_page (truncated, next_offset) and pass offset for the next page."""
+    args = {"offset": offset, "limit": limit}
+    return _typed(await _call(ctx.deps, "list_scope", args, PLANNER_TOOLS), Scope)
 
 
 async def list_cycles(ctx: RunContext[GraphWorker]) -> CycleList:
@@ -93,12 +126,25 @@ async def forecast_history(
     return _typed(await _call(ctx.deps, "forecast_history", args, PLANNER_TOOLS), ForecastHistory)
 
 
-async def explain_change(
-    ctx: RunContext[GraphWorker], sku: str, target_week: str, cycle_from: str, cycle_to: str
+async def explain_change(  # noqa: PLR0917 - tool arguments
+    ctx: RunContext[GraphWorker],
+    sku: str,
+    target_week: str,
+    cycle_from: str,
+    cycle_to: str,
+    version: ExplainVersion | None = None,
 ) -> ChangeExplanation:
     """Why the forecast for sku/target_week changed between two cycles: top drivers with
-    multiplicative factors, their data sources, logged changes and planner overrides."""
-    args = {"sku": sku, "target_week": target_week, "cycle_from": cycle_from, "cycle_to": cycle_to}
+    multiplicative factors, their data sources, logged changes and planner overrides.
+    version: v1 (source-level) or v2 (week-level lineage, if this build has it); omit for the
+    configured default."""
+    args = {
+        "sku": sku,
+        "target_week": target_week,
+        "cycle_from": cycle_from,
+        "cycle_to": cycle_to,
+        "version": version,
+    }
     return _typed(await _call(ctx.deps, "explain_change", args, PLANNER_TOOLS), ChangeExplanation)
 
 
@@ -139,6 +185,7 @@ async def run_cypher(ctx: RunContext[GraphWorker], query: str) -> CypherResult:
 
 
 PLANNER_TOOL_FUNCS = (
+    list_scope,
     list_cycles,
     forecast_history,
     explain_change,
@@ -150,15 +197,27 @@ PLANNER_TOOL_FUNCS = (
 
 
 def build_planner_agent(model: Model | str | None = None) -> Agent[GraphWorker, str]:
-    """Planner agent with the read-only tools only. `model` defaults to Secrets' model id."""
-    return Agent(
-        model or model_id(),
+    """Planner agent with the read-only tools only. `model` defaults to agent/llm.build_model().
+
+    Run it with `run_planner` (or pass a read-only GraphWorker as deps): run_cypher refuses a
+    worker that was not opened read-only."""
+    agent = Agent(
+        model or build_model(),
         deps_type=GraphWorker,
         instructions=PLANNER_INSTRUCTIONS,
         tools=list(PLANNER_TOOL_FUNCS),
         name="planner",
+        model_settings=model_settings(),
         defer_model_check=True,
     )
+    agent.output_validator(clean_answer)
+    return agent
+
+
+def run_planner(worker: GraphWorker, prompt: str, *, model: Model | str | None = None) -> str:
+    """One planner question on a read-only worker; returns the answer text."""
+    agent = build_planner_agent(model)
+    return agent.run_sync(prompt, deps=require_read_only(worker)).output
 
 
 # ---------------------------------------------------------------- override agent (the writer)
@@ -215,8 +274,8 @@ def build_override_agent(model: Model | str | None = None) -> Agent[OverrideDeps
 
     The planner comes from deps, not from the model, so the LLM cannot act for someone else.
     """
-    return Agent(
-        model or model_id(),
+    agent = Agent(
+        model or build_model(),
         deps_type=OverrideDeps,
         instructions=OVERRIDE_INSTRUCTIONS,
         tools=[
@@ -226,5 +285,8 @@ def build_override_agent(model: Model | str | None = None) -> Agent[OverrideDeps
             record_override,
         ],
         name="override",
+        model_settings=model_settings(),
         defer_model_check=True,
     )
+    agent.output_validator(clean_answer)
+    return agent

@@ -1,0 +1,16 @@
+{
+  "params": {
+    "sku": "22139"
+  },
+  "query": "agent/product",
+  "rows": [
+    {
+      "description": "RETROSPOT TEA SET CERAMIC 11 PC",
+      "first_sale": "2009-12-01",
+      "is_launch": false,
+      "launch_price": 4.95,
+      "sku": "22139"
+    }
+  ],
+  "total": 1
+}

@@ -46,7 +46,7 @@ Prerequisites: [uv](https://docs.astral.sh/uv/), `make`, and the Relate CLI
 ```bash
 git clone <this repo> && cd forecasttrail
 make setup     # installs Python 3.12 + dependencies, checks the environment
-make demo      # no API key needed: queries the committed store, replays a recorded agent session
+make demo      # no LLM, no API key: explained forecast change, FVA, cold start from the committed store
 ```
 
 Full rebuild and evaluation:

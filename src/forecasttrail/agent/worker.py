@@ -28,14 +28,18 @@ class GraphWorker:
         self,
         opener: Callable[[], relate.Connection],
         *,
+        read_only: bool = False,
         embed: Embedder | None = None,
         name: str = "ft-graph",
     ) -> None:
+        """`read_only` declares that `opener` opens the store with read_only=True; only then
+        will run_cypher run on this worker (the planner agent and MCP server use for_store)."""
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix=name)
         self._env: ToolEnv | None = None
+        self.read_only = read_only
 
         def _open() -> None:
-            self._env = ToolEnv(conn=opener(), embed=embed)
+            self._env = ToolEnv(conn=opener(), embed=embed, read_only=read_only)
 
         self._pool.submit(_open).result()
 
@@ -44,7 +48,7 @@ class GraphWorker:
         cls, path: Path | str, *, read_only: bool = True, embed: Embedder | None = None
     ) -> GraphWorker:
         """Worker on a store path; read-only unless the caller is the (single) writer."""
-        return cls(lambda: open_store(path, read_only=read_only), embed=embed)
+        return cls(lambda: open_store(path, read_only=read_only), read_only=read_only, embed=embed)
 
     def submit[T](self, fn: Callable[[ToolEnv], T]) -> Future[T]:
         def _run() -> T:

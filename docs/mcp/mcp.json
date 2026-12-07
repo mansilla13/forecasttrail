@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "forecasttrail": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "forecasttrail-mcp"]
+    }
+  }
+}

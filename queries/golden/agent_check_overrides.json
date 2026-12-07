@@ -1,0 +1,11 @@
+{
+  "params": {},
+  "query": "agent/check_overrides",
+  "rows": [
+    {
+      "bad": 0,
+      "overrides": 192
+    }
+  ],
+  "total": 1
+}

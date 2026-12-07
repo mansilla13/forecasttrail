@@ -9,9 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import secrets
-import shutil
-import socket
 import subprocess
 import sys
 import time
@@ -22,6 +19,7 @@ from typing import Any, LiteralString
 import neo4j
 import pytest
 
+from forecasttrail.agent.serve import relate_cli, serve_store
 from forecasttrail.config import ROOT, get_config
 from tests.two_writer_workload import NEW_CYCLE, REASON, seed
 
@@ -32,53 +30,14 @@ READY_TIMEOUT_S = 30.0
 WRITER_TIMEOUT_S = 300.0
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 @pytest.fixture
 def served_store(tmp_path: Path) -> Iterator[tuple[str, str]]:
-    """`relate serve` on a seeded tmp store, Bolt on a free port, auth from a fresh token."""
-    exe = shutil.which("relate")
-    if exe is None:
+    """`relate serve` on a seeded tmp store (agent/serve.serve_store: free port, fresh token)."""
+    if relate_cli() is None:
         pytest.skip("Relate CLI not on PATH")
     store = seed(tmp_path / "store", N)
-    port = _free_port()
-    token = secrets.token_hex(16)
-    user = get_config().agent.bolt_user
-    log = (tmp_path / "serve.log").open("w")
-    env = {**os.environ, "RELATE_AUTH": f"{user}:{token}"}  # same path as `make serve`
-    proc = subprocess.Popen(
-        [exe, "serve", "--database", str(store), "--bolt", str(port)],
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        env=env,
-    )
-    uri = f"bolt://127.0.0.1:{port}"
-    try:
-        deadline = time.monotonic() + READY_TIMEOUT_S
-        while True:
-            try:
-                with neo4j.GraphDatabase.driver(uri, auth=(user, token)) as d:
-                    d.verify_connectivity()
-                break
-            except Exception:
-                if proc.poll() is not None or time.monotonic() > deadline:
-                    log.flush()
-                    pytest.fail(
-                        f"relate serve did not start: {(tmp_path / 'serve.log').read_text()}"
-                    )
-                time.sleep(0.2)
-        yield uri, token
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-        log.close()
+    with serve_store(store, tmp_path / "serve.log", ready_timeout_s=READY_TIMEOUT_S) as served:
+        yield served.uri, served.token
 
 
 def _one(driver: neo4j.Driver, query: LiteralString, **params: Any) -> dict[str, Any]:
@@ -190,3 +149,34 @@ def test_two_writer_invariants(served_store: tuple[str, str], hot: str) -> None:
             )
             print(f"WriterRun nodes {run['nodes']}, commits {run['c']}")
             assert run == {"nodes": 1, "c": 2 * N}
+
+
+def test_ft_writers_on_the_built_store(tmp_path: Path) -> None:
+    """`make writers` end to end on a scratch copy of the working store (FT_STORE): the next
+    cycle and the simulated persona overrides through relate serve, every invariant holds."""
+    from forecasttrail.agent.writers import landed_counts, run_demo  # noqa: PLC0415
+
+    if relate_cli() is None:
+        pytest.skip("Relate CLI not on PATH")
+    cfg = get_config()
+    source = cfg.paths.working_store
+    if not (source / "manifest.json").is_file():
+        pytest.skip(f"no built store at {source}")
+    scratch = cfg.paths.tmp_stores / f"writers-test-{os.getpid()}"
+    cfg = cfg.model_copy(
+        update={"writers": cfg.writers.model_copy(update={"scratch_store": scratch})}
+    )
+    from forecasttrail.graph.build_record import fingerprint  # noqa: PLC0415
+
+    before = fingerprint(source)
+    try:
+        result = run_demo(source, cfg, log=lambda *_: None)
+    finally:
+        import shutil  # noqa: PLC0415
+
+        shutil.rmtree(scratch, ignore_errors=True)
+    print(f"\n[writers] {result.reports} landed {landed_counts(result)}")
+    assert result.ok, result.failures
+    assert result.reports["cycle"]["committed"] == len(result.plan.cycle_batches)
+    assert result.reports["override"]["committed"] == len(result.plan.override_batches)
+    assert fingerprint(source) == before  # the source store is never written

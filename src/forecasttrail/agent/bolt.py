@@ -53,6 +53,14 @@ def write_transaction(session: neo4j.Session, statements: Sequence[Statement]) -
     return out
 
 
+def read_query(
+    driver: neo4j.Driver, name: str, params: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
+    """One named read query over Bolt (auto-commit), rows as dicts."""
+    records, _, _ = driver.execute_query(cast(LiteralString, load_query(name)), params or {})
+    return [r.data() for r in records]
+
+
 @dataclass
 class WriteReport:
     committed: int = 0

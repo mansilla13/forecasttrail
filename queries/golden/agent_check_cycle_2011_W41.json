@@ -1,0 +1,14 @@
+{
+  "params": {
+    "cycle": "2011-W41"
+  },
+  "query": "agent/check_cycle",
+  "rows": [
+    {
+      "bad": 0,
+      "forecasts": 1200,
+      "revises": 900
+    }
+  ],
+  "total": 1
+}

@@ -1,83 +1,212 @@
-"""`ft demo`: play recorded agent sessions against a store, no API key needed.
+"""`ft demo` (`make demo`): the planner tools answer three planner questions, no LLM, no key.
 
-Every tool call in runs/replay/*.json is re-executed live (read-only) against the store; only
-the LLM text (prompt and answer) is replayed. Registered in cli.py.
+Every answer comes from the same typed tools the MCP server and the optional LLM planner agent
+use (agent/tools.py), run directly on a read-only store: the Cypher-only explainer
+(forecast_history + explain_change), FVA by planner (simulated personas) and a cold-start
+forecast with its analogs. The SKU, week, cycles and cold-start product are settings [demo].
+No network: nothing here embeds text or loads a model. Registered in cli.py.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.console import Console
-from rich.panel import Panel
+from rich.table import Table
 
-from forecasttrail.agent.replay import PlaybackReport, load_session, play_session, session_files
+from forecasttrail.agent.tools import (
+    ChangeExplanation,
+    ColdStartForecast,
+    DriverChange,
+    ForecastHistory,
+    FvaReport,
+    PlannerProfile,
+    ToolError,
+)
 from forecasttrail.agent.worker import GraphWorker
-from forecasttrail.config import get_config
+from forecasttrail.config import DemoCfg, get_config
 
 console = Console()
-PREVIEW_CHARS = 600
+MAX_ANALOGS = 5
 
 
-def _show(report: PlaybackReport, name: str) -> None:
-    s = report.session
-    console.rule(f"[bold]{name}[/] ({s.agent} agent, recorded with {s.model})")
-    console.print(Panel(s.prompt, title="prompt (recorded)", border_style="cyan"))
-    for call in report.calls:
-        args = json.dumps(call.record.args, ensure_ascii=False)
-        if not call.executed:
-            console.print(
-                f"[yellow]tool[/] {call.record.tool}({args}) [dim]write: recorded "
-                "result shown, not re-executed[/]"
-            )
-            body = call.record.result
-        else:
-            status = "[green]live = recorded[/]" if not call.mismatches else "[red]MISMATCH[/]"
-            console.print(f"[yellow]tool[/] {call.record.tool}({args}) {status}")
-            body = call.live_result if call.live_error is None else {"error": call.live_error}
-        text = json.dumps(body, ensure_ascii=False)
-        console.print(
-            f"  [dim]{text[:PREVIEW_CHARS]}{'...' if len(text) > PREVIEW_CHARS else ''}[/]"
+def pct(factor: float) -> str:
+    """Multiplicative factor as a signed percent change (1.139 -> '+13.9%')."""
+    return f"{(factor - 1.0) * 100:+.1f}%"
+
+
+def driver_sentence(d: DriverChange) -> str:
+    """One plain-language line per explain_change row (ADR-0016)."""
+    if d.driver == "base_value":
+        text = (
+            f"model base value {pct(d.factor)}: the model changed between the cycles "
+            "(a model bump moves every forecast)"
         )
-        for m in call.mismatches:
-            console.print(f"  [red]differs at {m}[/]")
-    console.print(Panel(s.answer, title="answer (recorded LLM text)", border_style="green"))
+    elif d.driver == "OTHER":
+        text = f"all other features together {pct(d.factor)}"
+    else:
+        text = f"{d.driver} {pct(d.factor)}"
+        if d.source:
+            text += f" (data source: {d.source})"
+    for c in d.changes:
+        text += f"\n    logged change: {c}"
+    for o in d.overrides:
+        text += f"\n    planner override: {o}"
+    return text
+
+
+def history_table(h: ForecastHistory) -> Table:
+    t = Table(title=f"Forecast for SKU {h.sku}, week {h.target_week}, per planning cycle")
+    for col in ("cycle", "forecast", "p10", "p90"):
+        t.add_column(col, justify="left" if col == "cycle" else "right")
+    for p in sorted(h.points, key=lambda p: p.cycle):
+        t.add_row(
+            p.cycle,
+            f"{p.value:,.1f}",
+            "" if p.p10 is None else f"{p.p10:,.1f}",
+            "" if p.p90 is None else f"{p.p90:,.1f}",
+        )
+    return t
+
+
+def explain_text(h: ForecastHistory, e: ChangeExplanation) -> str:
+    values = {p.cycle: p.value for p in h.points}
+    v1, v2 = values.get(e.cycle_from), values.get(e.cycle_to)
+    head = f"Why did the forecast for SKU {e.sku}, week {e.target_week} change from cycle "
+    head += f"{e.cycle_from} to {e.cycle_to}? (explainer {e.version})"
+    if v1 is not None and v2 is not None and v1 > 0:
+        head += f"\n  {v1:,.1f} -> {v2:,.1f} units ({pct(v2 / v1)})."
+    if not e.drivers:
+        return head + "\n  No driver moved enough to explain (no rows from explain_change)."
+    lines = [f"  {i}. {driver_sentence(d)}" for i, d in enumerate(e.drivers, 1)]
+    return "\n".join([head, "  Top drivers (multiplicative effect on the forecast):", *lines])
+
+
+def fva_table(report: FvaReport, personas: dict[str, PlannerProfile]) -> Table:
+    by = report.group_by
+    t = Table(title=f"Did planner overrides help? FVA by {by} (all planners are SIMULATED)")
+    cols = (by, "persona") if by == "planner" else (by,)
+    for col in (*cols, "overrides", "MAE model", "MAE final", "FVA"):
+        t.add_column(col, justify="left" if col in cols else "right")
+    for r in report.rows:
+        persona = personas.get(r.group)
+        first = (
+            (r.group, (persona.persona or "") if persona else "") if by == "planner" else (r.group,)
+        )
+        t.add_row(
+            *first,
+            f"{r.n:,}",
+            f"{r.mae_model:,.2f}",
+            f"{r.mae_final:,.2f}",
+            f"{r.fva:+,.2f}",
+        )
+    return t
+
+
+def cold_start_tables(c: ColdStartForecast) -> tuple[Table, Table]:
+    curve = Table(title=f"Cold-start forecast for new SKU {c.sku} (launch week {c.launch_week})")
+    for col in ("week", "weeks since launch", "forecast", "p10", "p90"):
+        curve.add_column(col, justify="left" if col == "week" else "right")
+    for p in c.curve:
+        curve.add_row(
+            p.target_week,
+            str(p.horizon),
+            f"{p.value:,.1f}",
+            "" if p.p10 is None else f"{p.p10:,.1f}",
+            "" if p.p90 is None else f"{p.p90:,.1f}",
+        )
+    analogs = Table(title="... built from these analog products (weights)")
+    for col in ("rank", "sku", "description", "method", "weight"):
+        analogs.add_column(col, justify="right" if col in ("rank", "weight") else "left")
+    for a in c.analogs[:MAX_ANALOGS]:
+        analogs.add_row(
+            "" if a.rank is None else str(a.rank),
+            a.sku,
+            a.description or "",
+            a.method or "",
+            f"{a.weight:.3f}",
+        )
+    return curve, analogs
+
+
+def run_demo(worker: GraphWorker, picks: DemoCfg) -> None:
+    """Print the three answers. Raises ToolError when a pick is not in the store."""
+    s, w = picks.sku, picks.week
+    console.rule("[bold]1. Why did this forecast change?[/] (Cypher-only explainer, no LLM)")
+    history = worker.call_tool("forecast_history", {"sku": s, "target_week": w})
+    assert isinstance(history, ForecastHistory)
+    if not history.points:
+        raise ToolError(f"no forecast for SKU {s} / week {w} in this store ([demo] settings)")
+    console.print(history_table(history))
+    args = {"sku": s, "target_week": w, "cycle_from": picks.cycle_from, "cycle_to": picks.cycle_to}
+    expl = worker.call_tool("explain_change", args)
+    assert isinstance(expl, ChangeExplanation)
+    console.print(explain_text(history, expl))
+    console.print("[dim]Injected changes and planner overrides are simulated (ADR-0008).[/]")
+
+    console.rule("[bold]2. Did planner overrides help?[/] (forecast value added)")
+    fva = worker.call_tool("fva_report", {"group_by": "planner"})
+    assert isinstance(fva, FvaReport)
+    personas: dict[str, PlannerProfile] = {}
+    for r in fva.rows:
+        try:
+            p = worker.call_tool(
+                "planner_profile", {"planner": r.group}, allowed=("planner_profile",)
+            )
+        except ToolError:
+            continue
+        assert isinstance(p, PlannerProfile)
+        personas[r.group] = p
+    console.print(fva_table(fva, personas))
+    console.print(
+        "[dim]FVA = MAE(model) - MAE(model + override); positive = the override helped.[/]"
+    )
+
+    console.rule("[bold]3. What will a new product sell?[/] (analogs: vector + graph search)")
+    cold = worker.call_tool("cold_start_forecast", {"sku": picks.cold_start_sku})
+    assert isinstance(cold, ColdStartForecast)
+    if not cold.curve:
+        raise ToolError(f"no cold-start forecast for SKU {picks.cold_start_sku} ([demo] settings)")
+    for table in cold_start_tables(cold):
+        console.print(table)
+
+
+def demo_store(store: Path | None) -> Path | None:
+    """--store, else the committed .rl, else the working store (FT_STORE); None if none exist."""
+    paths = get_config().paths
+    for candidate in (store,) if store else (paths.committed_store, paths.working_store):
+        if candidate is not None and candidate.exists():
+            return candidate
+    return None
 
 
 def demo(
     store: Annotated[
-        Path | None, typer.Option(help="Store to query (default: the committed .rl store)")
+        Path | None,
+        typer.Option(help="Store to query (default: the committed .rl, else the working store)"),
     ] = None,
-    replay_dir: Annotated[
-        Path | None, typer.Option(help="Directory of recorded sessions (default: runs/replay)")
-    ] = None,
-    strict: Annotated[
-        bool, typer.Option(help="Exit 1 when a live tool result differs from the recording")
-    ] = False,
 ) -> None:
-    """Replay recorded agent sessions; tool calls run live against the store (no API key)."""
+    """Explain a forecast change, show FVA and a cold-start forecast. No LLM, no API key."""
     cfg = get_config()
-    store = store or cfg.paths.committed_store
-    replay_dir = replay_dir or cfg.paths.replay_dir
-    if not store.exists():
-        console.print(f"[red]store not found: {store}[/] (build it, or pass --store)")
+    path = demo_store(store)
+    if path is None:
+        wanted = store or cfg.paths.committed_store
+        console.print(
+            f"[red]store not found: {wanted}[/] (the committed store comes with the repo; "
+            "otherwise run `make build`, or pass --store)"
+        )
         raise typer.Exit(1)
-    files = session_files(replay_dir)
-    if not files:
-        console.print(f"no recorded sessions in {replay_dir}")
-        return
-    mismatched = 0
-    with GraphWorker.for_store(store, read_only=True) as worker:
-        for path in files:
-            report = play_session(load_session(path), worker)
-            _show(report, path.name)
-            mismatched += 0 if report.ok else 1
-    if mismatched:
-        console.print(f"[red]{mismatched} session(s) differ from the live store[/]")
-        if strict:
-            raise typer.Exit(1)
-    else:
-        console.print(f"[green]{len(files)} session(s) replayed; every tool result matches[/]")
+    console.print(f"Store: {path} (read-only). No LLM: every answer is a named Cypher query.")
+    with GraphWorker.for_store(path, read_only=True) as worker:
+        try:
+            run_demo(worker, cfg.demo)
+        except ToolError as err:
+            console.print(str(err), style="red", markup=False)
+            raise typer.Exit(1) from err
+    console.rule()
+    console.print(
+        "Ask your own questions: connect Claude Code to the `forecasttrail-mcp` server "
+        "(README, 'MCP'), or run `make agent` with a local or hosted model."
+    )

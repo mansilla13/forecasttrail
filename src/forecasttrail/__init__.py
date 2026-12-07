@@ -6,7 +6,7 @@ Package map (one work package each, see CLAUDE.md):
     forecast/  features, planning cycles, SHAP                          (WP3)
     sim/       injected changes and planner personas                    (WP4)
     analog/    embeddings, analog search, cold-start curves             (WP6)
-    agent/     planner tools, agents, replay                            (WP7)
+    agent/     planner tools, MCP, agents, demo                         (WP7)
 """
 
 __version__ = "0.1.0"

@@ -1,0 +1,10 @@
+{
+  "params": {},
+  "query": "agent/check_in_cycle",
+  "rows": [
+    {
+      "bad": 0
+    }
+  ],
+  "total": 1
+}

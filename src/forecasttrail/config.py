@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,7 +28,6 @@ class Paths(BaseModel):
     themes_file: Path
     tmp_stores: Path
     fastembed_cache: Path
-    replay_dir: Path
     eval_dir: Path
     viewer_data: Path
 
@@ -202,11 +201,50 @@ class ExplainCfg(BaseModel):
 
 class AgentCfg(BaseModel):
     row_cap: int = Field(ge=1)
+    scope_page_size: int = Field(ge=1)
+    explain_default_version: Literal["v1", "v2"]
+    explain_queries: dict[str, str]
     statement_timeout_s: float = Field(gt=0)
     override_delta_min: float = Field(ge=-1)
     override_delta_max: float = Field(gt=0)
     bolt_user: str
     analog_text_launch: date
+
+
+LlmProvider = Literal["ollama", "anthropic", "openai"]
+
+
+class LlmCfg(BaseModel):
+    """Planner / override agent model (optional; demo and writers need none). ADR-0013."""
+
+    provider: LlmProvider
+    base_url: str
+    models: dict[str, str]
+    ollama_fallback_model: str
+    thinking: bool
+    request_timeout_s: float = Field(gt=0)
+    smoke_question: str
+    smoke_connect_timeout_s: float = Field(gt=0)
+
+
+class DemoCfg(BaseModel):
+    """`make demo` picks (no LLM): explained forecast change and cold-start example."""
+
+    sku: str
+    week: str
+    cycle_from: str
+    cycle_to: str
+    cold_start_sku: str
+
+
+class WritersCfg(BaseModel):
+    """`make writers`: two writers through `relate serve` on a scratch copy of the store."""
+
+    scratch_store: Path
+    ready_timeout_s: float = Field(gt=0)
+    writer_timeout_s: float = Field(gt=0)
+    skus_per_tx: int = Field(ge=1)
+    override_pause_s: float = Field(ge=0)
 
 
 class GraphCfg(BaseModel):
@@ -247,6 +285,9 @@ class ProjectConfig(BaseModel):
     eval: EvalCfg
     explain: ExplainCfg
     agent: AgentCfg
+    llm: LlmCfg
+    demo: DemoCfg
+    writers: WritersCfg
     graph: GraphCfg
     export: ExportCfg
     viewer: ViewerCfg
@@ -257,18 +298,16 @@ class Secrets(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
-    ft_llm_provider: str = "anthropic"
-    ft_llm_model: str = "claude-sonnet-5-5"
-    ft_llm_batch_model: str = "claude-haiku-5-5"
+    ft_llm_provider: str | None = None  # overrides settings [llm] provider
+    ft_llm_model: str | None = None  # overrides settings [llm] models.<provider>
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     ft_bolt_uri: str = "bolt://localhost:7687"
     ft_bolt_token: str | None = None
 
-    @property
-    def has_llm_key(self) -> bool:
-        key = self.anthropic_api_key if self.ft_llm_provider == "anthropic" else self.openai_api_key
-        return bool(key)
+    def api_key(self, provider: str) -> str | None:
+        """The key a provider needs (None for ollama: local, no key)."""
+        return {"anthropic": self.anthropic_api_key, "openai": self.openai_api_key}.get(provider)
 
 
 def _read_toml(path: Path) -> dict[str, Any]:

@@ -1,0 +1,23 @@
+{
+  "params": {
+    "limit": 5,
+    "offset": 298
+  },
+  "query": "agent/scope_skus",
+  "rows": [
+    {
+      "skus": [
+        {
+          "description": "WHITE HANGING HEART T-LIGHT HOLDER",
+          "sku": "85123A"
+        },
+        {
+          "description": "HAND OVER THE CHOCOLATE   SIGN",
+          "sku": "85152"
+        }
+      ],
+      "total": 300
+    }
+  ],
+  "total": 1
+}

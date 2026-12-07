@@ -32,8 +32,9 @@ def test_forecast_history_newest_first(ro_fixture: relate.Connection) -> None:
     assert out.points[0].p10 < out.points[0].value < out.points[0].p90  # type: ignore[operator]
 
 
-def test_forecast_history_unknown_is_empty(ro_fixture: relate.Connection) -> None:
-    assert tools.forecast_history(ro_fixture, "NOPE", "2011-W32").points == []
+def test_forecast_history_unknown_sku_names_the_scope(ro_fixture: relate.Connection) -> None:
+    with pytest.raises(tools.ScopeError, match=r"not a known product.*list_scope"):
+        tools.forecast_history(ro_fixture, "NOPE", "2011-W32")
 
 
 def test_explain_change_top_driver_is_the_price_change(ro_fixture: relate.Connection) -> None:
@@ -106,10 +107,11 @@ def test_find_analogs_by_description_uses_injected_embedder(
     assert out.sku is None and out.mode == "day0"
     assert out.analogs[0].sku == "85123A"
     assert out.analogs[0].shared_themes == 1  # HEART matched in the free text
-    early = tools.find_analogs(
-        ro_fixture, description="WHITE HEART HOLDER", embed=embed, launch=date(2010, 1, 1)
-    )
-    assert early.analogs == []  # no curve complete by then (leakage rule L-b)
+    with pytest.raises(tools.ScopeError, match="complete curve before 2010-01-01"):
+        # no curve complete by then (leakage rule L-b): a message, never an empty list
+        tools.find_analogs(
+            ro_fixture, description="WHITE HEART HOLDER", embed=embed, launch=date(2010, 1, 1)
+        )
 
 
 def test_find_analogs_argument_errors(ro_fixture: relate.Connection) -> None:
@@ -117,7 +119,7 @@ def test_find_analogs_argument_errors(ro_fixture: relate.Connection) -> None:
         tools.find_analogs(ro_fixture)
     with pytest.raises(ToolError, match="exactly one"):
         tools.find_analogs(ro_fixture, sku="23300", description="x")
-    with pytest.raises(ToolError, match="unknown SKU"):
+    with pytest.raises(ToolError, match=r"not a known product.*list_scope"):
         tools.find_analogs(ro_fixture, sku="NOPE")
     with pytest.raises(ToolError, match="week1"):
         tools.find_analogs(ro_fixture, description="x", mode="week1")
@@ -134,8 +136,8 @@ def test_cold_start_forecast(ro_fixture: relate.Connection) -> None:
         ("85123A", 0.6, 1),
         ("22423", 0.4, 2),
     ]
-    empty = tools.cold_start_forecast(ro_fixture, "85123A")  # statistical product
-    assert empty.curve == [] and empty.launch_week is None
+    with pytest.raises(tools.ScopeError, match=r"in the forecast set.*forecast_history"):
+        tools.cold_start_forecast(ro_fixture, "85123A")  # statistical product
 
 
 def test_override_agent_reads(ro_fixture: relate.Connection) -> None:

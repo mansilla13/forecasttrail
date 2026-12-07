@@ -1,4 +1,4 @@
-"""WP7a: PydanticAI wiring with TestModel / FunctionModel (no API key, no network)."""
+"""WP7a/WP7b: PydanticAI wiring with TestModel / FunctionModel (no model, no key, no network)."""
 
 from __future__ import annotations
 
@@ -23,11 +23,9 @@ from forecasttrail.agent.agents import (
     OverrideDeps,
     build_override_agent,
     build_planner_agent,
-    model_id,
 )
 from forecasttrail.agent.tools import PLANNER_TOOLS, ChangeExplanation, OverrideRecord
 from forecasttrail.agent.worker import GraphWorker
-from forecasttrail.config import Secrets
 from forecasttrail.graph import open_store
 from tests.fixtures.trail import load_fixture
 
@@ -45,7 +43,7 @@ def rw_worker() -> Iterator[GraphWorker]:
         load_fixture(conn)
         return conn
 
-    with GraphWorker(opener) as worker:
+    with GraphWorker(opener) as worker:  # writable: read_only defaults to False
         yield worker
 
 
@@ -71,11 +69,10 @@ def test_override_agent_tools() -> None:
     assert names == {"list_cycles", "latest_forecasts", "planner_profile", "record_override"}
 
 
-def test_model_id_comes_from_secrets() -> None:
-    s = Secrets(ft_llm_provider="openai", ft_llm_model="gpt-x", ft_llm_batch_model="gpt-y")
-    assert model_id(s) == "openai:gpt-x"
-    assert model_id(s, batch=True) == "openai:gpt-y"
-    build_planner_agent()  # default model from Secrets; no key needed until a run
+def test_agents_build_with_the_default_model_without_network() -> None:
+    """The default model (settings [llm], local Ollama) is built lazily: no request, no key."""
+    build_planner_agent()
+    build_override_agent()
 
 
 def test_testmodel_calls_list_cycles_on_the_worker(ro_worker: GraphWorker) -> None:

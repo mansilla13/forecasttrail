@@ -12,7 +12,6 @@ queries_dir = "queries"
 themes_file = "config/themes.toml"         # curated theme keywords (HAS_THEME)
 tmp_stores = "stores/tmp"                  # scratch stores; `ft build --force` may wipe only here or working_store
 fastembed_cache = ".fastembed_cache"       # fastembed model weights (git-ignored)
-replay_dir = "runs/replay"
 eval_dir = "eval/results"
 viewer_data = "viewer/data"              # JSON subgraphs for the static viewer (`ft export-json`)
 
@@ -151,11 +150,49 @@ lineage_epsilon = 0.012
 
 [agent]
 row_cap = 100
+scope_page_size = 50                       # list_scope: max SKUs / launches per list per call (offset pages)
 statement_timeout_s = 5
+# explain_change versions: v1 = source-level explain/change (ADR-0016); v2 = week-level lineage
+# (WP5.3, explain/change_lineage): to enable it add its query file and `v2 = "explain/change_lineage"`
+# below. Every entry point (agent tool, MCP, `ft explain`, `make demo`) reads the default here.
+explain_default_version = "v1"
+explain_queries = { v1 = "explain/change" }
 override_delta_min = -0.9                  # record_override bounds; delta_pct is a fraction (0.2 = +20%)
 override_delta_max = 2.0
 bolt_user = "neo4j"                        # `relate serve --auth bolt_user:FT_BOLT_TOKEN` (token from .env)
 analog_text_launch = "2011-12-31"          # find_analogs(description=...): eligibility date (curve known by then)
+
+[llm]
+# Planner / override agent model (optional path; `make demo` and `make writers` use no LLM).
+# Default: a local OpenAI-compatible endpoint (Ollama), no key. FT_LLM_PROVIDER / FT_LLM_MODEL in
+# .env override provider and model; anthropic and openai read ANTHROPIC_API_KEY / OPENAI_API_KEY.
+provider = "ollama"                        # ollama | anthropic | openai
+base_url = "http://localhost:11434/v1"     # ollama only (OpenAI-compatible API)
+models = { ollama = "qwen3:8b", anthropic = "claude-sonnet-5-5", openai = "" }  # "" = set FT_LLM_MODEL
+ollama_fallback_model = "qwen3.5:latest"   # documented fallback: FT_LLM_MODEL=qwen3.5:latest
+thinking = false                           # ask the model not to think (Qwen3); <think> text is stripped anyway
+request_timeout_s = 120.0                  # per model request
+# `make agent-smoke` (manual, not in make check): one planner question; {sku} / {week} = [demo]
+smoke_question = "Show the forecast history for SKU {sku}, target week {week}."
+smoke_connect_timeout_s = 5.0              # endpoint reachability check
+
+[demo]
+# `make demo` (no LLM, no key): the planner tools run directly on these picks (WP8 viewer shots).
+sku = "22139"
+week = "2011-W40"                          # target week of the explained forecast
+cycle_from = "2011-W36"                    # explained change: cycle_from -> cycle_to
+cycle_to = "2011-W37"
+cold_start_sku = "23167"                   # launch product with a cold-start forecast
+
+[writers]
+# `make writers`: cycle runner + scripted (simulated) override writer through `relate serve`,
+# on a scratch copy of the store (never the source store).
+scratch_store = "stores/tmp/writers"       # wiped and re-copied on every run
+ready_timeout_s = 30.0                     # wait for relate serve's Bolt port
+writer_timeout_s = 900.0                   # per writer process
+skus_per_tx = 1                            # cycle runner: whole SKUs (all horizons) per transaction
+override_pause_s = 0.2                     # override writer: pause between its transactions (spreads
+                                           # the simulated overrides over the cycle write)
 
 [graph]
 # Write-conflict retry (graph.with_retry; embedded and Bolt writers). 4 Dec spike: 3 attempts

@@ -110,7 +110,7 @@ def test_row_cap_from_settings(rw_fixture: relate.Connection) -> None:
     small = tools.run_cypher(rw_fixture, "UNWIND range(1, 3) AS x RETURN x", row_cap=5)
     assert [r["x"] for r in small.rows] == [1, 2, 3] and not small.truncated
     assert small.columns == ["x"]
-    # an explicit cap (e.g. from a replay file) can tighten the setting, never loosen it
+    # an explicit cap can tighten the setting, never loosen it
     big = tools.run_cypher(rw_fixture, "UNWIND range(1, 1000) AS x RETURN x", row_cap=cap * 10)
     assert big.row_cap == cap and len(big.rows) == cap and big.truncated
 

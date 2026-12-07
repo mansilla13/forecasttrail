@@ -1,0 +1,15 @@
+{
+  "params": {
+    "sku": "99999"
+  },
+  "query": "agent/sku_scope",
+  "rows": [
+    {
+      "cold_start": 0,
+      "description": null,
+      "known": false,
+      "statistical": 0
+    }
+  ],
+  "total": 1
+}

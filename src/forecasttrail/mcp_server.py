@@ -1,9 +1,13 @@
 """`forecasttrail-mcp`: an MCP server exposing the read-only planner tools (WP7).
 
-    uv run python -m forecasttrail.mcp_server [--store PATH]    # stdio transport
+    uv run forecasttrail-mcp [--store PATH]          # stdio transport (console script)
+    claude mcp add forecasttrail -- uv run forecasttrail-mcp     # Claude Code, from the repo
 
-The store opens read-only on one GraphWorker thread (Relate connections are thread-affine);
-every tool call runs there. Default store: FT_MCP_STORE, else the committed .rl store.
+The primary AI-agent path: the MCP client (Claude Code, Claude Desktop) is the LLM, this server
+only runs named Cypher queries, so it needs no key. The store opens read-only on one GraphWorker
+thread (Relate connections are thread-affine); every tool call runs there, and run_cypher only
+runs on a read-only worker. Default store: FT_MCP_STORE, else the committed .rl store, else the
+working store (FT_STORE).
 record_override is not exposed: the domain server is for planners asking questions.
 (mcp>=2 renamed FastMCP to MCPServer; this is the FastMCP-style server from the design doc.)
 """
@@ -20,7 +24,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError as MCPToolError
 from mcp.types import ToolAnnotations
 
-from forecasttrail.agent.agents import PLANNER_INSTRUCTIONS
+from forecasttrail.agent.agents import PLANNER_INSTRUCTIONS, require_read_only
 from forecasttrail.agent.tools import (
     AnalogMode,
     AnalogResult,
@@ -28,9 +32,11 @@ from forecasttrail.agent.tools import (
     ColdStartForecast,
     CycleList,
     CypherResult,
+    ExplainVersion,
     ForecastHistory,
     FvaReport,
     GroupBy,
+    Scope,
     ToolError,
 )
 from forecasttrail.agent.worker import GraphWorker
@@ -41,8 +47,11 @@ READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempot
 
 
 def build_server(worker: GraphWorker) -> MCPServer:
-    """MCP server whose tools run on `worker` (one connection, one thread)."""
-    server = MCPServer(SERVER_NAME, instructions=PLANNER_INSTRUCTIONS)
+    """MCP server whose tools run on `worker` (one read-only connection, one thread)."""
+    require_read_only(worker)
+    server = MCPServer(
+        SERVER_NAME, title="ForecastTrail planning graph", instructions=PLANNER_INSTRUCTIONS
+    )
 
     async def call(name: str, args: dict[str, Any]) -> Any:
         try:
@@ -50,22 +59,40 @@ def build_server(worker: GraphWorker) -> MCPServer:
         except ToolError as err:  # deliberate (bad argument, rejected Cypher): show the client
             raise MCPToolError(str(err)) from err
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(title="List the valid inputs (scope)", annotations=READ_ONLY)
+    async def list_scope(offset: int = 0, limit: int | None = None) -> Scope:
+        """What you can ask about: the forecast SKUs with descriptions, the planning cycles,
+        horizons and target weeks, the launch products (validation and test windows) and the
+        simulated planners. Call this first. Long lists are paged: each *_page says whether it
+        is truncated and gives next_offset for the next call."""
+        return await call("list_scope", {"offset": offset, "limit": limit})
+
+    @server.tool(title="List planning cycles", annotations=READ_ONLY)
     async def list_cycles() -> CycleList:
-        """List planning cycles (ids like 2011-W31, as-of dates, model versions) and the latest."""
+        """List the weekly planning cycles (ids like 2011-W31), their as-of dates and model
+        versions, and the latest cycle. Start here to find valid cycle ids."""
         return await call("list_cycles", {})
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(title="Forecast history", annotations=READ_ONLY)
     async def forecast_history(sku: str, target_week: str) -> ForecastHistory:
-        """Forecast value (and p10/p90) per cycle for one SKU and target week (ISO, 2011-W32)."""
+        """How the forecast for one product (sku, e.g. 22139) and target week (ISO week, e.g.
+        2011-W40) was revised from cycle to cycle: value with p10/p90 per cycle, newest first."""
         return await call("forecast_history", {"sku": sku, "target_week": target_week})
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(title="Explain a forecast change", annotations=READ_ONLY)
     async def explain_change(
-        sku: str, target_week: str, cycle_from: str, cycle_to: str
+        sku: str,
+        target_week: str,
+        cycle_from: str,
+        cycle_to: str,
+        version: ExplainVersion | None = None,
     ) -> ChangeExplanation:
-        """Why a forecast changed between two cycles: top drivers (multiplicative factors),
-        sources, logged changes and planner overrides."""
+        """Why the forecast for a product and target week changed between two cycles: the top
+        drivers as multiplicative factors (1.14 = +14%), each with its data source, the logged
+        (simulated) data changes and planner overrides behind it. A 'base_value' row (source
+        'model') is the change in the model itself, e.g. a model version bump. version: 'v1'
+        (source-level explainer) or 'v2' (week-level lineage, when this build has it); omit it
+        for the configured default."""
         return await call(
             "explain_change",
             {
@@ -73,42 +100,57 @@ def build_server(worker: GraphWorker) -> MCPServer:
                 "target_week": target_week,
                 "cycle_from": cycle_from,
                 "cycle_to": cycle_to,
+                "version": version,
             },
         )
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(title="Override value added (FVA)", annotations=READ_ONLY)
     async def fva_report(group_by: GroupBy = "planner") -> FvaReport:
-        """Forecast value added of overrides per planner or per reason (positive = helped)."""
+        """Did planner overrides make forecasts better? Forecast value added per planner or per
+        override reason: MAE of the model minus MAE after the override (positive = helped).
+        The planners are simulated personas."""
         return await call("fva_report", {"group_by": group_by})
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(title="Find analog products", annotations=READ_ONLY)
     async def find_analogs(
         sku: str | None = None,
         description: str | None = None,
         mode: AnalogMode = "day0",
         launch: date | None = None,
     ) -> AnalogResult:
-        """Analog products for a launch, by sku (day0 or week1) or free-text description."""
+        """Existing products that resemble a new one, ranked. Give a sku with mode 'day0'
+        (description similarity, shared themes, price) or 'week1' (shared first-week customers),
+        or a free-text description (day0 only; the first text search downloads a small
+        embedding model)."""
         return await call(
             "find_analogs", {"sku": sku, "description": description, "mode": mode, "launch": launch}
         )
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(title="Cold-start forecast", annotations=READ_ONLY)
     async def cold_start_forecast(sku: str) -> ColdStartForecast:
-        """Cold-start curve (weeks since launch) of a new product and its analog weights."""
+        """The 8-week launch forecast of a new product (weeks since launch, with p10/p90) and
+        the analog products and weights it was built from."""
         return await call("cold_start_forecast", {"sku": sku})
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(title="Run a read-only Cypher query", annotations=READ_ONLY)
     async def run_cypher(query: str) -> CypherResult:
-        """One read-only Cypher query (writes rejected, row cap, statement timeout)."""
+        """Escape hatch for questions the other tools do not cover: one read-only Cypher query
+        on the planning graph. Writes are rejected; results are capped at the row limit and
+        the query times out after a few seconds."""
         return await call("run_cypher", {"query": query})
 
     return server
 
 
 def default_store() -> Path:
+    """FT_MCP_STORE, else the committed .rl, else the working store (FT_STORE) if it exists."""
     env = os.environ.get("FT_MCP_STORE", "").strip()
-    return Path(env) if env else get_config().paths.committed_store
+    if env:
+        return Path(env)
+    paths = get_config().paths
+    if not paths.committed_store.exists() and paths.working_store.exists():
+        return paths.working_store
+    return paths.committed_store
 
 
 def main(argv: list[str] | None = None) -> None:

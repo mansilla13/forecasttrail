@@ -81,12 +81,20 @@ eval-llm: ## WP8: LLM parts of E3 (needs a key in .env)
 
 # ---------------------------------------------------------------- demo and agents
 .PHONY: demo
-demo: ## Judges start here: committed store + recorded agent session, no key
-	$(RUN) ft demo
+demo: ## Judges start here: explained forecast, FVA, cold start from the committed store (no LLM, no key)
+	$(RUN) ft demo $(if $(STORE),--store $(STORE),)
 
 .PHONY: agent
-agent: ## Interactive planner agent (needs a key in .env)
-	$(RUN) ft agent
+agent: ## Planner agent (LLM from settings [llm]: local Ollama by default; Q="question")
+	$(RUN) ft agent $(if $(Q),"$(Q)",)
+
+.PHONY: agent-smoke
+agent-smoke: ## Manual LLM check (not in check/CI): endpoint up, one question -> a valid tool call
+	$(RUN) ft agent-smoke
+
+.PHONY: mcp
+mcp: ## forecasttrail-mcp over stdio (what Claude Code / Desktop start; see README "MCP")
+	@$(RUN) forecasttrail-mcp
 
 .PHONY: serve
 serve: ## relate serve: Bolt 7687, HTTP 7474, MCP 7475 on the working store (auth: FT_BOLT_TOKEN)
@@ -95,7 +103,7 @@ serve: ## relate serve: Bolt 7687, HTTP 7474, MCP 7475 on the working store (aut
 	relate serve --database $(STORE_DIR) --bolt 7687 --http 7474 --mcp 7475
 
 .PHONY: writers
-writers: ## Two-writer demo: cycle runner + override agent through `relate serve`
+writers: ## Two-writer demo through `relate serve` on a scratch copy (no LLM; simulated override writer)
 	$(RUN) ft writers
 
 .PHONY: viewer

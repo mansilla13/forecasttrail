@@ -13,7 +13,11 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from forecasttrail.agent.ask import agent, agent_smoke
+from forecasttrail.agent.commands import register as register_tool_commands
 from forecasttrail.agent.demo import demo
+from forecasttrail.agent.llm import resolve_llm
+from forecasttrail.agent.writers import writers
 from forecasttrail.config import get_config, get_secrets
 from forecasttrail.graph import apply_schema, open_store, run_query
 from forecasttrail.graph.build import StoreExistsError, prepare_store_path
@@ -32,6 +36,10 @@ from forecasttrail.steps import (
 
 app = typer.Typer(help="ForecastTrail: forecasts that explain themselves (Relate by Neo4j).")
 app.command()(demo)
+app.command()(agent)
+app.command("agent-smoke")(agent_smoke)
+app.command()(writers)
+register_tool_commands(app)
 console = Console()
 
 RELATE_PIN = "1.5.0"
@@ -86,10 +94,11 @@ def doctor() -> None:
     table.add_row("Committed store", _mark(committed.exists(), warn=True), _rel(committed))
     raw = cfg.paths.raw_dir / cfg.data.raw_file
     table.add_row("Raw dataset", _mark(raw.exists(), warn=True), _rel(raw))
+    llm = resolve_llm(cfg.llm, secrets)
     table.add_row(
-        f"LLM key ({secrets.ft_llm_provider})",
-        _mark(secrets.has_llm_key, warn=True),
-        "set" if secrets.has_llm_key else "not set: `make demo` still works (replay)",
+        f"LLM ({llm.provider}, optional)",
+        _mark(llm.ready, warn=True),
+        llm.status + "; `make demo` and `make writers` need no LLM",
     )
     console.print(table)
 

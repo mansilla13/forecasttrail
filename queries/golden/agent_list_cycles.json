@@ -1,0 +1,67 @@
+{
+  "params": {},
+  "query": "agent/list_cycles",
+  "rows": [
+    {
+      "as_of": "2011-07-24",
+      "cycle": "2011-W30",
+      "model_version": "lgbm-tweedie-v1"
+    },
+    {
+      "as_of": "2011-07-31",
+      "cycle": "2011-W31",
+      "model_version": "lgbm-tweedie-v1"
+    },
+    {
+      "as_of": "2011-08-07",
+      "cycle": "2011-W32",
+      "model_version": "lgbm-tweedie-v1"
+    },
+    {
+      "as_of": "2011-08-14",
+      "cycle": "2011-W33",
+      "model_version": "lgbm-tweedie-v1"
+    },
+    {
+      "as_of": "2011-08-21",
+      "cycle": "2011-W34",
+      "model_version": "lgbm-tweedie-v1"
+    },
+    {
+      "as_of": "2011-08-28",
+      "cycle": "2011-W35",
+      "model_version": "lgbm-tweedie-v2"
+    },
+    {
+      "as_of": "2011-09-04",
+      "cycle": "2011-W36",
+      "model_version": "lgbm-tweedie-v2"
+    },
+    {
+      "as_of": "2011-09-11",
+      "cycle": "2011-W37",
+      "model_version": "lgbm-tweedie-v2"
+    },
+    {
+      "as_of": "2011-09-18",
+      "cycle": "2011-W38",
+      "model_version": "lgbm-tweedie-v2"
+    },
+    {
+      "as_of": "2011-09-25",
+      "cycle": "2011-W39",
+      "model_version": "lgbm-tweedie-v2"
+    },
+    {
+      "as_of": "2011-10-02",
+      "cycle": "2011-W40",
+      "model_version": "lgbm-tweedie-v2"
+    },
+    {
+      "as_of": "2011-10-09",
+      "cycle": "2011-W41",
+      "model_version": "lgbm-tweedie-v2"
+    }
+  ],
+  "total": 12
+}

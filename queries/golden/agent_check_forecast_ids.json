@@ -1,0 +1,11 @@
+{
+  "params": {},
+  "query": "agent/check_forecast_ids",
+  "rows": [
+    {
+      "forecasts": 18328,
+      "ids": 18328
+    }
+  ],
+  "total": 1
+}

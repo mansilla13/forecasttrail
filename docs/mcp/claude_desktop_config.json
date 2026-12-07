@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "forecasttrail": {
+      "command": "uv",
+      "args": ["run", "--directory", "/ABSOLUTE/PATH/TO/forecasttrail", "forecasttrail-mcp"]
+    }
+  }
+}

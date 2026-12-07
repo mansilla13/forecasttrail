@@ -1,0 +1,13 @@
+{
+  "params": {
+    "planner": "christmas_booster"
+  },
+  "query": "agent/planner",
+  "rows": [
+    {
+      "persona": "simulated: adds +20% to Christmas-themed lines (expected to hurt accuracy)",
+      "planner": "christmas_booster"
+    }
+  ],
+  "total": 1
+}

@@ -1,0 +1,16 @@
+# forecasttrail-mcp: config snippets
+
+`forecasttrail-mcp` is a stdio MCP server with the read-only planner tools (list_scope,
+list_cycles, forecast_history, explain_change, fva_report, find_analogs, cold_start_forecast,
+run_cypher). It needs no API key: the MCP client's own model does the talking. Any MCP client
+works; these snippets are for Claude Code and Claude Desktop. Tested in
+`tests/test_wp7b_cli.py` (the server starts from each snippet and lists its tools); a live
+Claude Desktop session is not tested.
+
+- Claude Code, from the repo root: `claude mcp add forecasttrail -- uv run forecasttrail-mcp`
+  (or copy `mcp.json` to `.mcp.json` in the repo root for a project-scoped server).
+- Claude Desktop: merge `claude_desktop_config.json` into the app's config file and replace
+  `/ABSOLUTE/PATH/TO/forecasttrail` with the clone's path.
+
+Store: `--store PATH` (or env `FT_MCP_STORE`); default the committed `stores/forecasttrail.rl`,
+else the working store. It is opened read-only, so it can run next to a writer.

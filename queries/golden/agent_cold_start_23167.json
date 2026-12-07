@@ -1,0 +1,369 @@
+{
+  "params": {
+    "sku": "23167"
+  },
+  "query": "agent/cold_start",
+  "rows": [
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 1,
+      "p10": 60.139222,
+      "p90": 4572.338742,
+      "target_week": "2011-W19",
+      "value": 2352.631707
+    },
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 2,
+      "p10": 0.0,
+      "p90": 7331.360533,
+      "target_week": "2011-W20",
+      "value": 1037.309713
+    },
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 3,
+      "p10": 0.0,
+      "p90": 1843.105268,
+      "target_week": "2011-W21",
+      "value": 375.20962
+    },
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 4,
+      "p10": 0.0,
+      "p90": 3288.685987,
+      "target_week": "2011-W22",
+      "value": 117.186046
+    },
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 5,
+      "p10": 0.0,
+      "p90": 1207.001279,
+      "target_week": "2011-W23",
+      "value": 15.983542
+    },
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 6,
+      "p10": 0.0,
+      "p90": 2416.140347,
+      "target_week": "2011-W24",
+      "value": 248.98799
+    },
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 7,
+      "p10": 0.0,
+      "p90": 4627.133469,
+      "target_week": "2011-W25",
+      "value": 578.024864
+    },
+    {
+      "analogs": [
+        {
+          "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+          "method": "day0",
+          "rank": 1,
+          "sku": "23166",
+          "weight": 0.064063
+        },
+        {
+          "description": "JAM JAR WITH PINK LID",
+          "method": "day0",
+          "rank": 2,
+          "sku": "22962",
+          "weight": 0.053259
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR JAM",
+          "method": "day0",
+          "rank": 3,
+          "sku": "23185",
+          "weight": 0.051909
+        },
+        {
+          "description": "SMALL POPCORN HOLDER",
+          "method": "day0",
+          "rank": 4,
+          "sku": "22197",
+          "weight": 0.051741
+        },
+        {
+          "description": "FRENCH STYLE STORAGE JAR CAFE",
+          "method": "day0",
+          "rank": 5,
+          "sku": "23186",
+          "weight": 0.050892
+        }
+      ],
+      "cycle": "2011-W19",
+      "horizon": 8,
+      "p10": 0.0,
+      "p90": 4221.728451,
+      "target_week": "2011-W26",
+      "value": 445.499641
+    }
+  ],
+  "total": 8
+}
