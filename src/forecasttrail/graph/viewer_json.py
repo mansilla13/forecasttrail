@@ -26,7 +26,7 @@ import relate
 
 from forecasttrail.analog.method import iso_week_plus
 from forecasttrail.config import ProjectConfig
-from forecasttrail.explain import change_descriptions, change_items, effect_ratio
+from forecasttrail.explain import ChangeItem, change_descriptions, change_items, effect_ratio
 from forecasttrail.graph.queries import run_query
 
 SCHEMA_VERSION = 1
@@ -153,9 +153,10 @@ def explained_path(
     for ch in run_query(conn, "export/path_changes", {"sku": sku, "c1": c1, "c2": c2}):
         if ch["kind"] == "data_revision":
             revisions.add(ch["description"])
-        driver, effect = named.get(ch["description"], (None, None))
-        if driver is not None:
-            evidence.append(_evidence(ch, driver, effect))
+        driver, item = named.get(ch["description"], (None, None))
+        effect = None if item is None else item.effect
+        if driver is not None and item is not None:
+            evidence.append(_evidence(ch, driver, item, c2))
         ch_id = g.node(
             "Change",
             ch["id"],
@@ -255,19 +256,21 @@ def _explanation(
     return explanation
 
 
-def _named_changes(explanation: list[dict[str, Any]]) -> dict[str, tuple[str, float | None]]:
+def _named_changes(explanation: list[dict[str, Any]]) -> dict[str, tuple[str, ChangeItem]]:
     """ADR-0023: description -> (the largest |log factor| explain row naming it, as the explainer
     ranks causes; its stored MOVED effect). `explanation` is in byte-stable, not rank, order."""
-    named: dict[str, tuple[str, float | None]] = {}
+    named: dict[str, tuple[str, ChangeItem]] = {}
     ranked = sorted(explanation, key=lambda r: (-abs(math.log(float(r["factor"]))), r["driver"]))
     for row in ranked:
-        for desc, effect in change_items(row):
-            named.setdefault(desc, (str(row["driver"]), effect))
+        for item in change_items(row):
+            named.setdefault(item.description, (str(row["driver"]), item))
     return named
 
 
-def _evidence(ch: dict[str, Any], driver: str, effect: float | None) -> dict[str, Any]:
-    """A named change with its counterfactual effect (ratio = value / value_cf, None = none)."""
+def _evidence(ch: dict[str, Any], driver: str, item: ChangeItem, c2: str) -> dict[str, Any]:
+    """A named change with its counterfactual effect (ratio = value / value_cf, None = none) on
+    the forecast of `effect_cycle` (the explained forecast only when that is c2)."""
+    effect = item.effect
     return {
         "change": ch["id"],
         "description": ch["description"],
@@ -276,6 +279,9 @@ def _evidence(ch: dict[str, Any], driver: str, effect: float | None) -> dict[str
         "driver": driver,
         "effect": effect,
         "ratio": effect_ratio(effect),
+        "effect_cycle": item.effect_cycle,
+        "on_displayed_forecast": item.effect_cycle == c2,
+        "joint_with": item.joint_with,
         "simulated": bool(ch["injected"]),
     }
 

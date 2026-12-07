@@ -91,10 +91,12 @@ def build_server(worker: GraphWorker) -> MCPServer:
         drivers as multiplicative factors (1.14 = +14%), each with its data source, the logged
         (simulated) data changes and planner overrides behind it. A 'base_value' row (source
         'model') is the change in the model itself, e.g. a model version bump. Each logged
-        change has its counterfactual effect on this forecast in change_effects ((value -
-        value_cf) / value; null = no measurable effect). version: 'v1' (source-level explainer,
-        the default) or 'v2' (week-level lineage, for comparison); omit it for the configured
-        default."""
+        change has its counterfactual effect in change_effects ((value - value_cf) / value;
+        null = no measurable effect), measured on the forecast of the cycle in
+        change_effect_cycles, where the change entered: this forecast only when that cycle is
+        cycle_to (change_effects_joint_with > 0: joint effect with other changes of that
+        cycle). version: 'v1' (source-level explainer, the default) or 'v2' (week-level
+        lineage, for comparison); omit it for the configured default."""
         return await call(
             "explain_change",
             {

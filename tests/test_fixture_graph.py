@@ -150,7 +150,12 @@ def test_explain_change_contract(fixture_graph: relate.Connection) -> None:
     assert price["source"] == "price_list"
     # ADR-0023: each change item carries its stored counterfactual effect (MOVED) on this forecast
     assert price["changes"] == [
-        {"description": "Simulated: list price of 85123A raised 10%", "effect": MOVED_EFFECT}
+        {
+            "description": "Simulated: list price of 85123A raised 10%",
+            "effect": MOVED_EFFECT,
+            "effect_cycle": "2011-W31",  # the cycle whose forecast the effect is on (= c2 here)
+            "joint_with": 0,
+        }
     ]
     assert price["overrides"] == ["Olivia: promo expected"]
     assert math.isclose(price["factor"], math.exp(-0.35 - 0.10))

@@ -39,18 +39,31 @@ def pct(factor: float) -> str:
     return f"{(factor - 1.0) * 100:+.1f}%"
 
 
-def effect_text(effect: float | None) -> str:
-    """A change's stored counterfactual effect on the forecast (ADR-0023) as value / value_cf."""
+def effect_text(
+    effect: float | None,
+    effect_cycle: str | None = None,
+    cycle_to: str | None = None,
+    joint_with: int = 0,
+) -> str:
+    """A change's stored counterfactual effect (ADR-0023) as value / value_cf. The effect is on
+    the forecast of the change's booking cycle `effect_cycle`: "this forecast" only when that is
+    the explained forecast's cycle `cycle_to`, else the forecast where the change entered."""
+    if effect_cycle is None or effect_cycle == cycle_to:
+        target = "this forecast"
+    else:
+        target = f"the {effect_cycle} forecast (where the change entered)"
     ratio = effect_ratio(effect)
     if ratio is None or effect == 0.0:
-        return "counterfactual effect on this forecast: none measurable"
-    return (
-        f"counterfactual effect: this change moved this forecast {TIMES}{ratio:.2f} ({pct(ratio)})"
-    )
+        return f"counterfactual effect on {target}: none measurable"
+    text = f"counterfactual effect: this change moved {target} {TIMES}{ratio:.2f} ({pct(ratio)})"
+    if joint_with:
+        text += f", together with {joint_with} other change(s) booked in that cycle"
+    return text
 
 
-def driver_sentence(d: DriverChange) -> str:
-    """One plain-language line per explain_change row (ADR-0016)."""
+def driver_sentence(d: DriverChange, cycle_to: str | None = None) -> str:
+    """One plain-language line per explain_change row (ADR-0016); `cycle_to` = the explained
+    forecast's cycle (labels a change's effect measured on another cycle's forecast)."""
     if d.driver == "base_value":
         text = (
             f"model base value {pct(d.factor)}: the model changed between the cycles "
@@ -62,9 +75,12 @@ def driver_sentence(d: DriverChange) -> str:
         text = f"{d.driver} {pct(d.factor)}"
         if d.source:
             text += f" (data source: {d.source})"
-    effects = d.change_effects or [None] * len(d.changes)
-    for c, e in zip(d.changes, effects, strict=True):
-        text += f"\n    logged change: {c}\n      {effect_text(e)}"
+    n = len(d.changes)
+    effects = d.change_effects or [None] * n
+    cycles = d.change_effect_cycles or [None] * n
+    joint = d.change_effects_joint_with or [0] * n
+    for c, e, ec, j in zip(d.changes, effects, cycles, joint, strict=True):
+        text += f"\n    logged change: {c}\n      {effect_text(e, ec, cycle_to, j)}"
     for o in d.overrides:
         text += f"\n    planner override: {o}"
     return text
@@ -106,7 +122,7 @@ def explain_text(h: ForecastHistory, e: ChangeExplanation) -> str:
         head += f"\n  {v1:,.1f} -> {v2:,.1f} units ({pct(v2 / v1)})."
     if not e.drivers:
         return head + "\n  No driver moved enough to explain (no rows from explain_change)."
-    lines = [f"  {i}. {driver_sentence(d)}" for i, d in enumerate(e.drivers, 1)]
+    lines = [f"  {i}. {driver_sentence(d, e.cycle_to)}" for i, d in enumerate(e.drivers, 1)]
     return "\n".join([head, "  Top drivers (multiplicative effect on the forecast):", *lines])
 
 

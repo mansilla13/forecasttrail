@@ -18,7 +18,9 @@
       "changes": [
         {
           "description": "Simulated: list price of 85123A changed by +10% from 2011-W32 on",
-          "effect": -0.247929
+          "effect": -0.247929,
+          "effect_cycle": "2011-W32",
+          "joint_with": 0
         }
       ],
       "driver": "price",

@@ -357,8 +357,8 @@ main after merge, entry in `docs/progress.md`, commit.
 | Query | Params | Returns |
 | --- | --- | --- |
 | `explain/history` | sku, week | cycle, value, p10, p90 |
-| `explain/change` | sku, week, c1, c2 | driver, factor, source, changes (list of {description, effect}, ADR-0023), overrides |
-| `explain/change_lineage` (ADR-0022; week-level lineage, E3a second arm) | sku, week, c1, c2, eps | driver, factor, source, changes (list of {description, effect}, ADR-0023), overrides |
+| `explain/change` | sku, week, c1, c2 | driver, factor, source, changes (list of {description, effect, effect_cycle, joint_with}, ADR-0023), overrides |
+| `explain/change_lineage` (ADR-0022; week-level lineage, E3a second arm) | sku, week, c1, c2, eps | driver, factor, source, changes (list of {description, effect, effect_cycle, joint_with}, ADR-0023), overrides |
 | `explain/driver_reads` (ADR-0022) | none | name, read_anchor, read_from, read_to |
 | `fva/by_planner` | none | planner, reason, n, mae_model, mae_final, fva |
 | `analog/day0` | new, launch, w_theme, w_price, k | sku, description, sim, shared_themes, price_dist, score |

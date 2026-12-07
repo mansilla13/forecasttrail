@@ -8,9 +8,12 @@ the first (largest) row that carries it: that order is the cause ranking. No cha
 means the explainer stays silent (an organic revision). OTHER has no lineage, so it never carries
 a change. No LLM is involved (E3b/E3c compare LLM explainers against this one).
 
-Each `changes` item is a map {description, effect} (ADR-0023): `effect` is the change's stored
-counterfactual effect on the forecast, (value - value_cf) / value as in ADR-0020, or None when the
-store has no MOVED edge for it (no measurable effect).
+Each `changes` item is a map {description, effect, effect_cycle, joint_with} (ADR-0023): `effect`
+is the change's stored counterfactual effect, (value - value_cf) / value as in ADR-0020, on the
+same SKU and target week's forecast of cycle `effect_cycle` (the cycle the change was booked in,
+which is the explained forecast's cycle c2 only when they are equal), or None when the store has
+no MOVED edge for it (no measurable effect). `joint_with` > 0: that many other changes of the SKU
+were booked in the same cycle, and the effect is their joint counterfactual.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ class Cause:
     driver: str  # explain/change row that carries it (a Driver name or "base_value")
     factor: float  # that row's multiplicative factor
     effect: float | None = None  # stored counterfactual effect (MOVED), None = none measurable
+    effect_cycle: str | None = None  # cycle of the forecast the effect refers to
+    joint_with: int = 0  # other changes of the SKU booked in that cycle (joint counterfactual)
 
 
 @dataclass(frozen=True)
@@ -50,20 +55,37 @@ class Explanation:
         return [c.change for c in self.causes[:k]]
 
 
-def change_items(row: Mapping[str, Any]) -> list[tuple[str, float | None]]:
-    """(description, effect) of every change listed on an explain/change(_lineage) row."""
-    out: list[tuple[str, float | None]] = []
+@dataclass(frozen=True)
+class ChangeItem:
+    """One `changes` item of an explain/change(_lineage) row (ADR-0023)."""
+
+    description: str
+    effect: float | None  # (value - value_cf) / value; None = no MOVED edge (none measurable)
+    effect_cycle: str | None  # the cycle whose forecast `effect` refers to (booking cycle)
+    joint_with: int = 0  # other changes of the SKU booked in that cycle (joint counterfactual)
+
+
+def change_items(row: Mapping[str, Any]) -> list[ChangeItem]:
+    """The changes listed on an explain/change(_lineage) row."""
+    out: list[ChangeItem] = []
     for item in row.get("changes") or []:
         if item is None or item.get("description") is None:
             continue
-        effect = item.get("effect")
-        out.append((str(item["description"]), None if effect is None else float(effect)))
+        effect, cycle = item.get("effect"), item.get("effect_cycle")
+        out.append(
+            ChangeItem(
+                str(item["description"]),
+                None if effect is None else float(effect),
+                None if cycle is None else str(cycle),
+                int(item.get("joint_with") or 0),
+            )
+        )
     return out
 
 
 def change_descriptions(row: Mapping[str, Any]) -> list[str]:
     """Descriptions of the changes listed on an explain/change(_lineage) row."""
-    return [d for d, _ in change_items(row)]
+    return [i.description for i in change_items(row)]
 
 
 def effect_ratio(effect: float | None) -> float | None:
@@ -78,11 +100,13 @@ def rank_causes(rows: Sequence[Mapping[str, Any]]) -> tuple[Cause, ...]:
     seen: set[str] = set()
     out: list[Cause] = []
     for r in rows:
-        for change, effect in change_items(r):
-            if change in seen:
+        for i in change_items(r):
+            if i.description in seen:
                 continue
-            seen.add(change)
-            out.append(Cause(change, str(r["driver"]), float(r["factor"]), effect))
+            seen.add(i.description)
+            cause = Cause(i.description, str(r["driver"]), float(r["factor"]), i.effect,
+                          i.effect_cycle, i.joint_with)  # fmt: skip
+            out.append(cause)
     return tuple(out)
 
 

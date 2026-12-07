@@ -19,7 +19,9 @@
       "changes": [
         {
           "description": "Simulated: model upgrade to version 2 (learning_rate=0.08, min_child_samples=10, num_leaves=63) for all forecast-set SKUs from 2011-W35 on",
-          "effect": -0.330024
+          "effect": -0.330024,
+          "effect_cycle": "2011-W35",
+          "joint_with": 0
         }
       ],
       "driver": "base_value",

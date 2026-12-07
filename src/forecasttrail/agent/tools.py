@@ -115,9 +115,21 @@ class DriverChange(BaseModel):
     overrides: list[str]
     change_effects: list[float | None] | None = Field(
         default=None,
-        description="Counterfactual effect of each change on this forecast (same order as "
-        "changes): (value - value_cf) / value from (Change)-[:MOVED {effect}]->(Forecast), "
-        "ADR-0020/0023; value / value_cf = 1 / (1 - effect). null = no measurable effect",
+        description="Counterfactual effect of each change (same order as changes): (value - "
+        "value_cf) / value from (Change)-[:MOVED {effect}]->(Forecast), ADR-0020/0023; value / "
+        "value_cf = 1 / (1 - effect). It is the effect on the forecast of the cycle in "
+        "change_effect_cycles (the cycle where the change entered): this forecast only when "
+        "that equals cycle_to. null = no measurable effect",
+    )
+    change_effect_cycles: list[str | None] | None = Field(
+        default=None,
+        description="Per change: the cycle whose forecast (same SKU and target week) its effect "
+        "refers to; equal to cycle_to means this forecast",
+    )
+    change_effects_joint_with: list[int] | None = Field(
+        default=None,
+        description="Per change: other changes of the SKU booked in the same cycle; > 0 means "
+        "the effect is their joint counterfactual",
     )
 
 
@@ -492,15 +504,18 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
 
 
 def _driver_change(r: Mapping[str, Any]) -> DriverChange:
-    """One explain/change(_lineage) row; `changes` items are {description, effect} maps."""
+    """One explain/change(_lineage) row; `changes` items are {description, effect,
+    effect_cycle, joint_with} maps (ADR-0023)."""
     items = change_items(r)
     return DriverChange(
         driver=r["driver"],
         factor=r["factor"],
         source=r["source"],
-        changes=[d for d, _ in items],
+        changes=[i.description for i in items],
         overrides=[o for o in r["overrides"] or [] if o is not None],
-        change_effects=[e for _, e in items],
+        change_effects=[i.effect for i in items],
+        change_effect_cycles=[i.effect_cycle for i in items],
+        change_effects_joint_with=[i.joint_with for i in items],
     )
 
 

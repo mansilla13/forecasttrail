@@ -36,14 +36,25 @@ explain stays a single fast read. E3a already computes exactly this effect (ADR-
 - **Where:** at the end of the simulation step, after it writes the Change nodes (the cycles step
   has written the forecasts). The simulation step deletes and rewrites every injected Change, so
   its MOVED edges are always rewritten with it. Decoys (E3a scratch stores only) never get MOVED.
-- **Explain output:** both explainer queries keep their columns (plan §3); each `changes` item is
-  now a map `{description, effect}`, where effect comes from MOVED to the forecast of the same SKU
-  and target week in the change's booking cycle (`$sku:ch.cycle:$week`). For the transition E3a
-  scores (c2 = the booking cycle) that is the explained forecast f2 itself; for a wider window it
-  is the forecast where the change entered (ADR-0020 defines no effect on later cycles).
-  `DriverChange.change_effects` (agent tool, MCP, `ft explain`, `make demo`) carries the effects
-  in the order of `changes`; the viewer JSON (`ft export-json`) adds an `evidence` list and MOVED
-  edges to each path.
+- **Explain output:** both explainer queries keep their columns (plan §3); each `changes` item
+  is now a map `{description, effect, effect_cycle, joint_with}`. `effect` comes from MOVED to
+  the forecast of the same SKU and target week in the change's booking cycle
+  (`$sku:ch.cycle:$week`), and `effect_cycle` names that cycle. For the transition E3a scores
+  (c2 = the booking cycle) that forecast is the explained forecast f2 itself. In a window wider
+  than one cycle (e.g. 15056BL, week 2011-W33, W30 -> W32, revision booked at W31) it is the
+  earlier forecast where the change entered; ADR-0020 defines no effect on later cycles.
+- **Label:** the effect is called "this forecast" only when `effect_cycle` = c2, else "the
+  <effect_cycle> forecast (where the change entered)". The label is applied by
+  `agent.demo.effect_text` (`ft explain` and `make demo`) and by the viewer (`evidence`
+  `effect_cycle` / `on_displayed_forecast`, viewer/app.js `effectText`). The tool
+  (`DriverChange.change_effects` + `change_effect_cycles` + `change_effects_joint_with`, so MCP
+  and the agent too) returns the cycle and documents the same rule.
+- **Joint effects:** ADR-0020's counterfactual removes every non-bump change booked at the cycle,
+  so if a SKU had several non-bump changes in one cycle, each would show their joint effect.
+  The current plan books at most one per SKU and cycle (ADR-0008), so this does not happen
+  today; as a small guard the queries return `joint_with` (the number of other non-bump changes
+  of the SKU booked in that cycle; always 0 for the model_bump, whose counterfactual is separate),
+  and the text then adds "together with N other change(s) booked in that cycle".
 - **Leakage:** MOVED and `effect` are explanation-time facts; no `features/` or `forecast/` query
   reads them (tested with ALTERS, tests/test_lineage.py). `effect` is read by the explain queries,
   so it is not on the `[export] drop_properties` list and the lean export keeps it.
@@ -56,3 +67,10 @@ explain stays a single fast read. E3a already computes exactly this effect (ADR-
   before (G0 of ADR-0022).
 - Consumers of the `changes` column must read `description` from the item maps
   (`forecasttrail.explain.change_items`).
+
+## Future work
+- The effect of each change on the explained forecast itself in a window wider than one cycle
+  (its counterfactual on every later cycle's forecast, not only the booking cycle's) would need a
+  counterfactual refit per change and per later cycle. It is not done now because of the build
+  cost (the booking-cycle refits alone add ~93 s to `ft build`); the explainer labels the effect
+  with the cycle it refers to instead.

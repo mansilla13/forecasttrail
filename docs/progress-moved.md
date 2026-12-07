@@ -60,3 +60,14 @@ done right after WP7b because lineage failed S1/S2). Log, newest milestone last.
 - `uv run pytest -m cli`: 3 passed.
 - Side fix: `test_demo_cli_on_the_built_store` failed on any built store at 80 columns (FVA
   table cut "christmas_boo…"); the demo's planner/reason column no longer wraps.
+
+### 2026-12-08 review fix (blocking): effect labelled with its cycle
+
+- In a window wider than one cycle the effect is on the forecast of the cycle where the change
+  entered, not the explained one (e.g. 15056BL W33, W30 -> W32: 0.2021 is the W31 forecast's).
+  `changes` items now carry `effect_cycle` (and `joint_with`, a guard for several non-bump changes
+  of one SKU in one cycle; 0 under the current plan, ADR-0008). Text: "moved this forecast ×r"
+  only when effect_cycle = c2, else "moved the 2011-W31 forecast (where the change entered) ×r";
+  same in `ft explain`, `make demo`, the tool fields, the MCP/agent docstrings and the viewer.
+- Tests: wording (pure + fixture), the W30 -> W32 window on the built store (v1 and v2).
+  Goldens: the same 6 files, only the two new keys added. ADR-0023 updated.

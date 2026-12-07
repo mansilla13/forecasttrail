@@ -13,10 +13,12 @@
 // driver with the same input in both forecasts (sku_age, lag_52, calendar for the same target
 // week) moved only through the refit and cannot carry a data change (ADR-0016). overrides = the
 // overrides on the c2 forecast. The forecast id is sku:cycle:target_week (plan §3 contract).
-// Each `changes` item is a map {description, effect} (ADR-0023): effect = the change's stored
-// counterfactual effect (Change)-[:MOVED {effect}]->(Forecast) on this SKU and target week's
-// forecast of the change's booking cycle (= f2 when c2 is that cycle), (value - value_cf) / value
-// as in ADR-0020; null when no MOVED edge exists (no measurable effect).
+// Each `changes` item is a map {description, effect, effect_cycle, joint_with} (ADR-0023):
+// effect = the change's stored counterfactual effect (Change)-[:MOVED {effect}]->(Forecast) on
+// this SKU and target week's forecast of cycle effect_cycle = the change's booking cycle (= f2
+// only when effect_cycle = $c2), (value - value_cf) / value as in ADR-0020; null when no MOVED
+// edge exists (no measurable effect). joint_with = other non-bump changes of $sku booked in that
+// cycle: the effect is then their joint counterfactual (ADR-0020 removes all of them).
 MATCH (f2:Forecast {id: $sku + ':' + $c2 + ':' + $week})-[:REVISES]->+(f1:Forecast {cycle: $c1})
 MATCH (k1:Cycle {id: $c1}), (k2:Cycle {id: $c2})
 CALL (f1, f2, k1, k2) {
@@ -42,7 +44,13 @@ OPTIONAL MATCH (src)<-[:IN_SOURCE]-(ch:Change)-[:AFFECTS]->(:Product {sku: $sku}
 OPTIONAL MATCH (ch)-[mv:MOVED]->(:Forecast {id: $sku + ':' + ch.cycle + ':' + $week})
 WITH f2, driver, delta, src.name AS sname,
      collect(DISTINCT CASE WHEN ch IS NULL THEN null
-                           ELSE {description: ch.description, effect: mv.effect} END) AS chs
+                           ELSE {description: ch.description, effect: mv.effect,
+                                 effect_cycle: ch.cycle,
+                                 joint_with: CASE ch.kind WHEN 'model_bump' THEN 0 ELSE COUNT {
+                                   MATCH (o:Change)-[:AFFECTS]->(:Product {sku: $sku})
+                                   WHERE o.cycle = ch.cycle AND o.id <> ch.id
+                                     AND o.kind <> 'model_bump'
+                                 } END} END) AS chs
 ORDER BY driver, size(chs) DESC, sname
 WITH f2, driver, delta, collect(sname)[0] AS source,
      reduce(acc = [], x IN collect(chs) | acc + x) AS changes

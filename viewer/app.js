@@ -68,6 +68,16 @@ function draw(elements) {
     .join("") + '<span>dashed border = SIMULATED</span>';
 }
 
+// ADR-0023: the effect is on the forecast of the cycle where the change entered (effect_cycle);
+// "this forecast" only when that is the displayed forecast's cycle.
+function effectText(e) {
+  const target = e.on_displayed_forecast
+    ? "this forecast" : `the ${esc(e.effect_cycle)} forecast (where the change entered)`;
+  if (e.ratio == null) return `no measurable effect on ${target}`;
+  const joint = e.joint_with ? `, together with ${esc(e.joint_with)} other change(s) booked in that cycle` : "";
+  return `moved ${target} ×${esc(e.ratio.toFixed(2))}${joint}`;
+}
+
 function showPath(sku) {
   const p = state.data.paths.paths.find((x) => x.sku === sku) || state.data.paths.paths[0];
   draw(p.elements);
@@ -81,7 +91,7 @@ function showPath(sku) {
     ? `<table><tr><th>logged change</th><th>via</th><th>counterfactual effect</th></tr>${p.evidence
         .map((e) => `<tr><td>${esc(e.kind)} (${esc(e.cycle)})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
           <td>${esc(e.driver)}</td>
-          <td>${e.ratio == null ? "no measurable effect" : `moved this forecast ×${esc(e.ratio.toFixed(2))}`}</td></tr>`)
+          <td>${effectText(e)}</td></tr>`)
         .join("")}</table>`
     : '<p class="hint">explain/change names no logged change.</p>';
   const actual = p.actuals.map((a) => `${esc(a.week)}: ${esc(a.qty)}`).join(", ") || "no sales";
