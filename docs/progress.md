@@ -552,3 +552,16 @@ interval)" in the forecast_history `meaning`, the planner glossary, the tool / M
 caption on the `ft demo` history and cold-start tables, and the viewer cold-start header
 "80% prediction interval (p10–p90)" with a title tooltip. New test: glossary and meaning say
 "prediction interval" and name "confidence interval" only negated. docs/img not regenerated.
+
+## 8 Dec: CI fix, viewer JSON, committed store
+
+- CI #7/#8 failed on GitHub only: Typer/Rich force colour there (GITHUB_ACTIONS/FORCE_COLOR read
+  at import), so substring checks on CLI output missed. Fixed in the tests: `tests/fixtures/cli.py`
+  runs every CliRunner call with NO_COLOR=1, TERM=dumb, COLUMNS=200 and strips ANSI. Browser tests
+  skip when headless Chromium is not installed. Gate: `make check-full` under
+  GITHUB_ACTIONS=true FORCE_COLOR=1 (650 passed) plus a CI-exact run in a fresh clone (no stores/,
+  no data/raw, FT_STORE unset, empty HOME): 578 passed, 78 skipped. CI #9 green.
+- Viewer JSON re-exported from the clean rebuilt stores/planning (MOVED evidence included);
+  `make viewer-gif` reproduces docs/img byte-identically from it. GIF awaits owner review.
+- `make export`: lean `stores/forecasttrail.rl` 43.9 MB (43,859,968 bytes), counts match, under the
+  47 MB PCA trigger (no PCA). `pytest -m store` and test_export pass on it; `make demo` runs on it.
