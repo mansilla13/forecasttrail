@@ -451,6 +451,48 @@ def _day0_beats_vector_knn(main: pd.DataFrame) -> bool:
     return lo.size > 0 and not np.isnan(lo[0]) and float(lo[0]) > 0.0
 
 
+def _e4_paired(main: pd.DataFrame) -> list[str]:
+    """Paired differences against the analog method (baseline - analog; positive = the analog
+    is more accurate), weeks 2-8 WAPE and the analog's p10-p90 coverage, when e4.csv has them."""
+    cols = ("wape_minus_analog", "total_err_minus_analog", "wape_w2_8", "p10_p90_coverage")
+    if not all(c in main.columns for c in cols):
+        return []
+    rows: list[list[str]] = []
+    for _, r in main.iterrows():
+        is_analog = str(r["method"]) == "analog"
+        cov = r["p10_p90_coverage"]
+        rows.append(
+            [
+                str(r["mode"]),
+                str(r["method"]),
+                _ci(r, "wape_w2_8"),
+                "-" if is_analog else _ci(r, "wape_minus_analog"),
+                "-" if is_analog else _ci(r, "total_err_minus_analog"),
+                "-"
+                if is_analog or "wape_w2_8_minus_analog" not in main.columns
+                else _ci(r, "wape_w2_8_minus_analog"),
+                "-" if pd.isna(cov) else _f(cov, 2),
+            ]
+        )
+    header = [
+        "Mode",
+        "Method",
+        "Weeks 2-8 WAPE",
+        "WAPE minus analog",
+        "8-week total error minus analog",
+        "Weeks 2-8 WAPE minus analog",
+        "p10-p90 coverage (nominal 0.80)",
+    ]
+    return [
+        "",
+        "Paired differences: baseline minus analog on the same launches (same bootstrap "
+        "resamples; positive = the analog is more accurate). Coverage: share of test "
+        "launch-weeks whose actual falls inside the analog's p10-p90 band.",
+        "",
+        *_table(header, rows),
+    ]
+
+
 def _e4(df: pd.DataFrame) -> list[str]:
     sens_method = "analog_themes_forced"  # ADR-0005 sensitivity row (method unchanged)
     main = df.loc[df["method"] != sens_method]
@@ -469,6 +511,7 @@ def _e4(df: pd.DataFrame) -> list[str]:
         for _, r in main.iterrows()
     ]  # fmt: skip
     lines += _table(["Mode", "Method", "Launches", "WAPE", "8-week total error"], rows)
+    lines += _e4_paired(main)
     if "w_theme" not in df.columns:
         return lines
     lines += [

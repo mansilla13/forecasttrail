@@ -56,3 +56,15 @@ def test_e4_decomposition_no_gain_claim_when_ci_includes_zero() -> None:
 
 def test_e4_decomposition_no_gain_claim_when_ci_favours_vector_knn() -> None:
     assert GAIN not in _text(_frame(knn_lo=-0.15, knn_hi=-0.02))
+
+
+def test_e4_paired_table_from_committed_results() -> None:
+    """The README's cold-start claims (paired CIs, weeks 2-8 WAPE, coverage) are in the report."""
+    from forecasttrail.config import ROOT  # noqa: PLC0415
+
+    df = pd.read_csv(ROOT / "eval" / "results" / "e4.csv")
+    text = "\n".join(_e4(df[df["split"] == "test"]))
+    assert "WAPE minus analog" in text and "p10-p90 coverage (nominal 0.80)" in text
+    analog_rows = [ln for ln in text.splitlines() if ln.startswith("| day0 | analog |")]
+    assert len(analog_rows) == 2  # main table + paired table
+    assert analog_rows[1].split("|")[4].strip() == "-"  # no difference against itself

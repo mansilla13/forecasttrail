@@ -240,6 +240,17 @@ Test launches only, weeks 1-8 (tuned on validation launches). CIs: bootstrap ove
 | week1 | theme_avg | 491 | 0.828 [0.811, 0.848] | 0.754 [0.677, 0.827] |
 | week1 | vector_knn | 491 | 0.810 [0.786, 0.836] | 0.720 [0.626, 0.810] |
 
+Paired differences: baseline minus analog on the same launches (same bootstrap resamples; positive = the analog is more accurate). Coverage: share of test launch-weeks whose actual falls inside the analog's p10-p90 band.
+
+| Mode | Method | Weeks 2-8 WAPE | WAPE minus analog | 8-week total error minus analog | Weeks 2-8 WAPE minus analog | p10-p90 coverage (nominal 0.80) |
+| --- | --- | --- | --- | --- | --- | --- |
+| day0 | analog | 0.894 [0.844, 0.946] | - | - | - | 0.94 |
+| day0 | theme_avg | 0.898 [0.872, 0.926] | -0.014 [-0.065, 0.028] | 0.007 [-0.046, 0.057] | 0.004 [-0.044, 0.048] | - |
+| day0 | vector_knn | 0.954 [0.900, 1.020] | 0.070 [0.017, 0.147] | 0.077 [0.021, 0.155] | 0.060 [0.013, 0.111] | - |
+| week1 | analog | 0.803 [0.775, 0.836] | - | - | - | 0.95 |
+| week1 | theme_avg | 0.828 [0.811, 0.848] | 0.025 [-0.004, 0.052] | 0.077 [0.040, 0.125] | 0.025 [-0.004, 0.052] | - |
+| week1 | vector_knn | 0.810 [0.786, 0.836] | 0.007 [-0.015, 0.028] | 0.043 [0.017, 0.073] | 0.007 [-0.015, 0.028] | - |
+
 Tuned on validation (459 launches): day 0 w_theme = 0.000, w_price = 0.050, k = 20; vector-only kNN k = 20; week 1 mix = 0.00, k = 10, shrink = 0.25 (ADR-0005, ADR-0010).
 
 **Decomposition.** With these values fixed, day-0 analogs and vector-only kNN differ only by the launch-price penalty, which changes both which 20 analogs are chosen and their weights. The theme (graph) bonus got zero weight in validation tuning, and the week-1 shrink applies to week 1 only. So the day-0 gain over vector-only kNN comes entirely from the price penalty, a product property, not a graph relationship.
