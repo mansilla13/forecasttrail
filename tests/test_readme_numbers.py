@@ -122,4 +122,7 @@ def test_readme_badges_and_report_links_are_at_the_top() -> None:
     results = _section(readme, "## Results", "\n## ")
     assert "docs/forecasttrail-technical-report.pdf" in results
     assert "docs/technical-report.md" in results
-    assert readme.splitlines()[2].startswith("**Auditable forecasting")
+    lines = readme.splitlines()
+    assert lines[0] == "<picture>" and "docs/img/brand/logo-light.svg" in readme[:400]
+    h1 = lines.index("# ForecastTrail")
+    assert lines[h1 + 2].startswith("**Auditable forecasting")

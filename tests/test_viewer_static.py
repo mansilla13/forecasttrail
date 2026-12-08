@@ -28,3 +28,17 @@ def test_viewer_loads_vendored_cytoscape_and_relative_data() -> None:
 def test_pages_workflow_serves_only_the_viewer_and_runs_manually() -> None:
     wf = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
     assert "path: viewer" in wf and "workflow_dispatch" in wf and "push:" not in wf
+
+
+def test_favicon_is_served_from_the_viewer_folder() -> None:
+    html = (VIEWER / "index.html").read_text(encoding="utf-8")
+    assert '<link rel="icon" href="favicon.svg" type="image/svg+xml">' in html
+    svg = (VIEWER / "favicon.svg").read_text(encoding="utf-8")
+    assert "<script" not in svg.lower() and "href=" not in svg
+
+
+def test_brand_images_referenced_by_the_readme_exist() -> None:
+    readme = (VIEWER.parent / "README.md").read_text(encoding="utf-8")
+    for path in ("docs/img/brand/logo-light.svg", "docs/img/brand/logo-dark.svg"):
+        assert path in readme
+        assert (VIEWER.parent / path).is_file()
