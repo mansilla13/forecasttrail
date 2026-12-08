@@ -15,7 +15,7 @@ forecast from.**
 
 **Live viewer:** https://mansilla13.github.io/forecasttrail/ (static, built from the committed data)
 
-![SKU 22139: why the week-40 forecast changed between planning cycles](docs/img/viewer_22139.gif)
+<img src="docs/img/viewer_22139.gif" width="880" alt="SKU 22139: why the week-40 forecast changed between planning cycles">
 
 ```bash
 make setup    # Python 3.12 + dependencies (uv), checks the environment
@@ -233,7 +233,7 @@ measured it.
 
 - `make check` runs lint, types and the fast tests (what CI runs); `make check-full` adds the slow
   tests (a full eval on a built store, then a check that the build fingerprint is unchanged).
-- The "tests passing: N+" badge is a floor of the tests `make check` reports as passed; CI fails
+- The "tests passing: N+" badge is a floor of the tests CI reports as passed on a clean checkout; CI fails
   if its passed count drops below it (`python -m forecasttrail.check_test_badge`).
 - `make viewer-gif` (README images) needs a headless Chromium once:
   `uv run playwright install chromium` (`make browser` installs the smaller headless shell).
