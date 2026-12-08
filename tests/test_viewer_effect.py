@@ -23,6 +23,7 @@ import relate
 from forecasttrail.agent.demo import TIMES
 from forecasttrail.config import ROOT, get_config
 from forecasttrail.explain import ChangeItem, ChangeReach, GroupedChange
+from forecasttrail.fmt import fixed, round_half_away
 from forecasttrail.graph.viewer_json import _evidence, build_viewer_data, write_viewer_data
 from forecasttrail.viewer_shots import (
     OVERLAP_JS,
@@ -31,7 +32,6 @@ from forecasttrail.viewer_shots import (
     fva_words,
     page_checks,
     plan_frames,
-    round_half_away,
 )
 
 APP_JS = ROOT / "viewer" / "app.js"
@@ -154,6 +154,12 @@ def _node(js_parts: list[str], expr: str) -> Any:
     script = "\n".join([*js_parts, f"console.log(JSON.stringify({expr}));"])
     out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
     return json.loads(out.stdout)
+
+
+def test_fmt_fixed() -> None:
+    """fixed: the shared rule plus sign / thousands options (CLI demo tables)."""
+    assert fixed(2.5, 0) == "3" and fixed(-0.125, 2) == "-0.13"
+    assert fixed(1234.25, 1, sep=True) == "1,234.3" and fixed(0.05, 1, sign=True) == "+0.1"
 
 
 def test_round_half_away_python() -> None:
@@ -367,7 +373,7 @@ def test_viewer_renders_effect_labels(
     for text in texts.values():
         assert "SIMULATED" in text
         assert "reached via" in text  # grouped by change: drivers marked by reads flag
-        assert "reads the changed weeks" in text or "does not read the changed weeks" in text
+        assert "\u2713 reads changed weeks" in text or "\u2717 doesn't" in text
 
 
 _DEFAULT_VIEW_JS = """() => state.cy.nodes().map((n) => [n.data("name"), n.classes()[0]])"""
@@ -467,6 +473,78 @@ def test_viewer_selection_plain_then_raw(chromium: None) -> None:
         assert plain_text.strip() and not open_ and "id" in raw_text
 
 
+_STRAIGHT_ACROSS_JS = """() => {
+  const m = state.cy.edges("[rel = 'MOVED']");
+  const top = state.cy.nodes("[kind = 'Driver']").min((n) => n.position("y")).ele.position();
+  m.source().position({ x: top.x - 250, y: top.y - 60 });
+  m.style("control-point-distances", [0, 0]);
+}"""
+
+
+@pytest.mark.browser
+def test_viewer_legible_and_moved_routed(chromium: None) -> None:
+    """Committed viewer JSON at the shots' capture width: every narrated number (x1.37, |FVA|,
+    the compared forecasts' labels, the measured-effect label) is at least min_readable_px when
+    the frame is scaled to readme_width; the MOVED curve crosses no explanation-path edge, and a
+    straight MOVED edge would (the check is live)."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from forecasttrail.viewer_shots import (  # noqa: PLC0415
+        MOVED_CROSSES_JS,
+        READABLE_JS,
+        narrated,
+        serve_viewer,
+    )
+
+    shots = get_config().viewer.shots
+    doc = json.loads((get_config().paths.viewer_data / "paths.json").read_text(encoding="utf-8"))
+    path = next(p for p in doc["paths"] if p["sku"] == shots.sku)
+    with serve_viewer(get_config().paths.viewer_data) as url, sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": shots.width, "height": shots.height})
+        page.goto(url)
+        page.wait_for_function("() => state.cy && state.cy.nodes().length > 0")
+        page.select_option("#sku", shots.sku)
+        page.wait_for_function(
+            "(sku) => document.querySelector('#summary h2').textContent.startsWith(sku)",
+            arg=shots.sku,
+        )
+        sizes = page.evaluate(READABLE_JS, [narrated(path, shots), True])
+        routed = page.evaluate(MOVED_CROSSES_JS)
+        # live check: the change moved above-left of the drivers, edge flattened to a straight
+        # line, must cross the lineage path
+        page.evaluate(_STRAIGHT_ACROSS_JS)
+        page.wait_for_timeout(200)  # control points are recomputed on the next render
+        straight = page.evaluate(MOVED_CROSSES_JS)
+        browser.close()
+    scale = shots.readme_width / shots.width
+    assert len(sizes) == len(narrated(path, shots)) + 3, sizes
+    assert all(px * scale >= shots.min_readable_px for px in sizes.values()), sizes
+    assert routed == [] and straight and all(not h.endswith("not curved") for h in straight)
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="node not on PATH")
+def test_app_js_why_order_and_reads_marks() -> None:
+    """byImpact: |log factor| descending (x0.5 outranks x1.33), base_value last; readsMark keeps
+    the true statements (short text, full wording in the title)."""
+    js = APP_JS.read_text(encoding="utf-8")
+    parts = [
+        m.group(0)
+        for pat in (r"^function byImpact\(.*?^\}", r"^const READS = .*?;$",
+                    r"^const READS_TITLE = .*?;$", r"^function readsMark\(.*?^\}")
+        if (m := re.search(pat, js, re.S | re.M))
+    ]  # fmt: skip
+    assert len(parts) == 4
+    rows = [{"driver": d, "factor": f} for d, f in
+            [("base_value", 3.0), ("rolling_4", 1.1393), ("price", 0.5), ("sku_age", 1.3325)]]  # fmt: skip
+    got = _node(parts, f"[byImpact({json.dumps(rows)}).map((r) => r.driver), "
+                       "readsMark(true), readsMark(false), readsMark(null)]")  # fmt: skip
+    assert got[0] == ["price", "sku_age", "rolling_4", "base_value"]
+    assert "\u2713 reads changed weeks" in got[1] and 'title="reads the changed weeks"' in got[1]
+    assert "\u2717 doesn't" in got[2] and 'title="does not read the changed weeks"' in got[2]
+    assert "n/a: model change" in got[3]
+
+
 @pytest.mark.browser
 def test_viewer_shots_write_files(
     chromium: None, fixture_graph: relate.Connection, tmp_path: Path
@@ -481,7 +559,8 @@ def test_viewer_shots_write_files(
     )  # fmt: skip
     shots = get_config().viewer.shots.model_copy(
         update={"sku": p["sku"], "week": p["week"], "cycle_from": p["c1"], "cycle_to": p["c2"],
-                "override_cycle": ovr["cycle"], "width": 800, "height": 600, "name": "t"}
+                "override_cycle": ovr["cycle"], "width": 800, "height": 600, "name": "t",
+                "min_readable_px": 1.0}
     )  # fmt: skip
     out = capture(tmp_path / "data", tmp_path / "img", shots)
     assert {k: v.name for k, v in out.items()} == {"a": "t_a.png", "b": "t_b.png", "gif": "t.gif"}

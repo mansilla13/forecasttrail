@@ -224,8 +224,11 @@ drop_properties = [
 
 [viewer]
 # WP8: `ft export-json` -> paths.viewer_data (Cytoscape JSON; see viewer/README.md).
-demo_paths = 3                             # explained forecast changes exported (selectable by SKU)
-cold_start_examples = 1                    # cold-start launches exported with their BASED_ON analogs
+# Paths: every SKU with an explained change path (export/demo_candidates), one path per SKU.
+# Cold start: launches ordered by (launch_week, sku), every k-th with k = ceil(n / target), plus
+# the default example (largest forecast curve) and [demo] cold_start_sku; never by accuracy.
+candidate_limit = 100000                   # safety cap on candidate query rows (hitting it fails)
+cold_start_target = 100                    # about this many cold-start launches exported
 float_digits = 4                           # floats rounded in the JSON (deterministic, small)
 max_json_mb = 2.0                          # size target for all viewer JSON together
 
@@ -238,7 +241,7 @@ week = "2011-W40"
 cycle_from = "2011-W36"
 cycle_to = "2011-W37"
 override_cycle = "2011-W38"
-width = 1280
+width = 1040                              # capture width; README shows the GIF at readme_width
 height = 760                              # minimum; grown per run so the side panel fits whole
 frame_delay_ms = 1800                     # per GIF frame
 redraw_wait_ms = 250                      # wait before each screenshot (Cytoscape redraw)
@@ -246,6 +249,8 @@ gif_colors = 128                          # GIF palette size
 out_dir = "docs/img"
 name = "viewer_22139"
 caption_height = 34                       # px of the one-line caption bar on top of each frame
+readme_width = 880                        # README display width of the GIF
+min_readable_px = 11.0                    # narrated numbers' font px at readme_width, checked
 fva_verbs = { negative = "cost", positive = "added" }  # shot (b) caption by FVA sign; 0 = refused
 
 [viewer.shots.captions]
@@ -256,7 +261,7 @@ fva_verbs = { negative = "cost", positive = "added" }  # shot (b) caption by FVA
 # {cycle_to}, {override_cycle}, {planner} (id), {planner_name} (readable).
 path = "Why the {week} forecast of {sku} changed from {cycle_from} to {cycle_to}"
 change = "1. A simulated late order moved this forecast {ratio}"
-moved = "The MOVED edge stores that effect: {ratio} on the {cycle_to} forecast"
+moved = "The dashed measured-effect edge: {ratio} on the {cycle_to} forecast"
 override = "2. A simulated planner override {fva_verb} {fva_units} units"
 planner = "2. {planner_name} (simulated planner) made it, on the {override_cycle} forecast"
 all = "Show all drivers and cycles: the full graph, the explanation path still highlighted"

@@ -22,6 +22,7 @@ Files (all under settings.paths.viewer_data):
 from __future__ import annotations
 
 import json
+import math
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -343,6 +344,26 @@ def cold_start_example(conn: relate.Connection, sku: str, digits: int) -> dict[s
     }
 
 
+def _all_rows(conn: relate.Connection, query: str, limit: int) -> list[dict[str, Any]]:
+    """Every row of a candidate query; `limit` is a safety cap, hitting it is an error."""
+    rows = run_query(conn, query, {"limit": limit})
+    if len(rows) >= limit:
+        raise ViewerExportError(f"{query}: {len(rows)} rows hit [viewer] candidate_limit {limit}")
+    return rows
+
+
+def pick_cold_launches(launches: list[dict[str, Any]], target: int, keep: list[str]) -> list[str]:
+    """Cold-start launches to export (fixed rule, never by accuracy): order the launches by
+    (launch_week, sku), take every k-th from the first with k = ceil(n / target), and add the
+    `keep` SKUs (video / demo picks). Reads only `sku` and `launch_week`. `keep` comes first, in
+    its order (the first is the viewer's default example), then the k-th picks in rule order."""
+    ordered = sorted({(r["launch_week"], r["sku"]) for r in launches})
+    known = {sku for _, sku in ordered}
+    k = max(1, math.ceil(len(ordered) / target))
+    first = [s for s in dict.fromkeys(keep) if s in known]
+    return first + [sku for _, sku in ordered[::k] if sku not in first]
+
+
 def build_viewer_data(
     conn: relate.Connection,
     cfg: ProjectConfig,
@@ -353,7 +374,8 @@ def build_viewer_data(
     """File name -> JSON document. `skus` / `cold_skus` override the automatic picks."""
     v = cfg.viewer
     digits = v.float_digits
-    candidates = run_query(conn, "export/demo_candidates", {"limit": 50 * v.demo_paths})
+    # every SKU with an explained path (one path per SKU, best-ranked candidate)
+    candidates = _all_rows(conn, "export/demo_candidates", v.candidate_limit)
     picks: list[dict[str, Any]] = []
     seen: set[str] = set()
     for c in candidates:  # one path per SKU, best-ranked first
@@ -361,8 +383,6 @@ def build_viewer_data(
             continue
         seen.add(c["sku"])
         picks.append(c)
-    if not skus:
-        picks = picks[: 10 * v.demo_paths]  # spare candidates for the ordering below
     if skus and (missing := sorted(set(skus) - seen)):
         raise ViewerExportError(f"no explained change path for SKU(s) {missing}")
     if not picks:
@@ -375,8 +395,6 @@ def build_viewer_data(
     paths.sort(key=lambda p: not any(r.get("source") for r in p["explanation"]))
     if not skus:  # the video story (both flags) first: it is the viewer's default selection
         paths.sort(key=lambda p: not all(p["story"].values()))
-    if not skus:
-        paths = paths[: v.demo_paths]
 
     planners = {p["name"]: p for p in run_query(conn, "sim/planners")}
     fva_rows = []
@@ -387,8 +405,11 @@ def build_viewer_data(
         )
 
     if not cold_skus:
-        cold = run_query(conn, "export/cold_start_candidates", {"limit": v.cold_start_examples})
-        cold_skus = [c["sku"] for c in cold]
+        # default example first: the largest forecast launch curve (the query's order), then the
+        # [demo] launch, then every k-th launch by (launch_week, sku)
+        launches = _all_rows(conn, "export/cold_start_candidates", v.candidate_limit)
+        keep = [launches[0]["sku"], cfg.demo.cold_start_sku] if launches else []
+        cold_skus = pick_cold_launches(launches, v.cold_start_target, keep)
     if not cold_skus:
         raise ViewerExportError("no cold-start forecasts in the store (run the analogs step)")
     colds = [cold_start_example(conn, s, digits) for s in cold_skus]

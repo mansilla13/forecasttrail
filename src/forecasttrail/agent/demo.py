@@ -29,6 +29,7 @@ from forecasttrail.agent.tools import (
 )
 from forecasttrail.agent.worker import GraphWorker
 from forecasttrail.config import DemoCfg, get_config
+from forecasttrail.fmt import fixed
 
 console = Console()
 MAX_ANALOGS = 5
@@ -38,7 +39,7 @@ TIMES = "\u00d7"  # multiplication sign, as in "moved this forecast x1.18" on sc
 
 def pct(factor: float) -> str:
     """Multiplicative factor as a signed percent change (1.139 -> '+13.9%')."""
-    return f"{(factor - 1.0) * 100:+.1f}%"
+    return f"{fixed((factor - 1.0) * 100, 1, sign=True)}%"
 
 
 def effect_text(
@@ -56,7 +57,8 @@ def effect_text(
         target = f"the {effect_cycle} forecast (where the change entered)"
     if ratio is None or ratio == 1.0:
         return f"counterfactual effect on {target}: none measurable"
-    text = f"counterfactual effect: this change moved {target} {TIMES}{ratio:.2f} ({pct(ratio)})"
+    moved = f"{TIMES}{fixed(ratio, 2)} ({pct(ratio)})"
+    text = f"counterfactual effect: this change moved {target} {moved}"
     if joint_with:
         text += f", together with {joint_with} other change(s) booked in that cycle"
     return text
@@ -124,9 +126,9 @@ def history_table(h: ForecastHistory) -> Table:
         t.add_row(
             p.made_in_cycle,
             str(p.horizon_weeks),
-            f"{p.value:,.1f}",
-            "" if p.p10 is None else f"{p.p10:,.1f}",
-            "" if p.p90 is None else f"{p.p90:,.1f}",
+            fixed(p.value, 1, sep=True),
+            "" if p.p10 is None else fixed(p.p10, 1, sep=True),
+            "" if p.p90 is None else fixed(p.p90, 1, sep=True),
         )
     return no_truncation(t)
 
@@ -138,7 +140,7 @@ def explain_text(h: ForecastHistory, e: ChangeExplanation) -> str:
     head += f"the one made in cycle {e.from_cycle} to the one made in cycle {e.to_cycle}? "
     head += f"(explainer {e.version})"
     if v1 is not None and v2 is not None and v1 > 0:
-        head += f"\n  {v1:,.1f} -> {v2:,.1f} units ({pct(v2 / v1)})."
+        head += f"\n  {fixed(v1, 1, sep=True)} -> {fixed(v2, 1, sep=True)} units ({pct(v2 / v1)})."
     if not e.drivers:
         return head + "\n  No driver moved enough to explain (no rows from explain_change)."
     lines = [f"  {i}. {driver_sentence(d)}" for i, d in enumerate(e.drivers, 1)]
@@ -164,9 +166,9 @@ def fva_table(report: FvaReport, personas: dict[str, PlannerProfile]) -> Table:
         t.add_row(
             *first,
             f"{r.n:,}",
-            f"{r.mae_model:,.2f}",
-            f"{r.mae_final:,.2f}",
-            f"{r.fva:+,.2f}",
+            fixed(r.mae_model, 2, sep=True),
+            fixed(r.mae_final, 2, sep=True),
+            fixed(r.fva, 2, sign=True, sep=True),
         )
     return no_truncation(t)
 
@@ -182,9 +184,9 @@ def cold_start_tables(c: ColdStartForecast) -> tuple[Table, Table]:
         curve.add_row(
             p.target_week,
             str(p.horizon),
-            f"{p.value:,.1f}",
-            "" if p.p10 is None else f"{p.p10:,.1f}",
-            "" if p.p90 is None else f"{p.p90:,.1f}",
+            fixed(p.value, 1, sep=True),
+            "" if p.p10 is None else fixed(p.p10, 1, sep=True),
+            "" if p.p90 is None else fixed(p.p90, 1, sep=True),
         )
     analogs = Table(title="... built from these analog products (weights)")
     for col in ("rank", "sku", "description", "method", "weight"):
@@ -195,7 +197,7 @@ def cold_start_tables(c: ColdStartForecast) -> tuple[Table, Table]:
             a.sku,
             a.description or "",
             a.method or "",
-            f"{a.weight:.3f}",
+            fixed(a.weight, 3),
         )
     return no_truncation(curve), no_truncation(analogs)
 

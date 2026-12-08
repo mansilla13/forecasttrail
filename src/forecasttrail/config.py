@@ -281,6 +281,8 @@ class ViewerShotsCfg(BaseModel):
     out_dir: Path  # relative to the repo root
     name: str  # file stem: <name>.gif, <name>_a.png, <name>_b.png
     caption_height: int = Field(ge=10)  # px of the caption bar on top of each frame
+    readme_width: int = Field(ge=200)  # px the README shows the GIF at
+    min_readable_px: float = Field(gt=0)  # narrated numbers' font px after scaling to it
     fva_verbs: dict[str, str]  # 'negative' / 'positive' -> verb of the shot (b) caption
     captions: dict[str, str]  # frame label -> caption template (fields from the viewer JSON)
 
@@ -288,8 +290,8 @@ class ViewerShotsCfg(BaseModel):
 class ViewerCfg(BaseModel):
     """WP8 viewer JSON export (`ft export-json`)."""
 
-    demo_paths: int = Field(ge=1)
-    cold_start_examples: int = Field(ge=1)
+    candidate_limit: int = Field(ge=1)  # safety cap on the candidate queries (hitting it fails)
+    cold_start_target: int = Field(ge=1)  # about this many launches: every k-th, k = ceil(n/target)
     float_digits: int = Field(ge=1)
     max_json_mb: float = Field(gt=0)
     shots: ViewerShotsCfg

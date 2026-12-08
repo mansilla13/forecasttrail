@@ -27,7 +27,6 @@ import argparse
 import contextlib
 import functools
 import json
-import math
 import sys
 import tempfile
 import threading
@@ -39,6 +38,7 @@ from typing import Any
 
 from forecasttrail.agent.demo import TIMES
 from forecasttrail.config import ROOT, ViewerShotsCfg, get_config
+from forecasttrail.fmt import fixed, round_half_away
 
 VIEWER = ROOT / "viewer"
 
@@ -130,18 +130,6 @@ def plan_frames(path: dict[str, Any], shots: ViewerShotsCfg) -> tuple[list[Frame
         Frame("all", show_all=True),
     ]
     return frames, 1, 3
-
-
-def round_half_away(x: float, digits: int = 0) -> float:
-    """The viewer's rounding rule (app.js roundHalfAway), same float steps: half away from zero,
-    floor(|x| * 10^d + 0.5) / 10^d with the sign of x. Not Python's round() (half to even)."""
-    f = 10**digits
-    return math.copysign(math.floor(abs(x) * f + 0.5), x) / f
-
-
-def fixed(x: float, digits: int) -> str:
-    """x rounded by round_half_away and shown with `digits` decimals (app.js fmtFixed)."""
-    return f"{round_half_away(x, digits):.{digits}f}"
 
 
 def ratio_text(ratio: float) -> str:
@@ -241,6 +229,69 @@ OVERLAP_JS = """() => {
 }"""
 
 
+# Rendered font size (CSS px, before any README scaling) of each narrated number: the smallest
+# DOM text holding it, and the graph labels of the compared forecasts and of the MOVED edge.
+READABLE_JS = """([texts, graph]) => {
+  const out = {};
+  const keep = (k, px) => { out[k] = Math.min(out[k] ?? Infinity, px); };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    const el = t.parentElement;
+    if (!el || el.closest("#shot-caption") || !el.getClientRects().length) continue;
+    for (const s of texts) if (t.textContent.includes(s))
+      keep(s, parseFloat(getComputedStyle(el).fontSize));
+  }
+  if (graph) {
+    const z = state.cy.zoom();
+    state.cy.nodes("[?explained]").forEach((n) =>
+      keep(n.data("name"), parseFloat(n.style("font-size")) * z));
+    state.cy.edges("[rel = 'MOVED']").forEach((e) =>
+      keep("MOVED label", parseFloat(e.style("font-size")) * z));
+  }
+  return out;
+}"""
+
+# Path edges the MOVED curve crosses (quadratic bezier sampled vs straight path edges).
+MOVED_CROSSES_JS = """() => {
+  const cross = (a, b, c, d) => {
+    const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  };
+  const hits = [];
+  state.cy.edges("[rel = 'MOVED']").forEach((m) => {
+    // cytoscape draws an unbundled bezier as quadratic pieces: control point c[i], ends at the
+    // midpoints between control points (the first starts at the source, the last ends at target)
+    const c = m.controlPoints() || [];
+    if (!c.length) { hits.push(`${m.id()}: not curved`); return; }
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const pts = [];
+    c.forEach((cp, i) => {
+      const a = i ? mid(c[i - 1], cp) : m.sourceEndpoint();
+      const b = i < c.length - 1 ? mid(cp, c[i + 1]) : m.targetEndpoint();
+      for (let k = 0; k <= 40; k++) {
+        const u = k / 40;
+        pts.push({ x: (1 - u) ** 2 * a.x + 2 * u * (1 - u) * cp.x + u * u * b.x,
+                   y: (1 - u) ** 2 * a.y + 2 * u * (1 - u) * cp.y + u * u * b.y });
+      }
+    });
+    state.cy.edges(".path").forEach((e) => {
+      if (e.same(m)) return;
+      const a = e.sourceEndpoint(), b = e.targetEndpoint();
+      for (let i = 1; i < pts.length; i++) if (cross(pts[i - 1], pts[i], a, b)) {
+        hits.push(e.id()); return;
+      }
+    });
+  });
+  return hits;
+}"""
+
+
+def narrated(path: dict[str, Any], shots: ViewerShotsCfg) -> list[str]:
+    """The numbers the video narrates, as the viewer shows them: MOVED ratio, |FVA|."""
+    moved, ovr = _picked(path, shots)
+    return [ratio_text(moved["ratio"]), f"{fixed(abs(ovr['fva']), 1)} units"]
+
+
 def page_checks(summary: str, path: dict[str, Any], shots: ViewerShotsCfg) -> list[str]:
     """Problems with the rendered summary text (empty = shot (a) and (b) content is on screen)."""
     moved, ovr = _picked(path, shots)
@@ -307,16 +358,33 @@ def _shoot(
         overlaps = page.evaluate(OVERLAP_JS)
         if overlaps:
             raise ShotError(f"overlapping node labels (show all: {on}): {overlaps}")
+    crosses = page.evaluate(MOVED_CROSSES_JS)
+    if crosses:
+        raise ShotError(f"measured-effect edge crosses the explanation path: {crosses}")
     pngs: list[Path] = []
+    scale = shots.readme_width / shots.width
+    legible: dict[str, float] = {}
     for i, f in enumerate(frames):
         _select(page, f)
         page.evaluate(_CAPTION_JS, [texts[f.label], shots.caption_height])
         if f.label in _SIMULATED_FRAMES and "SIMULATED" not in page.inner_text("#selection"):
             raise ShotError(f"frame {f.label}: selection not labeled SIMULATED")
         page.wait_for_timeout(shots.redraw_wait_ms)
+        # graph labels shrink in the full view by design; its side panel is still checked
+        sizes = page.evaluate(READABLE_JS, [narrated(path, shots), not f.show_all])
+        for k, px in sizes.items():
+            legible[k] = min(legible.get(k, px * scale), px * scale)
         png = tmp / f"{i:02d}_{f.label}.png"
         page.screenshot(path=str(png))
         pngs.append(png)
+    small = {k: round(v, 1) for k, v in legible.items() if v < shots.min_readable_px}
+    if small or len(legible) < len(narrated(path, shots)) + 3:
+        raise ShotError(f"not legible at {shots.readme_width} px (min {shots.min_readable_px}): "
+                        f"{small or legible}")  # fmt: skip
+    print(
+        f"font px at {shots.readme_width} px wide: "
+        + ", ".join(f"{k} {v:.1f}" for k, v in sorted(legible.items()))
+    )
     return pngs
 
 

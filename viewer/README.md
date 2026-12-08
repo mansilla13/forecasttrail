@@ -9,11 +9,16 @@ make export-json   # ft export-json: store -> viewer/data/{paths,fva,cold_start}
 make viewer        # serve this folder on http://localhost:8000
 ```
 
-- `paths.json`: explained forecast changes, one per SKU (selector): the forecast's revision chain
+- `paths.json`: explained forecast changes for every SKU that has one (`export/demo_candidates`,
+  one path per SKU; 6 today), default 22139 (the video story); the forecast's revision chain
   (`REVISES`), its SHAP drivers (`DRIVEN_BY`) and their sources (`COMPUTED_FROM`), logged changes
   (`AFFECTS`, `IN_SOURCE`) and planner overrides (`ADJUSTS`, `MADE`), plus the `explain/change` rows.
 - `fva.json`: the `fva/by_planner` rows as the query returns them.
-- `cold_start.json`: a launch's cold-start curve, its `BASED_ON` analogs and actual sales.
+- `cold_start.json`: cold-start launches (curve, `BASED_ON` analogs, actual sales), about
+  `[viewer] cold_start_target` (100) of them by a fixed rule, never by accuracy: order the test
+  launches by (launch_week, sku) and take every k-th, k = ceil(n / target), plus the default
+  example (largest forecast launch curve, first) and `[demo] cold_start_sku`. All JSON together:
+  1.29 MB (cap `max_json_mb` 2.0, unchanged).
 
 Simulated nodes (changes, planners, overrides) carry `simulated: true` and are drawn with a dashed
 border. Opening `index.html` from disk does not work (browsers block `fetch` of `file://`); serve it.
@@ -50,5 +55,14 @@ Explained change view (`explainSubgraph` / `pathElements` in app.js, from the JS
   forecasts, drivers, overrides, planners, sources and edges have their own), and the raw fields
   in a collapsed "Raw fields" section. There `effect` carries its definition, "effect = (value −
   value without the change) ÷ value", so 0.27 is not read as +27% (`plainSummary`, `rawTable`).
+- Final round: "Why it changed" sorted by |log factor| (base_value last); "reached via" one
+  driver per line, "✓ reads changed weeks" / "✗ doesn't" (full wording in the tooltip); the
+  measured effect (MOVED) is a thin dashed edge labelled "measured effect ×1.37", routed below
+  every node (`routeMoved`); planner nodes show their readable name; columns stretch vertically
+  to fill the pane (`fillPane`). Graph labels 16 px, side panel 14 px.
+- Shots are captured 1040 px wide; `make viewer-gif` measures the rendered font of the narrated
+  numbers (×1.37, |FVA|, the compared forecasts' labels, the measured-effect label) scaled to
+  `readme_width` (880) and refuses below `min_readable_px` (11), and refuses if the MOVED curve
+  crosses an explanation-path edge.
 - Browser test `test_viewer_node_labels_do_not_overlap` checks the label boxes pairwise in both
   views; `make viewer-gif` refuses to write on an overlap.

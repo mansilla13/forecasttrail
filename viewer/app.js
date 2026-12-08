@@ -39,28 +39,35 @@ function plainForecast(key) {
   return `forecast made in ${plainWeek(cycle)} for ${plainWeek(target)}`;
 }
 
+function nodeLabel(n) {
+  if (n.data("kind") === "Driver") return plainDriver(n.data("name"));
+  if (n.data("kind") === "Planner") return plainPlanner(n.data("name"), n.data("simulated"));
+  return n.data("name");
+}
+
 function edgeLabel(e) {
-  if (e.data("rel") === "MOVED") return `MOVED ${fmtRatio(e.data("ratio"))}`;
+  if (e.data("rel") === "MOVED") return `measured effect ${fmtRatio(e.data("ratio"))}`;
   return e.data("other_cycle") ? "ADJUSTS (other cycle)" : e.data("rel");
 }
 
 const STYLE = [
   { selector: "node", style: {
       "background-color": (n) => COLORS[n.data("kind")] || "#999",
-      label: (n) => (n.data("kind") === "Driver" ? plainDriver(n.data("name")) : n.data("name")),
-      "font-size": 11, "text-wrap": "wrap", "text-max-width": 80,
+      label: nodeLabel, "font-size": 16, "text-wrap": "wrap", "text-max-width": 104,
       "text-valign": "bottom", "text-margin-y": 4, width: 22, height: 22,
       "text-background-color": "#fafbfc", "text-background-opacity": 0.85,
       "text-background-padding": 1 } },
   { selector: "node[?simulated]", style: { "border-width": 3, "border-style": "dashed",
       "border-color": "#8a4b00" } },
   { selector: "node[kind = 'Forecast']", style: { "text-wrap": "none" } },
+  // change label above its node: the measured-effect curve leaves the node downwards
+  { selector: "node[kind = 'Change']", style: { "text-valign": "top", "text-margin-y": -4 } },
   { selector: "node[?explained]", style: { width: 30, height: 30, "border-width": 3,
       "border-color": "#111" } },
   { selector: "edge", style: {
       width: 1.5, "line-color": "#aab", "target-arrow-color": "#aab",
       "target-arrow-shape": "triangle", "curve-style": "bezier",
-      "font-size": 10, color: "#223", "text-rotation": "autorotate",
+      "font-size": 15, color: "#223", "text-rotation": "autorotate",
       "text-background-color": "#fafbfc", "text-background-opacity": 0.9 } },
   { selector: "edge[?other_cycle]", style: { "line-style": "dotted" } },
   { selector: "edge[rel = 'REVISES']", style: { width: 3, "line-color": "#3b6fd8",
@@ -68,6 +75,10 @@ const STYLE = [
   // the explanation path: thick, coloured, on top; everything else dimmed
   { selector: "edge.path", style: { width: 4, "line-color": PATH_COLOR,
       "target-arrow-color": PATH_COLOR, "z-index": 10 } },
+  // the measured effect (MOVED): thin, dashed, always labelled, routed below the lineage path
+  { selector: "edge[rel = 'MOVED']", style: { width: 2, "line-style": "dashed",
+      "curve-style": "unbundled-bezier", label: edgeLabel, "font-weight": "bold",
+      color: "#8a3b00", "text-rotation": "none", "text-margin-y": 12 } },
   { selector: ".dim", style: { opacity: 0.3 } },
   { selector: ".side", style: { opacity: 0.45 } },
   { selector: "edge.side", style: { "line-style": "dashed" } },
@@ -206,8 +217,10 @@ function pathElements(p, showAll) {
 }
 
 const LABEL_GAP = 8; // model px between two node label boxes after spreading
-const COLUMN = { Change: 0, Planner: 0, Source: 1, Driver: 2, Override: 2, Forecast: 3, Product: 4 };
-const COLUMN_GAP = 170; // model px between layer columns
+const COLUMN = { Change: 0, Planner: 1, Source: 1, Driver: 2, Override: 2, Forecast: 3, Product: 4 };
+const COLUMN_GAP = 160; // model px between layer columns
+const ROUTE_GAP = 40; // model px between the lowest node box and the measured-effect curve
+const MAX_STRETCH = 3; // at most this vertical stretch to fill the pane
 const RANK = { path: 0, dim: 1, side: 2 }; // order inside a column: path on top, side branch last
 
 const box = (n) => n.boundingBox({ includeLabels: true });
@@ -248,6 +261,35 @@ function layoutLayers(cy) {
     ns.forEach((n, i) => n.position({ x: col * COLUMN_GAP, y: i }));
     spread(ns, "y", 0);
   }
+  fillPane(cy);
+  routeMoved(cy);
+}
+
+// Stretch the columns vertically (labels keep their size) until the graph's aspect matches the
+// pane's, so the fitted graph fills the pane height instead of leaving a blank band.
+function fillPane(cy) {
+  const bb = cy.nodes().boundingBox({ includeLabels: true });
+  const want = bb.w * (cy.height() - 40) / Math.max(cy.width() - 40, 1) - 2 * ROUTE_GAP;
+  if (!(bb.h > 0) || bb.h >= want) return;
+  const k = Math.min(want / bb.h, MAX_STRETCH);
+  const mid = (bb.y1 + bb.y2) / 2;
+  cy.nodes().forEach((n) => n.position({ x: n.position("x"), y: mid + (n.position("y") - mid) * k }));
+}
+
+// The MOVED edge runs from the change (first column) straight across the lineage path; bend it
+// below every node instead: two control points at ROUTE_WEIGHTS along the edge, both ROUTE_GAP
+// under the lowest node + label box, so the curve dips, runs flat under the graph and rises.
+const ROUTE_WEIGHTS = [0.15, 0.85];
+function routeMoved(cy) {
+  const bottom = Math.max(...cy.nodes().map((n) => box(n).y2)) + ROUTE_GAP;
+  cy.edges("[rel = 'MOVED']").forEach((e) => {
+    const s = e.source().position();
+    const t = e.target().position();
+    const len = Math.hypot(t.x - s.x, t.y - s.y) || 1;
+    // distance along cytoscape's normal (-dy, dx) / len from the point at weight w to (x, bottom)
+    const dist = (w) => ((bottom - (s.y + w * (t.y - s.y))) * (t.x - s.x)) / len;
+    e.style({ "control-point-weights": ROUTE_WEIGHTS, "control-point-distances": ROUTE_WEIGHTS.map(dist) });
+  });
 }
 
 // Other views (breadthfirst): spaces nodes by node size, not label size, so wrapped labels of one
@@ -274,7 +316,7 @@ function draw(elements, layered = false) {
   });
   (layered ? layoutLayers : spreadRanks)(state.cy);
   state.cy.fit(undefined, 20);
-  // top-align: fit centres vertically, leaving blank space above a wide, flat graph
+  // top-align what fillPane could not stretch (e.g. the cold-start view)
   state.cy.panBy({ x: 0, y: 20 - state.cy.elements().renderedBoundingBox().y1 });
   state.cy.on("mouseover", "edge", (evt) => evt.target.addClass("hover"));
   state.cy.on("mouseout", "edge", (evt) => evt.target.removeClass("hover"));
@@ -301,23 +343,38 @@ function effectText(e) {
   return `moved ${target} ${esc(fmtRatio(e.ratio))}${joint}`;
 }
 
+// "Why it changed" rows: largest |log factor| first (×0.5 and ×2 weigh the same); base_value,
+// the model's starting point rather than a driver, always last.
+function byImpact(rows) {
+  const key = (r) => (r.driver === "base_value" ? -1 : Math.abs(Math.log(Number(r.factor))));
+  return [...rows].sort((a, b) => key(b) - key(a));
+}
+
+// "Reached via" mark, true statements only: reads_changed_weeks from the export (ADR-0022).
+const READS = { yes: "✓ reads changed weeks", no: "✗ doesn't", na: "n/a: model change" };
+const READS_TITLE = { yes: "reads the changed weeks", no: "does not read the changed weeks", na: "model change" };
+
+function readsMark(flag) {
+  const k = flag == null ? "na" : flag ? "yes" : "no";
+  return `<span class="reads" title="${READS_TITLE[k]}">${READS[k]}</span>`;
+}
+
 function showPath(sku) {
   const p = state.data.paths.paths.find((x) => x.sku === sku) || state.data.paths.paths[0];
   state.path = p;
   draw(pathElements(p, state.showAll), true);
   const expl = p.explanation.length
-    ? `<table><tr><th>driver</th><th>factor</th><th>source</th></tr>${p.explanation
+    ? `<table><tr><th>driver</th><th>factor</th><th>source</th></tr>${byImpact(p.explanation)
         .map((r) => `<tr><td>${esc(plainDriver(r.driver))}</td><td>${esc(fmtFactor(r.factor))}</td><td>${esc(r.source ?? "")}</td></tr>`)
         .join("")}</table>`
     : "<p class=\"hint\">explain/change returned no rows.</p>";
   // ADR-0023: each named change once, its stored counterfactual effect (MOVED), value / value_cf,
   // and the drivers that reach it, marked by whether they read the changed weeks (ADR-0022)
   const evidence = (p.evidence || []).length
-    ? `<table><tr><th>logged change</th><th>reached via</th><th>counterfactual effect</th></tr>${p.evidence
-        .map((e) => `<tr><td>${esc(plainKind(e.kind))} (${esc(plainWeek(e.cycle))})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
-          <td>${(e.drivers || []).map((d) => `${esc(plainDriver(d.driver))} ${esc(fmtFactor(d.factor))} (${d.reads_changed_weeks == null
-            ? "n/a: model change" : d.reads_changed_weeks ? "reads the changed weeks" : "does not read the changed weeks"})`).join(", ")}</td>
-          <td>${effectText(e)}</td></tr>`)
+    ? `<table><tr><th>logged change</th><th>counterfactual effect</th></tr>${p.evidence
+        .map((e) => `<tr class="chg"><td>${esc(plainKind(e.kind))} (${esc(plainWeek(e.cycle))})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
+          <td>${effectText(e)}</td></tr>
+          <tr><td colspan="2"><span class="hint">reached via</span>${(e.drivers || []).map((d) => `<div class="via">${esc(plainDriver(d.driver))} ${esc(fmtFactor(d.factor))} ${readsMark(d.reads_changed_weeks)}</div>`).join("")}</td></tr>`)
         .join("")}</table>`
     : '<p class="hint">explain/change names no logged change.</p>';
   const actual = p.actuals.map((a) => `${esc(a.week)}: ${esc(a.qty)}`).join(", ") || "no sales";

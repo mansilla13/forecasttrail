@@ -642,3 +642,27 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   (JS equals Python, incl. 15.15, 1.005, 2.675).
 - GIF regenerated: 6 frames, 1280x1001. make check 591 passed / 74 skipped; -m browser 4 passed;
   FT_STORE read-only file by file: test_viewer_effect 17 passed, test_export 34 passed.
+
+## 8 Dec: viewer final round (branch gif-final)
+
+- Legibility at README width: capture 1040 px wide, graph labels 16 px, panel 14 px. Measured in
+  the browser per frame (font px × 880 / 1040; graph labels only in default-view frames):
+  ×1.37 11.8, −15.1 units 11.8, "2011-W36: 82.7" 13.4, "2011-W37: 160.2" 13.4, "measured effect
+  ×1.37" 12.5 (min 11, `min_readable_px`). `make viewer-gif` refuses below it.
+- "Why it changed" sorted by |ln factor| desc, base_value last (shown, not hidden).
+- Measured effect: thin dashed MOVED edge, "measured effect ×1.37", routed below every node by
+  two control points; change label above its node; planners in the Source column. Check
+  `MOVED_CROSSES_JS` (sampled curve vs path edges) in viewer-gif and a browser test that also
+  proves it fires on a straight edge across the path.
+- "Reached via": one driver per line, "✓ reads changed weeks" / "✗ doesn't" (true statements;
+  full wording as tooltip), readers first as exported; drivers in a row under the change.
+- Planner node label "Christmas booster (simulated)"; graph stretches to fill the pane height.
+- One rounding module `forecasttrail/fmt.py` (round_half_away, fixed) used by viewer_shots and the
+  CLI demo (all its formatted numbers); JS twin test unchanged.
+- Viewer export option (a): every SKU with an explained path (6, default 22139) and 100 of 491
+  cold-start test launches (every 5th by (launch_week, sku) + default 23167 = [demo] SKU), rule in
+  `pick_cold_launches`, settings `[viewer] cold_start_target`, `candidate_limit` (safety cap,
+  hitting it fails). Sizes: cold_start.json 1241 KB, paths.json 81 KB, fva.json 1.3 KB, total
+  1.29 MB; max_json_mb stays 2.0. Re-exported read-only from forecasttrail/stores/planning.
+- Gates: make check 596 passed / 74 skipped; -m browser 5 passed; FT_STORE read-only, file by
+  file: test_viewer_effect 20, test_export 37, test_moved 9, test_wp7b_cli 37 passed.

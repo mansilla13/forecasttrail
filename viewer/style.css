@@ -14,7 +14,7 @@ main { display: flex; height: calc(100vh - 130px); }
 #legend { position: absolute; left: 8px; bottom: 8px; font-size: 12px; background: #fffd; padding: 4px 8px; }
 #legend span { display: inline-block; margin-right: 10px; }
 #legend i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; }
-#details { width: 360px; overflow: auto; padding: 10px 14px; border-left: 1px solid #dde; font-size: 13px; }
+#details { width: 380px; overflow: auto; padding: 10px 14px; border-left: 1px solid #dde; font-size: 14px; }
 #details table { border-collapse: collapse; width: 100%; }
 #details td, #details th { border-bottom: 1px solid #eee; padding: 2px 4px; text-align: left; vertical-align: top; }
 #selection td { overflow-wrap: anywhere; } /* long ids wrap instead of widening the panel */
@@ -30,3 +30,6 @@ main { display: flex; height: calc(100vh - 130px); }
 #selection details.raw summary { cursor: pointer; color: #555; margin-bottom: 4px; }
 #details tr.ovr td { border-bottom: none; }
 #details td.fva { white-space: nowrap; padding-bottom: 6px; }
+#details .reads { color: #555; }
+#details tr.chg td { border-bottom: none; }
+#details .via { white-space: nowrap; padding-left: 8px; }

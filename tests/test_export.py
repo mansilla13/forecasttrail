@@ -30,7 +30,13 @@ from forecasttrail.graph.export import (
     store_properties,
 )
 from forecasttrail.graph.property_audit import CypherRefs, audit, parse_drop_list, scan_cypher
-from forecasttrail.graph.viewer_json import FILES, build_viewer_data, dumps, write_viewer_data
+from forecasttrail.graph.viewer_json import (
+    FILES,
+    build_viewer_data,
+    dumps,
+    pick_cold_launches,
+    write_viewer_data,
+)
 from tests.fixtures.trail import write_fixture_store
 from tests.goldens_track_d import compute_goldens, dump, golden_path
 
@@ -500,3 +506,50 @@ def test_exported_store_gives_the_same_viewer_json(exported_rl: Path) -> None:
         finally:
             conn.close()
     assert out[exported_rl] == out[src]
+
+
+# ---------------------------------------------------------------- cold-start export rule
+
+
+def _launches(n: int) -> list[dict[str, Any]]:
+    return [
+        {"sku": f"S{i:03d}", "launch_week": f"2011-W{10 + i % 30:02d}", "total": 1000 - i}
+        for i in range(n)
+    ]
+
+
+def test_pick_cold_launches_rule() -> None:
+    """Every k-th launch by (launch_week, sku), k = ceil(n / target), keep SKUs first; the same
+    picks for any input order (deterministic)."""
+    rows = _launches(491)
+    picks = pick_cold_launches(rows, 100, ["S490", "S007"])
+    ordered = [r["sku"] for r in sorted(rows, key=lambda r: (r["launch_week"], r["sku"]))]
+    k = 5  # ceil(491 / 100)
+    assert picks[:2] == ["S490", "S007"]
+    assert picks[2:] == [s for s in ordered[::k] if s not in ("S490", "S007")]
+    assert 99 <= len(picks) <= 101
+    assert pick_cold_launches(list(reversed(rows)), 100, ["S490", "S007"]) == picks
+    assert pick_cold_launches(rows, 100, ["NOPE"]) == ordered[::k]  # unknown keep is ignored
+    assert pick_cold_launches(rows[:40], 100, []) == sorted(
+        (r["sku"] for r in rows[:40]), key=lambda s: (rows[int(s[1:])]["launch_week"], s)
+    )  # fewer launches than the target: all of them
+
+
+def test_pick_cold_launches_ignores_accuracy() -> None:
+    """The rule reads sku and launch_week only: accuracy (or any other) columns change nothing."""
+    rows = _launches(300)
+    noisy = [{**r, "mape": (i * 37) % 11, "total": -r["total"], "wape": 1 / (i + 1)}
+             for i, r in enumerate(rows)]  # fmt: skip
+    assert pick_cold_launches(noisy, 100, ["S001"]) == pick_cold_launches(rows, 100, ["S001"])
+
+
+def test_committed_cold_start_selection() -> None:
+    """Committed viewer JSON: the default example and the [demo] launch are exported, first, and
+    about [viewer] cold_start_target launches in total."""
+    cfg = get_config()
+    path = cfg.paths.viewer_data / "cold_start.json"
+    if not path.is_file():
+        pytest.skip("no committed viewer JSON")
+    skus = [e["sku"] for e in json.loads(path.read_text(encoding="utf-8"))["examples"]]
+    assert skus[0] == cfg.demo.cold_start_sku and len(set(skus)) == len(skus)
+    assert cfg.viewer.cold_start_target - 1 <= len(skus) <= cfg.viewer.cold_start_target + 2
