@@ -84,7 +84,7 @@ The schema has three layers in one graph: the **business layer** (products, cust
 | `Customer` | `id` | `country` (anonymized numeric IDs from the source; working store only, not in the committed `.rl`, ADR-0019) | \~5,000 |
 | `Week` | `iso` (`2011-W30`) | `start` (date) | \~105 |
 | `Cycle` | `id` (`2011-W30`) | `as_of` (date), `model_version`, `base_value` (SHAP base, log scale) | 12 |
-| `Forecast` | `id` (`sku:cycle:target_week`, colon-separated) | `sku`, `cycle`, `target_week`, `horizon` (1–4 for statistical forecasts; weeks since launch, 1–8, for cold-start), `kind` (`statistical` \| `cold_start`), `value` (units, not log scale), `p10`, `p90`. Cold-start: `cycle` = the launch week's ISO id. SHAP on `DRIVEN_BY` stays on the log scale; the SHAP base value is on `Cycle` | \~15k |
+| `Forecast` | `id` (`sku:cycle:target_week`, colon-separated) | `sku`, `cycle`, `target_week`, `horizon` (1–4 for statistical forecasts; weeks since launch, 1–8, for cold-start), `kind` (`statistical` \| `cold_start`), `value` (units, not log scale), `p10`, `p90` (nominal 80% prediction interval for actual sales). Cold-start: `cycle` = the launch week's ISO id. SHAP on `DRIVEN_BY` stays on the log scale; the SHAP base value is on `Cycle` | \~15k |
 | `Driver` | `name` | `lag_1`, `rolling_4`, `price`, `week_of_year`, `theme_momentum`, … plus `OTHER`; `read_anchor` (`origin` \| `target`), `read_from`, `read_to` (inclusive week offsets of the input weeks the driver reads; absent for drivers that read no week a Change can alter, ADR-0022) | \~20 |
 | `Source` | `name` | `sales_history`, `price_list`, `product_graph`, `calendar`, `model` | 5 |
 | `Change` | `id` | `kind` (`data_revision`\|`price_change`\|`model_bump`), `cycle`, `description`, `injected` (bool) | \~60 |
@@ -236,7 +236,7 @@ Every claim in the README is backed by one of four experiments, each with a base
 
 - One global LightGBM model over all 300 SKUs via `mlforecast`, retrained each cycle on data *as known at that cycle* (injected revisions included). Weekly target, horizons 1–4 (direct strategy: one model per horizon, or horizon as a feature — pick one on day 2 and record it).
 - Objective `tweedie` (non-negative, intermittent demand). Features: lags 1, 2, 4, 52; rolling means 4 and 12; week of year; Christmas-season flag; weekly price; SKU age; `theme_momentum` from the graph.
-- Quantiles p10/p90 from two extra quantile models (or conformal residuals — cheaper; decide day 2).
+- p10/p90: a nominal 80% prediction interval for actual sales (not a confidence interval), from two extra quantile models or conformal residuals (decided: split conformal, ADR-0007).
 - SHAP with `TreeExplainer` on the raw (log) scale. Store the top 5 by absolute value + `OTHER` = sum of the rest, so contributions add up exactly. Store the base value on the `Cycle` node.
 
 **Experiments**
@@ -272,7 +272,7 @@ The agent is thin on purpose: the reasoning lives in the graph queries, and the 
 | --- | --- | --- |
 | `list_scope` | optional page offsets | Valid inputs: forecast SKUs with descriptions, cycles, horizons, launch products (validation/test), planners (simulated); paged, flags truncation |
 | `list_cycles` | — | Cycle ids, dates, model versions |
-| `forecast_history` | `sku`, `target_week` | The `REVISES` chain: one row per cycle that forecast the week (`made_in_cycle`, `horizon_weeks`, value, p10/p90) under `for_target_week`, plus a one-line `meaning` |
+| `forecast_history` | `sku`, `target_week` | The `REVISES` chain: one row per cycle that forecast the week (`made_in_cycle`, `horizon_weeks`, value, p10/p90 = nominal 80% prediction interval) under `for_target_week`, plus a one-line `meaning` |
 | `explain_change` | `sku`, `target_week`, `cycle_from`, `cycle_to`, `version` (`v1` default, `v2` week-level lineage, ADR-0022) | Top drivers with factors, sources, logged changes, overrides; output names the cycles `from_cycle` / `to_cycle` and the week `for_target_week`, plus a one-line `meaning` |
 | `fva_report` | `group_by` (`planner`\|`reason`) | FVA table |
 | `find_analogs` | `sku` or free-text `description`, `mode` (`day0`\|`week1`) | Ranked analogs with similarity, shared themes or customers |

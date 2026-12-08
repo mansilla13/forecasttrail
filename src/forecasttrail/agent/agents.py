@@ -51,6 +51,7 @@ Glossary:
 - cycle: a weekly planning run (id = its ISO week, e.g. 2011-W37) that produces forecasts.
 - target week: the week being forecast; many cycles forecast the same target week.
 - horizon: weeks from the cycle's week to the target week (target week = cycle week + horizon).
+- p10-p90: a nominal 80% prediction interval for actual sales (not a confidence interval).
 Answer only from tool results; every number you state must come from a tool call.
 Use list_scope to find valid SKUs, cycles, weeks, launch products and planners; a tool error
 that names the valid scope means the input was outside it. Use list_cycles to find cycle ids,
@@ -127,7 +128,8 @@ async def forecast_history(
     ctx: RunContext[GraphWorker], sku: str, target_week: str
 ) -> ForecastHistory:
     """Forecasts for one SKU and target week (ISO, 2011-W32), one row per cycle that made one
-    (made_in_cycle, horizon_weeks, value, p10/p90): how that week's forecast was revised."""
+    (made_in_cycle, horizon_weeks, value, p10/p90 = nominal 80% prediction interval for actual
+    sales): how that week's forecast was revised."""
     args = {"sku": sku, "target_week": target_week}
     return _typed(await _call(ctx.deps, "forecast_history", args, PLANNER_TOOLS), ForecastHistory)
 

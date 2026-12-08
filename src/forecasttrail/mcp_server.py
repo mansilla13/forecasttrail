@@ -77,8 +77,9 @@ def build_server(worker: GraphWorker) -> MCPServer:
     async def forecast_history(sku: str, target_week: str) -> ForecastHistory:
         """How the forecast for one product (sku, e.g. 22139) and target week (ISO week, e.g.
         2011-W40) was revised from cycle to cycle. Every row is a forecast for that target week,
-        made in planning cycle made_in_cycle, horizon_weeks ahead (value with p10/p90), newest
-        cycle first; `meaning` says the same in one line."""
+        made in planning cycle made_in_cycle, horizon_weeks ahead (value with p10/p90, a nominal
+        80% prediction interval for actual sales, not a confidence interval), newest cycle first;
+        `meaning` says the same in one line."""
         return await call("forecast_history", {"sku": sku, "target_week": target_week})
 
     @server.tool(title="Explain a forecast change", annotations=READ_ONLY)
@@ -134,8 +135,9 @@ def build_server(worker: GraphWorker) -> MCPServer:
 
     @server.tool(title="Cold-start forecast", annotations=READ_ONLY)
     async def cold_start_forecast(sku: str) -> ColdStartForecast:
-        """The 8-week launch forecast of a new product (weeks since launch, with p10/p90) and
-        the analog products and weights it was built from."""
+        """The 8-week launch forecast of a new product (weeks since launch, with p10/p90, a
+        nominal 80% prediction interval for actual sales) and the analog products and weights
+        it was built from."""
         return await call("cold_start_forecast", {"sku": sku})
 
     @server.tool(title="Run a read-only Cypher query", annotations=READ_ONLY)

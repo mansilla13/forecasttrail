@@ -11,6 +11,7 @@ import pytest
 import relate
 
 from forecasttrail.agent import tools
+from forecasttrail.agent.agents import PLANNER_INSTRUCTIONS
 from forecasttrail.agent.tools import ToolEnv, ToolError, call_tool
 from forecasttrail.graph import RetryStats
 from tests.fixtures.trail import CYCLES, TOP5
@@ -35,6 +36,16 @@ def test_forecast_history_newest_first(ro_fixture: relate.Connection) -> None:
     w31 = math.exp(CYCLES["2011-W31"] + sum(TOP5[("85123A", "2011-W31")].values()) + 0.02)
     assert out.points[0].value == pytest.approx(w31, rel=1e-6)
     assert out.points[0].p10 < out.points[0].value < out.points[0].p90  # type: ignore[operator]
+
+
+def test_interval_is_called_a_prediction_interval(ro_fixture: relate.Connection) -> None:
+    """p10-p90 is a prediction interval for actual sales; 'confidence interval' only negated."""
+    glossary = PLANNER_INSTRUCTIONS.split("Glossary:")[1].split("Answer only")[0]
+    meaning = tools.forecast_history(ro_fixture, "85123A", "2011-W32").meaning
+    for text in (glossary, meaning):
+        assert "prediction interval" in text and "confidence interval" not in text.replace(
+            "not a confidence interval", ""
+        )
 
 
 def test_forecast_history_unknown_sku_names_the_scope(ro_fixture: relate.Connection) -> None:

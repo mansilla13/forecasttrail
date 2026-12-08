@@ -539,3 +539,16 @@ out_dir, name) checks these texts and writes docs/img/viewer_22139_{a,b}.png and
 viewer_22139.gif (6 frames). New marker `browser` (excluded from `make test`, `test-full`, CI);
 `make test-browser`: 2 tests. The committed docs/img files come from that read-only export;
 rerun `make viewer-gif` after `make export-json` if viewer/data changes.
+
+## Interval wording: p10-p90 is a prediction interval (2026-12-08, branch pi-wording)
+
+Owner request: the agent called p10-p90 a "confidence interval". Checked: both kinds are the
+10th/90th percentiles (nominal 80%). Cycle forecasts: split conformal, per-horizon quantiles
+(0.1, 0.9) of log1p residuals (`[forecast] quantiles`, ADR-0007; measured coverage 0.80).
+Cold start: per mode and week, empirical 0.1/0.9 quantiles of actual/forecast on the validation
+launches, used as multipliers (ADR-0010); test coverage in e4.csv is 0.94 (day0) / 0.95 (week1),
+above nominal. Wording "nominal 80% prediction interval for actual sales (not a confidence
+interval)" in the forecast_history `meaning`, the planner glossary, the tool / MCP docstrings, a
+caption on the `ft demo` history and cold-start tables, and the viewer cold-start header
+"80% prediction interval (p10–p90)" with a title tooltip. New test: glossary and meaning say
+"prediction interval" and name "confidence interval" only negated. docs/img not regenerated.

@@ -31,6 +31,7 @@ from forecasttrail.explain import effect_ratio
 
 console = Console()
 MAX_ANALOGS = 5
+PI_CAPTION = "p10-p90: nominal 80% prediction interval for actual sales (not a confidence interval)"
 TIMES = "\u00d7"  # multiplication sign, as in "moved this forecast x1.18" on screen
 
 
@@ -102,7 +103,8 @@ def no_truncation(t: Table) -> Table:
 def history_table(h: ForecastHistory) -> Table:
     t = Table(
         title=f"Forecast for SKU {h.sku}, target week {h.for_target_week}, "
-        "as made in each planning cycle"
+        "as made in each planning cycle",
+        caption=PI_CAPTION,
     )
     for col in ("made in cycle", "horizon (weeks)", "forecast", "p10", "p90"):
         t.add_column(col, justify="left" if col == "made in cycle" else "right")
@@ -154,7 +156,10 @@ def fva_table(report: FvaReport, personas: dict[str, PlannerProfile]) -> Table:
 
 
 def cold_start_tables(c: ColdStartForecast) -> tuple[Table, Table]:
-    curve = Table(title=f"Cold-start forecast for new SKU {c.sku} (launch week {c.launch_week})")
+    curve = Table(
+        title=f"Cold-start forecast for new SKU {c.sku} (launch week {c.launch_week})",
+        caption=PI_CAPTION,
+    )
     for col in ("week", "weeks since launch", "forecast", "p10", "p90"):
         curve.add_column(col, justify="left" if col == "week" else "right")
     for p in c.curve:

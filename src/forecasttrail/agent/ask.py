@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from pydantic_ai.models import Model
 
 console = Console()
-PREVIEW = 300
+PREVIEW = 400
 
 
 def _answer(worker: GraphWorker, question: str, model: Model) -> str:

@@ -441,7 +441,8 @@ def list_cycles(conn: relate.Connection) -> CycleList:
 
 
 def forecast_history(conn: relate.Connection, sku: str, target_week: str) -> ForecastHistory:
-    """The revision chain of one forecast: value and p10/p90 per cycle, newest first.
+    """The revision chain of one forecast: value and p10/p90 (nominal 80% prediction interval
+    for actual sales) per cycle, newest first.
 
     Out-of-scope inputs (unknown or launch SKU, bad or unforecast week) raise ScopeError."""
     check_week_id(conn, target_week, "target_week")
@@ -455,7 +456,8 @@ def forecast_history(conn: relate.Connection, sku: str, target_week: str) -> For
         meaning=(
             f"Each row is the forecast for target week {target_week} as produced in planning "
             "cycle made_in_cycle, horizon_weeks ahead; together they show how the forecast for "
-            "that week was revised."
+            "that week was revised. p10-p90 is a nominal 80% prediction interval for actual sales "
+            "(not a confidence interval)."
         ),
         points=[_history_point(r, target_week) for r in rows],
     )
