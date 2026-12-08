@@ -355,6 +355,12 @@ main after merge, entry in `docs/progress.md`, commit.
     and timeout), proven by tests for CREATE, MERGE, SET, DELETE and DETACH DELETE.
 - **Stretch after WP7b:** split-conformal scaling of p10/p90 fitted on validation launches only,
   coverage reported on test launches.
+- **GitHub Pages (owner, 2026-12-08):** `.github/workflows/pages.yml` publishes `viewer/` as a
+  static site (committed JSON, vendored Cytoscape, no external requests; test
+  `tests/test_viewer_static.py`). Manual trigger only. One-time step AFTER the repo is public:
+  Settings -> Pages -> Source: "GitHub Actions", then Actions -> Pages -> Run workflow. Live link
+  https://mansilla13.github.io/forecasttrail/ is in the README top and docs/devpost.md (404 until
+  enabled). Re-run the workflow after any viewer/ change.
 - **WP9 checklist, LAST step before the repo goes public (owner, 2026-12-07; timing 2026-12-08):**
   only after the last builder and worktree are done (worktrees need them tracked): untrack
   `CLAUDE.md` and `.claude/` (`git rm --cached`, add both to `.gitignore`, keep them locally),

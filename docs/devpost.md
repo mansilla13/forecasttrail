@@ -7,6 +7,11 @@ Numbers come from `eval/report.md` or `viewer/data/*.json` (checked by
 
 A demand-planning graph on Relate where every forecast explains itself.
 
+## Links
+
+- Live viewer: https://mansilla13.github.io/forecasttrail/
+- Code: https://github.com/mansilla13/forecasttrail
+
 ## Inspiration
 
 Demand planners re-forecast every week and spend much of the cycle answering one question: why did
