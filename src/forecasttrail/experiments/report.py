@@ -471,7 +471,7 @@ def _e4_paired(main: pd.DataFrame) -> list[str]:
                 "-"
                 if is_analog or "wape_w2_8_minus_analog" not in main.columns
                 else _ci(r, "wape_w2_8_minus_analog"),
-                "-" if pd.isna(cov) else _f(cov, 2),
+                "-" if not isinstance(cov, float) or np.isnan(cov) else _f(cov, 2),
             ]
         )
     header = [
