@@ -123,7 +123,7 @@ function showCold(sku) {
   document.getElementById("summary").innerHTML =
     `<h2>${esc(ex.sku)} ${esc(ex.description)}</h2><p>Launch week <b>${esc(ex.launch_week)}</b>
      (first sale ${esc(ex.first_sale)}). Forecast from BASED_ON analogs.</p>
-     <table><tr><th>wk</th><th>week</th><th>forecast</th><th title="Nominal 80% prediction interval for actual sales (not a confidence interval)">80% prediction interval (p10–p90)</th><th>actual</th></tr>${rows}</table>`;
+     <table><tr><th>wk</th><th>week</th><th>forecast</th><th title="Nominal 80% prediction interval for actual sales (not a confidence interval)">nominal 80% prediction interval (p10–p90)</th><th>actual</th></tr>${rows}</table>`;
 }
 
 function showFva() {
