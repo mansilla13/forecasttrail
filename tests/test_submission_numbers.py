@@ -76,12 +76,19 @@ def rounded_sources() -> dict[str, str]:
     )
     assert found, "E3a data_revision |effect| > 0.05 row missing from eval/report.md"
     hit = float(found.group(1)) * 100
+    price = re.search(
+        r"^\| price_change \| \\\|effect\\\| > 0\.05 \| \d+ \| \d+ \| (\d\.\d+) ",
+        _report(),
+        re.M,
+    )
+    assert price, "E3a price_change |effect| > 0.05 row missing from eval/report.md"
     return {
         f"{moved['ratio']:.2f}": f"{DEMO_SKU} MOVED ratio (times / x), viewer JSON",
         f"{round(abs(override['fva']))} units": f"{DEMO_SKU} christmas override |FVA|, viewer JSON",
         f"{booster.group(1)} tries": "christmas_booster n, FVA table, report",
         f"{hit:.1f}": "E3a data_revision |effect| > 0.05 top-1 x 100, report",
         f"{round(hit, 1):.1f} percent": "the same top-1 x 100, spoken",
+        f"{round(float(price.group(1)) * 100)}%": "E3a price_change |effect| > 0.05 top-1, report",
         f"{forecasts[DEMO_C1]:.1f}": f"{DEMO_SKU} {DEMO_WEEK} forecast, cycle {DEMO_C1}",
         f"{forecasts[DEMO_C2]:.1f}": f"{DEMO_SKU} {DEMO_WEEK} forecast, cycle {DEMO_C2}",
     }
@@ -115,6 +122,7 @@ def test_rounding_map_is_the_expected_one() -> None:
         "48 tries",
         "96.5",
         "96.5 percent",
+        "42%",
         "82.7",
         "160.2",
     }
@@ -163,3 +171,11 @@ def test_technical_report_tables_are_quoted_verbatim() -> None:
     assert len(rows) >= 30
     missing = [r for r in rows if r not in report_lines]
     assert not missing, f"technical report table rows not verbatim in eval/report.md: {missing}"
+
+
+def test_video_price_change_share_is_the_mapped_one() -> None:
+    """Whole-number shares on the video's rigor card ("N%") must be mapped (here 42%)."""
+    video = _doc_text("docs/video-script.md")
+    shown = re.findall(r"Price changes: (\d+%)", video)
+    assert shown
+    assert set(shown) <= set(rounded_sources())

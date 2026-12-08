@@ -698,3 +698,12 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
 - Review fixes: E3a data-revision verdict states source-level linkage and decoy blame; Results
   intro labels E3a/FVA as simulated; video rigor table says "fakes outside the model's read weeks"
   and "injected (simulated) causes".
+
+## 8 Dec: final video script (branch video)
+
+- Owner's final 8-beat script in docs/video-script.md; number map: times 1.37, 15 units, 48 tries,
+  96.5 percent / 96.5%, 42% (price changes), 82.7, 160.2; "under a minute" tied to the 46 s badge.
+- E3a rerun timing for the on-screen command `make build && uv run ft eval e3a`, on a clean clone
+  of main (32 cores, embedding model already cached, no raw-data download: the build reads the
+  committed data/processed/): build 615 s, e3a 125 s, total 740 s. eval/results/e3a*.csv and
+  eval/report.md reproduce the committed numbers; only the run-time fields differ.
