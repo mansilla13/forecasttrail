@@ -161,6 +161,20 @@ def test_plan_frames_checks_settings() -> None:
 # ---------------------------------------------------------------- browser (headless Chromium)
 
 
+@pytest.fixture
+def chromium() -> None:
+    """Skip (never fail) on a machine without the playwright browser: a clean clone or CI.
+    Installing it is a one-time download (`make browser`, owner OK)."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as pw:
+        try:
+            pw.chromium.launch().close()
+        except sync_api.Error as err:
+            if "Executable doesn't exist" not in str(err):
+                raise
+            pytest.skip("headless Chromium not installed (run `make browser` once)")
+
+
 def _fixture_json(conn: relate.Connection, folder: Path, *, wide: bool) -> dict[str, Any]:
     """Fixture viewer JSON; with `wide`, the second path's change is rewritten to the wide-window,
     joint case (effect on the c1 forecast, 2 other changes). Planners and overrides are marked
@@ -179,7 +193,9 @@ def _fixture_json(conn: relate.Connection, folder: Path, *, wide: bool) -> dict[
 
 
 @pytest.mark.browser
-def test_viewer_renders_effect_labels(fixture_graph: relate.Connection, tmp_path: Path) -> None:
+def test_viewer_renders_effect_labels(
+    chromium: None, fixture_graph: relate.Connection, tmp_path: Path
+) -> None:
     from playwright.sync_api import sync_playwright  # noqa: PLC0415
 
     from forecasttrail.viewer_shots import serve_viewer  # noqa: PLC0415
@@ -210,7 +226,9 @@ def test_viewer_renders_effect_labels(fixture_graph: relate.Connection, tmp_path
 
 
 @pytest.mark.browser
-def test_viewer_shots_write_files(fixture_graph: relate.Connection, tmp_path: Path) -> None:
+def test_viewer_shots_write_files(
+    chromium: None, fixture_graph: relate.Connection, tmp_path: Path
+) -> None:
     """viewer_shots on fixture JSON, settings pointed at a path with an other-cycle override."""
     from forecasttrail.viewer_shots import capture  # noqa: PLC0415
 
