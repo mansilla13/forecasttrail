@@ -10,7 +10,7 @@ itself: why it moved, which planner override helped, and which past products a n
 forecast from.**
 
 [![CI](https://github.com/mansilla13/forecasttrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mansilla13/forecasttrail/actions/workflows/ci.yml)
-![tests passing: 575+](https://img.shields.io/badge/tests%20passing-575%2B-brightgreen)
+![tests passing: 630+](https://img.shields.io/badge/tests%20passing-630%2B-brightgreen)
 ![ADRs: 18](https://img.shields.io/badge/ADRs-18-blue)
 ![46 s to first result](https://img.shields.io/badge/first%20result-46%20s-blue)
 ![no API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)
