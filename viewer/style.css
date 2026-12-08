@@ -26,3 +26,5 @@ main { display: flex; height: calc(100vh - 130px); }
 .tag-sim { color: #8a4b00; font-weight: 600; }
 #error { color: #b00020; padding: 0 20px; }
 #show-all-picker[hidden] + #sku-picker { margin-left: auto; }
+#selection .plain { margin: 4px 0 8px; line-height: 1.45; }
+#selection details.raw summary { cursor: pointer; color: #555; margin-bottom: 4px; }

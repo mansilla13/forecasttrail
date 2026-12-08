@@ -67,7 +67,7 @@ const STYLE = [
   { selector: ":selected", style: { "overlay-opacity": 0.15, "overlay-color": "#000", opacity: 1 } },
 ];
 
-const state = { data: {}, view: "path", cy: null, showAll: false };
+const state = { data: {}, view: "path", cy: null, showAll: false, path: null };
 
 async function loadJson(name) {
   const res = await fetch(`data/${name}`);
@@ -77,6 +77,63 @@ async function loadJson(name) {
 
 function esc(value) {
   return String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// Raw `effect` (Change, MOVED) is a share of the forecast, not a percent change: 0.27 is not +27%.
+const EFFECT_DEF = "effect = (value − value without the change) ÷ value";
+
+function rawTable(d) {
+  const shown = { ...d };
+  if (d.effect != null) shown.effect = `${d.effect} (${EFFECT_DEF})`;
+  return propsTable(shown, ["source", "target"]);
+}
+
+const pct = (x) => `${x < 0 ? MINUS : "+"}${Math.round(Math.abs(Number(x)) * 100)}%`;
+const plainKind = (k) => String(k).replace(/_/g, " ");
+
+// One plain sentence (or two) about the selected element, from its data and the path's JSON;
+// numbers are ratios (×1.37), percents or units, never the raw effect share.
+function plainSummary(el) {
+  const d = el.data();
+  const p = state.path;
+  const sim = d.simulated ? "simulated " : "";
+  if (el.isEdge()) {
+    if (d.rel === "MOVED") return `The change moved the ${esc(plainForecast(d.target))} ×${Number(d.ratio).toFixed(2)}.`;
+    return `${esc(d.rel)} edge from ${esc(el.source().data("name"))} to ${esc(el.target().data("name"))}.`;
+  }
+  switch (d.kind) {
+    case "Change": {
+      const ev = (p?.evidence || []).find((e) => `Change:${e.change}` === d.id) || {};
+      const cycle = plainWeek(ev.effect_cycle ?? d.cycle);
+      const what = `${sim}${plainKind(d.change_kind)}${d.magnitude != null ? `, ${pct(d.magnitude)}` : ""}`;
+      const effect = d.ratio == null ? `Effect: none measurable on the ${esc(cycle)} forecast`
+        : `Effect: ×${Number(d.ratio).toFixed(2)} on the ${esc(cycle)} forecast`;
+      return `${effect} (${esc(what)}).<br>${esc(d.description ?? "")}`;
+    }
+    case "Forecast":
+      return `${esc(plainForecast(d.id))}: ${esc(Number(d.value).toFixed(1))} units, nominal 80% ` +
+        `prediction interval ${esc(Number(d.p10).toFixed(1))}–${esc(Number(d.p90).toFixed(1))}` +
+        `${d.explained ? "; one of the two compared forecasts" : ""}.`;
+    case "Driver": {
+      const row = (p?.explanation || []).find((r) => `Driver:${r.driver}` === d.id);
+      const from = el.outgoers("edge[rel = 'COMPUTED_FROM']").targets().map((n) => n.data("name"));
+      return `Model input ${esc(plainDriver(d.name))}` +
+        (row ? `, factor ${esc(fmtFactor(row.factor))} in this change` : "") +
+        (from.length ? `; computed from ${esc(from.join(", "))}` : "") + ".";
+    }
+    case "Override":
+      return `A ${sim}planner override of ${pct(d.delta_pct)} on the ${esc(plainForecast(d.forecast))}` +
+        `${d.on_displayed_forecast ? "" : " (not the displayed forecast)"}. FVA ${esc(fmtFva(d.fva))}.` +
+        `<br>${esc(d.reason ?? "")}`;
+    case "Planner":
+      return `A ${sim}planner: ${esc(String(d.persona ?? "").replace(/^simulated: /, ""))}.`;
+    case "Source":
+      return `Data source ${esc(d.name)}.`;
+    case "Product":
+      return `Product ${esc(d.name)}.`;
+    default:
+      return esc(d.name ?? d.kind ?? "");
+  }
 }
 
 function propsTable(obj, skip = []) {
@@ -209,7 +266,8 @@ function draw(elements, layered = false) {
     const d = evt.target.data();
     const tag = d.simulated ? ' <span class="tag-sim">SIMULATED</span>' : "";
     document.getElementById("selection").innerHTML =
-      `<h3>${esc(d.kind || d.rel)}${tag}</h3>${propsTable(d, ["source", "target"])}`;
+      `<h3>${esc(d.kind || d.rel)}${tag}</h3><p class="plain">${plainSummary(evt.target)}</p>
+       <details class="raw"><summary>Raw fields</summary>${rawTable(d)}</details>`;
   });
   const kinds = [...new Set(elements.nodes.map((n) => n.data.kind))].sort();
   document.getElementById("legend").innerHTML = kinds
@@ -229,6 +287,7 @@ function effectText(e) {
 
 function showPath(sku) {
   const p = state.data.paths.paths.find((x) => x.sku === sku) || state.data.paths.paths[0];
+  state.path = p;
   draw(pathElements(p, state.showAll), true);
   const expl = p.explanation.length
     ? `<table><tr><th>driver</th><th>factor</th><th>source</th></tr>${p.explanation
@@ -239,8 +298,8 @@ function showPath(sku) {
   // and the drivers that reach it, marked by whether they read the changed weeks (ADR-0022)
   const evidence = (p.evidence || []).length
     ? `<table><tr><th>logged change</th><th>reached via</th><th>counterfactual effect</th></tr>${p.evidence
-        .map((e) => `<tr><td>${esc(e.kind)} (${esc(e.cycle)})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
-          <td>${(e.drivers || []).map((d) => `${esc(d.driver)} (${d.reads_changed_weeks == null
+        .map((e) => `<tr><td>${esc(plainKind(e.kind))} (${esc(plainWeek(e.cycle))})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
+          <td>${(e.drivers || []).map((d) => `${esc(plainDriver(d.driver))} ${esc(fmtFactor(d.factor))} (${d.reads_changed_weeks == null
             ? "n/a: model change" : d.reads_changed_weeks ? "reads the changed weeks" : "does not read the changed weeks"})`).join(", ")}</td>
           <td>${effectText(e)}</td></tr>`)
         .join("")}</table>`
@@ -265,6 +324,7 @@ function showPath(sku) {
 }
 
 function showCold(sku) {
+  state.path = null;
   const ex = state.data.cold.examples.find((x) => x.sku === sku) || state.data.cold.examples[0];
   draw(ex.elements);
   const actual = Object.fromEntries(ex.actuals.map((a) => [a.week, a.qty]));

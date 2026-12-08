@@ -611,3 +611,19 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   path, (a) "1. A late order moved this forecast ×1.37", MOVED edge, (b) "2. A simulated planner
   override cost 15 units", planner, full graph (toggle on). New tests: captions from JSON (fixture
   and committed data), JS panel formatting in node, overlap + default view in the browser.
+
+## 8 Dec: viewer round 3 (after explain-grouping merged)
+
+- gif-fix rebased onto main dcdc46c (only docs/progress.md conflicted); viewer JSON re-exported
+  read-only from forecasttrail/stores/planning: identical to main's.
+- Logged-changes table keeps main's grouping and reads wording; adds plain kind/week and the
+  reached-via factors as ×1.14. The effect cell stays effectText ("moved this forecast ×1.37",
+  ratio only), still checked by `make viewer-gif`.
+- Selection panel: plain summary per kind by default, "Raw fields" collapsed (<details>), effect
+  shown with "effect = (value − value without the change) ÷ value". Browser test
+  `test_viewer_selection_plain_then_raw`: the change sentence comes from the JSON, contains no raw
+  effect number (0.2704, 0.27, 27%), raw fields closed and carry the definition; forecast, driver,
+  override and planner nodes have a plain summary too.
+- GIF regenerated (6 frames, 1280x1053; panel is shorter with raw fields collapsed).
+  make check 588 passed / 74 skipped; -m browser 4 passed; with FT_STORE (read-only), file by
+  file: test_viewer_effect 14 passed, test_export 34 passed.

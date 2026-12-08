@@ -337,6 +337,56 @@ def test_viewer_node_labels_do_not_overlap(chromium: None) -> None:
     assert len(full) == 19 and full["lag_52"] == "dim"
 
 
+_SELECTION_JS = """(id) => {
+  const el = state.cy.getElementById(id);
+  el.select();
+  el.emit("tap");
+  const sel = document.getElementById("selection");
+  return [sel.querySelector(".plain").textContent, sel.querySelector("details.raw").open,
+          sel.querySelector("details.raw").textContent];
+}"""
+
+
+@pytest.mark.browser
+def test_viewer_selection_plain_then_raw(chromium: None) -> None:
+    """Selected node panel: a plain sentence by default (ratio, cycle, kind, magnitude from the
+    JSON, never the raw effect share), raw fields collapsed, with the effect definition."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from forecasttrail.viewer_shots import serve_viewer  # noqa: PLC0415
+
+    shots = get_config().viewer.shots
+    doc = json.loads((get_config().paths.viewer_data / "paths.json").read_text(encoding="utf-8"))
+    path = next(p for p in doc["paths"] if p["sku"] == shots.sku)
+    ev = path["evidence"][0]
+    node = next(n["data"] for n in path["elements"]["nodes"] if n["data"]["kind"] == "Change")
+    others = [n["data"]["id"] for n in path["elements"]["nodes"]
+              if n["data"]["kind"] in ("Forecast", "Driver", "Override", "Planner")]  # fmt: skip
+    with serve_viewer(get_config().paths.viewer_data) as url, sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.goto(url)
+        page.wait_for_function("() => state.cy && state.cy.nodes().length > 0")
+        page.select_option("#sku", shots.sku)
+        page.check("#show-all")
+        plain, is_open, raw = page.evaluate(_SELECTION_JS, f"Change:{ev['change']}")
+        rest = [page.evaluate(_SELECTION_JS, i) for i in others]
+        browser.close()
+    week = ev["effect_cycle"].split("-")[-1]
+    pct = round(node["magnitude"] * 100)
+    kind = ev["kind"].replace("_", " ")
+    assert plain.startswith(
+        f"Effect: {TIMES}{ev['ratio']:.2f} on the {week} forecast (simulated {kind}, +{pct}%)"
+    )
+    for raw_number in (str(ev["effect"]), f"{ev['effect']:.2f}", f"{round(ev['effect'] * 100)}%"):
+        assert raw_number not in plain
+    assert not is_open
+    assert "effect = (value \u2212 value without the change) \u00f7 value" in raw
+    assert str(ev["effect"]) in raw
+    for plain_text, open_, raw_text in rest:
+        assert plain_text.strip() and not open_ and "id" in raw_text
+
+
 @pytest.mark.browser
 def test_viewer_shots_write_files(
     chromium: None, fixture_graph: relate.Connection, tmp_path: Path

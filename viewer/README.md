@@ -36,5 +36,12 @@ Explained change view (`explainSubgraph` / `pathElements` in app.js, from the JS
   decimal with a verdict by sign (positive: override helped, negative: hurt, 0: no effect;
   `FVA_VERDICT`), forecasts in words ("forecast made in W37 for W40"); helpers `fmtFactor`,
   `fmtFva`, `plainForecast`, `plainDriver`.
+- Logged-changes table (grouped by change, readers first, as exported): plain kind and week, each
+  "reached via" driver with its factor (×1.14) and whether it reads the changed weeks.
+- Selected element panel: a plain sentence by default (e.g. a change: "Effect: ×1.37 on the W37
+  forecast (simulated data revision, +52%)", ratio/effect_cycle/kind/magnitude from the JSON;
+  forecasts, drivers, overrides, planners, sources and edges have their own), and the raw fields
+  in a collapsed "Raw fields" section. There `effect` carries its definition, "effect = (value −
+  value without the change) ÷ value", so 0.27 is not read as +27% (`plainSummary`, `rawTable`).
 - Browser test `test_viewer_node_labels_do_not_overlap` checks the label boxes pairwise in both
   views; `make viewer-gif` refuses to write on an overlap.
