@@ -2,7 +2,7 @@
 eval/report.md or from the committed viewer JSON (effect ratios to 2 decimals, FVA to 1 decimal),
 never typed by hand.
 
-Spoken roundings ("37 percent", "15 units", "0.89", "82.7") are allowed only through the explicit
+Spoken roundings ("15 units", "48 tries", "96.5 percent", "82.7") are allowed only through the explicit
 mapping in `rounded_sources`, each derived from its source; any other number still fails."""
 
 from __future__ import annotations
@@ -17,7 +17,8 @@ from forecasttrail.config import ROOT
 
 NUMBER = re.compile(r"(?<![\w.])-?\d+\.\d+(?![\w.])")
 WITH_CI = re.compile(r"-?\d+\.\d+ \[-?\d+\.\d+, -?\d+\.\d+\]")
-SPOKEN = re.compile(r"(?<![\w.])\d+ (?:percent|units)\b")
+SPOKEN = re.compile(r"(?<![\w.])\d+ (?:percent|units|tries)\b")
+DECIMAL_SPOKEN = re.compile(r"(?<![\w.])\d+\.\d+ percent\b")
 MINUS = chr(0x2212)  # typographic minus in prose
 DOCS = ["docs/video-script.md", "docs/devpost.md", "docs/technical-report.md"]
 # quoted third-party sentences (with their own percentages) are not our numbers
@@ -66,16 +67,23 @@ def rounded_sources() -> dict[str, str]:
         for n in demo["elements"]["nodes"]
         if n["data"].get("kind") == "Forecast" and n["data"].get("target_week") == DEMO_WEEK
     }
-    decoy = re.search(
-        r"^\| decoy_data_revision \| all \| \d+ \| \d+ \| (\d\.\d+) ", _report(), re.M
+    booster = re.search(r"^\| planner \| christmas_booster \| (\d+) \|", _report(), re.M)
+    assert booster, "christmas_booster FVA row missing from eval/report.md"
+    found = re.search(
+        r"^\| data_revision \| \\\|effect\\\| > 0\.05 \| \d+ \| \d+ \| (\d\.\d+) ",
+        _report(),
+        re.M,
     )
-    assert decoy, "decoy_data_revision row missing from eval/report.md"
+    assert found, "E3a data_revision |effect| > 0.05 row missing from eval/report.md"
+    hit = float(found.group(1)) * 100
     return {
-        f"{round((moved['ratio'] - 1) * 100)} percent": f"{DEMO_SKU} MOVED ratio, viewer JSON",
+        f"{moved['ratio']:.2f}": f"{DEMO_SKU} MOVED ratio (times / x), viewer JSON",
         f"{round(abs(override['fva']))} units": f"{DEMO_SKU} christmas override |FVA|, viewer JSON",
+        f"{booster.group(1)} tries": "christmas_booster n, FVA table, report",
+        f"{hit:.1f}": "E3a data_revision |effect| > 0.05 top-1 x 100, report",
+        f"{round(hit, 1):.1f} percent": "the same top-1 x 100, spoken",
         f"{forecasts[DEMO_C1]:.1f}": f"{DEMO_SKU} {DEMO_WEEK} forecast, cycle {DEMO_C1}",
         f"{forecasts[DEMO_C2]:.1f}": f"{DEMO_SKU} {DEMO_WEEK} forecast, cycle {DEMO_C2}",
-        f"{float(decoy.group(1)):.2f}": "decoy_data_revision false attribution top-1, report",
     }
 
 
@@ -86,6 +94,7 @@ def unsourced(text: str) -> list[str]:
     allowed = report_tokens | viewer_numbers() | set(rounded_sources())
     bad = {n for n in NUMBER.findall(text) if n not in allowed and n.lstrip("-") not in allowed}
     bad |= {s for s in SPOKEN.findall(text) if s not in rounded_sources()}
+    bad |= {s for s in DECIMAL_SPOKEN.findall(text) if s not in rounded_sources()}
     return sorted(bad)
 
 
@@ -100,17 +109,39 @@ def test_submission_numbers_have_a_source(doc: str) -> None:
 
 
 def test_rounding_map_is_the_expected_one() -> None:
-    assert set(rounded_sources()) == {"37 percent", "15 units", "82.7", "160.2", "0.89"}
+    assert set(rounded_sources()) == {
+        "1.37",
+        "15 units",
+        "48 tries",
+        "96.5",
+        "96.5 percent",
+        "82.7",
+        "160.2",
+    }
 
 
 def test_unknown_numbers_still_fail() -> None:
-    assert unsourced("cost 16 units, 38 percent, 82.8 and 0.88") == [
+    assert unsourced("cost 16 units, 38 percent, 82.8 and 0.88, 47 tries, 96.4 percent") == [
         "0.88",
         "16 units",
         "38 percent",
+        "47 tries",
         "82.8",
+        "96.4",
+        "96.4 percent",
     ]
-    assert unsourced("cost 15 units, 37 percent, 82.7, 160.2, 0.89, x1.37, 0.965") == []
+    ok = "cost 15 units, 48 tries, 96.5 percent, 96.5%, 82.7, 160.2, x1.37, times 1.37, 0.965"
+    assert unsourced(ok) == []
+
+
+def test_under_a_minute_matches_the_measured_first_result() -> None:
+    """The video's "under a minute" stands on the README badge's measured clean-clone time."""
+    video = (ROOT / "docs" / "video-script.md").read_text(encoding="utf-8")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    m = re.search(r"badge/first%20result-(\d+)%20s-", readme)
+    assert m, "first-result badge missing from README"
+    assert "under a minute" in video
+    assert int(m.group(1)) < 60
 
 
 def test_viewer_numbers_include_the_demo_path() -> None:
