@@ -353,11 +353,12 @@ main after merge, entry in `docs/progress.md`, commit.
   - The tools work with any MCP client, not only Claude.
   - Safety line: `run_cypher` is read-only (read-only connection, write clauses rejected, row cap
     and timeout), proven by tests for CREATE, MERGE, SET, DELETE and DETACH DELETE.
-- **Before the repo goes public (owner, 2026-12-07):** untrack `CLAUDE.md` and `.claude/`
-  (`git rm --cached`, add both to `.gitignore`, keep them locally) and replace their role in the
-  docs with neutral wording.
 - **Stretch after WP7b:** split-conformal scaling of p10/p90 fitted on validation launches only,
   coverage reported on test launches.
+- **WP9 checklist, LAST step before the repo goes public (owner, 2026-12-07; timing 2026-12-08):**
+  only after the last builder and worktree are done (worktrees need them tracked): untrack
+  `CLAUDE.md` and `.claude/` (`git rm --cached`, add both to `.gitignore`, keep them locally),
+  untrack only, history kept as it is; replace their role in the docs with neutral wording.
 - **Proving test:** fresh-clone run timed; a script that checks every number in the README Results section appears in
   `eval/report.md`.
 
