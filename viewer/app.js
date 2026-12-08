@@ -6,12 +6,44 @@ const COLORS = {
   Forecast: "#3b6fd8", Driver: "#7a4fc4", Source: "#2c9a6b", Change: "#d8782b",
   Override: "#c43c5c", Planner: "#8c5a2b", Product: "#5b6770",
 };
+const PATH_COLOR = "#e0681a"; // edges of the explanation path
+
+// Side-panel wording. FVA = |model - actual| - |final - actual| (units, from the JSON), rounded
+// to 1 decimal: positive means the override helped, negative that it hurt, 0 that it had no effect.
+const FVA_VERDICT = { helped: "override helped", hurt: "override hurt", none: "override had no effect" };
+const MINUS = "−";
+const PLAIN_DRIVER = { OTHER: "other drivers (combined)" };
+
+const fmtFactor = (f) => (f == null ? "" : `×${Number(f).toFixed(2)}`);
+const plainDriver = (name) => PLAIN_DRIVER[name] || name;
+const plainWeek = (w) => String(w).replace(/^\d{4}-/, "");
+
+function fmtFva(fva) {
+  const v = Math.round(Number(fva) * 10) / 10;
+  const verdict = v > 0 ? FVA_VERDICT.helped : v < 0 ? FVA_VERDICT.hurt : FVA_VERDICT.none;
+  const num = v < 0 ? `${MINUS}${(-v).toFixed(1)}` : `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+  return `${num} units: ${verdict}`;
+}
+
+// "22139:2011-W37:2011-W40" (or "Forecast:22139:...") -> "forecast made in W37 for W40"
+function plainForecast(key) {
+  const [cycle, target] = String(key).split(":").slice(-2);
+  return `forecast made in ${plainWeek(cycle)} for ${plainWeek(target)}`;
+}
+
+function edgeLabel(e) {
+  if (e.data("rel") === "MOVED") return `MOVED ×${Number(e.data("ratio")).toFixed(2)}`;
+  return e.data("other_cycle") ? "ADJUSTS (other cycle)" : e.data("rel");
+}
 
 const STYLE = [
   { selector: "node", style: {
       "background-color": (n) => COLORS[n.data("kind")] || "#999",
-      label: "data(name)", "font-size": 10, "text-wrap": "wrap", "text-max-width": 140,
-      "text-valign": "bottom", "text-margin-y": 4, width: 22, height: 22 } },
+      label: (n) => (n.data("kind") === "Driver" ? plainDriver(n.data("name")) : n.data("name")),
+      "font-size": 11, "text-wrap": "wrap", "text-max-width": 80,
+      "text-valign": "bottom", "text-margin-y": 4, width: 22, height: 22,
+      "text-background-color": "#fafbfc", "text-background-opacity": 0.85,
+      "text-background-padding": 1 } },
   { selector: "node[?simulated]", style: { "border-width": 3, "border-style": "dashed",
       "border-color": "#8a4b00" } },
   { selector: "node[?explained]", style: { width: 30, height: 30, "border-width": 3,
@@ -19,17 +51,23 @@ const STYLE = [
   { selector: "edge", style: {
       width: 1.5, "line-color": "#aab", "target-arrow-color": "#aab",
       "target-arrow-shape": "triangle", "curve-style": "bezier",
-      label: "data(rel)", "font-size": 8, color: "#667", "text-rotation": "autorotate" } },
-  { selector: "edge[?other_cycle]", style: { "line-style": "dotted", label: "ADJUSTS (other cycle)" } },
+      "font-size": 10, color: "#223", "text-rotation": "autorotate",
+      "text-background-color": "#fafbfc", "text-background-opacity": 0.9 } },
+  { selector: "edge[?other_cycle]", style: { "line-style": "dotted" } },
   { selector: "edge[rel = 'REVISES']", style: { width: 3, "line-color": "#3b6fd8",
       "target-arrow-color": "#3b6fd8" } },
-  { selector: "edge[rel = 'MOVED']", style: { width: 3, "line-color": "#d8782b",
-      "target-arrow-color": "#d8782b",
-      label: (e) => `MOVED ×${Number(e.data("ratio")).toFixed(2)}` } },
-  { selector: ":selected", style: { "overlay-opacity": 0.15, "overlay-color": "#000" } },
+  // the explanation path: thick, coloured, on top; everything else dimmed
+  { selector: "edge.path", style: { width: 4, "line-color": PATH_COLOR,
+      "target-arrow-color": PATH_COLOR, "z-index": 10 } },
+  { selector: ".dim", style: { opacity: 0.3 } },
+  { selector: ".side", style: { opacity: 0.45 } },
+  { selector: "edge.side", style: { "line-style": "dashed" } },
+  // edge labels only on hover or selection
+  { selector: "edge.hover, edge:selected", style: { label: edgeLabel, opacity: 1, "z-index": 20 } },
+  { selector: ":selected", style: { "overlay-opacity": 0.15, "overlay-color": "#000", opacity: 1 } },
 ];
 
-const state = { data: {}, view: "path", cy: null };
+const state = { data: {}, view: "path", cy: null, showAll: false };
 
 async function loadJson(name) {
   const res = await fetch(`data/${name}`);
@@ -48,14 +86,125 @@ function propsTable(obj, skip = []) {
   return `<table>${rows.join("")}</table>`;
 }
 
-function draw(elements) {
+// The explanation subgraph of a path, from the JSON only (no guessing):
+// - keep: the compared forecasts (explained: true), the explanation's drivers and their
+//   COMPUTED_FROM sources, the Change nodes and their IN_SOURCE sources, and each override with
+//   its planner and the forecast it ADJUSTS;
+// - path: Change -IN_SOURCE-> Source <-COMPUTED_FROM- Driver (explanation rows naming a change)
+//   <-DRIVEN_BY- compared forecast, the MOVED edge and the REVISES edge between the compared pair;
+// - side: the overrides' branch (override, planner, adjusted forecast unless it is compared).
+function explainSubgraph(p) {
+  const nodes = p.elements.nodes.map((n) => n.data);
+  const edges = p.elements.edges.map((e) => e.data);
+  const ids = new Set(nodes.map((n) => n.id));
+  const compared = new Set(nodes.filter((n) => n.kind === "Forecast" && n.explained).map((n) => n.id));
+  const drivers = new Set(p.explanation.map((r) => `Driver:${r.driver}`).filter((id) => ids.has(id)));
+  const changed = new Set(p.explanation.filter((r) => r.changes.length).map((r) => `Driver:${r.driver}`));
+  const changes = new Set(nodes.filter((n) => n.kind === "Change").map((n) => n.id));
+  const side = new Set();
+  edges.filter((e) => e.rel === "ADJUSTS").forEach((e) => { side.add(e.source); side.add(e.target); });
+  edges.filter((e) => e.rel === "MADE" && side.has(e.target)).forEach((e) => side.add(e.source));
+  compared.forEach((id) => side.delete(id));
+  const pathSources = new Set(edges.filter((e) => e.rel === "IN_SOURCE" && changes.has(e.source)).map((e) => e.target));
+  const sources = new Set([...pathSources,
+    ...edges.filter((e) => e.rel === "COMPUTED_FROM" && drivers.has(e.source)).map((e) => e.target)]);
+  const keep = new Set([...compared, ...drivers, ...sources, ...changes, ...side]);
+  const onPath = (e) =>
+    (e.rel === "IN_SOURCE" && changes.has(e.source)) || (e.rel === "MOVED" && changes.has(e.source)) ||
+    (e.rel === "COMPUTED_FROM" && changed.has(e.source) && pathSources.has(e.target)) ||
+    (e.rel === "DRIVEN_BY" && compared.has(e.source) && changed.has(e.target)) ||
+    (e.rel === "REVISES" && compared.has(e.source) && compared.has(e.target));
+  const path = new Set([...changes, ...compared]);
+  edges.filter(onPath).forEach((e) => { path.add(e.id); path.add(e.source); path.add(e.target); });
+  const keepEdge = (e) => keep.has(e.source) && keep.has(e.target) &&
+    (e.rel !== "DRIVEN_BY" || compared.has(e.source));
+  return { keep, path, side, keepEdge };
+}
+
+// Elements of the path view: the explanation subgraph (or everything with showAll), each tagged
+// path / side / dim for the styles above.
+function pathElements(p, showAll) {
+  const sub = explainSubgraph(p);
+  const cls = (id) => (sub.path.has(id) ? "path" : sub.side.has(id) ? "side" : "dim");
+  const nodes = p.elements.nodes.filter((n) => showAll || sub.keep.has(n.data.id));
+  const edges = p.elements.edges.filter((e) => showAll || sub.keepEdge(e.data));
+  return {
+    nodes: nodes.map((n) => ({ ...n, classes: cls(n.data.id) })),
+    edges: edges.map((e) => ({ ...e, classes: cls(e.data.id) })),
+  };
+}
+
+const LABEL_GAP = 8; // model px between two node label boxes after spreading
+const COLUMN = { Change: 0, Planner: 0, Source: 1, Driver: 2, Override: 2, Forecast: 3, Product: 4 };
+const COLUMN_GAP = 170; // model px between layer columns
+const RANK = { path: 0, dim: 1, side: 2 }; // order inside a column: path on top, side branch last
+
+const box = (n) => n.boundingBox({ includeLabels: true });
+const move = (n, dx, dy) => n.position({ x: n.position("x") + dx, y: n.position("y") + dy });
+
+// Push the nodes of one group apart along `axis` until their node + label boxes clear, then
+// centre the group on `centre` (default: where it was). Overlap-free by construction.
+function spread(group, axis, centre) {
+  const [lo, hi] = axis === "x" ? ["x1", "x2"] : ["y1", "y2"];
+  const shift = (ns, d) => ns.forEach((n) => move(n, axis === "x" ? d : 0, axis === "x" ? 0 : d));
+  group.sort((a, b) => a.position(axis) - b.position(axis));
+  const mid = () => (box(group[0])[lo] + box(group[group.length - 1])[hi]) / 2;
+  const before = centre ?? mid();
+  for (let i = 1; i < group.length; i++) {
+    const d = box(group[i - 1])[hi] + LABEL_GAP - box(group[i])[lo];
+    if (d > 0) shift(group.slice(i), d);
+  }
+  shift(group, before - mid());
+}
+
+function groupBy(nodes, key) {
+  const groups = new Map();
+  nodes.forEach((n) => {
+    const k = key(n);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(n);
+  });
+  return groups;
+}
+
+// Path view: layered left to right, Change -> Source -> Driver -> Forecast (preset positions),
+// each column stacked without label overlap and centred on the same line.
+function layoutLayers(cy) {
+  const byColumn = groupBy(cy.nodes().toArray(), (n) => COLUMN[n.data("kind")] ?? 4);
+  for (const [col, ns] of byColumn) {
+    ns.sort((a, b) => RANK[a.classes()[0]] - RANK[b.classes()[0]] ||
+      String(a.data("name")).localeCompare(String(b.data("name"))));
+    ns.forEach((n, i) => n.position({ x: col * COLUMN_GAP, y: i }));
+    spread(ns, "y", 0);
+  }
+}
+
+// Other views (breadthfirst): spaces nodes by node size, not label size, so wrapped labels of one
+// rank collide. Spread each rank sideways, then push lower ranks below the ones above.
+function spreadRanks(cy) {
+  const ranks = groupBy(cy.nodes().toArray(), (n) => Math.round(n.position("y")));
+  const ys = [...ranks.keys()].sort((a, b) => a - b);
+  ys.forEach((y) => spread(ranks.get(y), "x"));
+  for (let i = 1; i < ys.length; i++) {
+    const above = Math.max(...ys.slice(0, i).flatMap((y) => ranks.get(y).map((n) => box(n).y2)));
+    const dy = above + LABEL_GAP - Math.min(...ranks.get(ys[i]).map((n) => box(n).y1));
+    if (dy > 0) ys.slice(i).forEach((y) => ranks.get(y).forEach((n) => move(n, 0, dy)));
+  }
+}
+
+function draw(elements, layered = false) {
   if (state.cy) state.cy.destroy();
   state.cy = cytoscape({
     container: document.getElementById("cy"),
     elements,
     style: STYLE,
-    layout: { name: "breadthfirst", directed: true, spacingFactor: 1.1, padding: 20 },
+    layout: layered ? { name: "preset" }
+      : { name: "breadthfirst", directed: true, spacingFactor: 1.1, padding: 20 },
   });
+  (layered ? layoutLayers : spreadRanks)(state.cy);
+  state.cy.fit(undefined, 20);
+  state.cy.on("mouseover", "edge", (evt) => evt.target.addClass("hover"));
+  state.cy.on("mouseout", "edge", (evt) => evt.target.removeClass("hover"));
   state.cy.on("tap", "node, edge", (evt) => {
     const d = evt.target.data();
     const tag = d.simulated ? ' <span class="tag-sim">SIMULATED</span>' : "";
@@ -80,10 +229,10 @@ function effectText(e) {
 
 function showPath(sku) {
   const p = state.data.paths.paths.find((x) => x.sku === sku) || state.data.paths.paths[0];
-  draw(p.elements);
+  draw(pathElements(p, state.showAll), true);
   const expl = p.explanation.length
     ? `<table><tr><th>driver</th><th>factor</th><th>source</th></tr>${p.explanation
-        .map((r) => `<tr><td>${esc(r.driver)}</td><td>${esc(r.factor)}</td><td>${esc(r.source ?? "")}</td></tr>`)
+        .map((r) => `<tr><td>${esc(plainDriver(r.driver))}</td><td>${esc(fmtFactor(r.factor))}</td><td>${esc(r.source ?? "")}</td></tr>`)
         .join("")}</table>`
     : "<p class=\"hint\">explain/change returned no rows.</p>";
   // ADR-0023: each named change once, its stored counterfactual effect (MOVED), value / value_cf,
@@ -100,17 +249,17 @@ function showPath(sku) {
   // Each override is labeled with its own cycle ("override from cycle 2011-W38") and drawn on its
   // own forecast; one from another cycle is never shown as an override of the displayed forecast.
   const ovr = p.overrides.length
-    ? `<table><tr><th>override</th><th>planner</th><th>applies to</th><th>FVA (units)</th></tr>${p.overrides
+    ? `<table><tr><th>override</th><th>planner</th><th>applies to</th><th>FVA</th></tr>${p.overrides
         .map((o) => `<tr><td>${esc(o.label)} <span class="tag-sim">SIMULATED</span></td>
           <td>${esc(o.planner)}</td>
-          <td>${o.on_displayed_forecast ? "the displayed forecast" : `forecast of cycle ${esc(o.cycle)} (not the displayed forecast)`}</td>
-          <td>${esc(o.fva)}</td></tr>`).join("")}</table>`
+          <td>${o.on_displayed_forecast ? "the forecast shown" : `${esc(plainForecast(o.forecast))} (not the displayed forecast)`}</td>
+          <td>${esc(fmtFva(o.fva))}</td></tr>`).join("")}</table>`
     : '<p class="hint">No planner override on this SKU and week.</p>';
   document.getElementById("summary").innerHTML =
     `<h2>${esc(p.sku)} ${esc(p.description)}</h2>
      <p>Target week <b>${esc(p.week)}</b>; change between cycles <b>${esc(p.c1)}</b> and
-     <b>${esc(p.c2)}</b> (displayed forecast ${esc(p.forecast)}). Actual: ${actual}.</p>
-     <h3>explain/change</h3>${expl}<h3>Logged changes named, with their effect</h3>${evidence}
+     <b>${esc(p.c2)}</b> (shown: ${esc(plainForecast(p.forecast))}). Actual: ${actual}.</p>
+     <h3>Why it changed</h3>${expl}<h3>Logged changes named, with their effect</h3>${evidence}
      <h3>Overrides</h3>${ovr}
      <p class="hint">FVA = |model - actual| - |final - actual|; positive means the override helped.</p>`;
 }
@@ -145,6 +294,7 @@ function setView(view) {
   document.getElementById("details").hidden = !graph;
   document.getElementById("fva-pane").hidden = graph;
   document.getElementById("sku-picker").hidden = !graph;
+  document.getElementById("show-all-picker").hidden = view !== "path";
   const select = document.getElementById("sku");
   const items = view === "cold" ? state.data.cold.examples : state.data.paths.paths;
   select.innerHTML = items.map((x) => `<option value="${esc(x.sku)}">${esc(x.sku)} ${esc(x.description)}</option>`).join("");
@@ -162,6 +312,10 @@ async function main() {
     state.data = { paths, fva, cold };
     document.getElementById("simulated-note").textContent = paths.simulated_note;
     document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+    document.getElementById("show-all").addEventListener("change", (e) => {
+      state.showAll = e.target.checked;
+      showPath(document.getElementById("sku").value);
+    });
     document.getElementById("sku").addEventListener("change", (e) =>
       (state.view === "cold" ? showCold : showPath)(e.target.value));
     setView("path");

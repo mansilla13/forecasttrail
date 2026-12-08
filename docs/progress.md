@@ -587,3 +587,27 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   below a raised eps: flag true, v2 silent.
 - Demo on the committed store: the 22139 revision (W36 -> W37) is listed once, x1.37, reached via
   rolling_4 (reads the changed weeks), sku_age (does not read the changed weeks).
+
+## 8 Dec: viewer GIF fixes (owner request before WP9, rounds 1 and 2)
+
+- Default Explained-change view is the explanation subgraph (compared forecasts, explanation
+  drivers + sources, logged change, override branch dimmed), computed in app.js from fields
+  already in the JSON (`explained`, `explanation[].changes`, element kinds and edges; no export
+  change). Toggle "Show all drivers and cycles" draws the full graph. Layered left-to-right preset
+  layout Change -> Source -> Driver -> Forecast, columns stacked label-overlap-free; path edges
+  thick orange, the rest dimmed; edge labels on hover/select only. Cold start keeps breadthfirst
+  with ranks spread so labels clear.
+- Side panel (outside the Logged-changes table): "Why it changed", factors ×1.33, "other drivers
+  (combined)", FVA "−15.1 units: override hurt" (verdict by sign of the JSON FVA rounded to 1 dp,
+  words in `FVA_VERDICT`), "forecast made in W37 for W40". Helpers fmtFactor / fmtFva /
+  plainForecast / plainDriver are ready for the regrouped evidence table. Long ids in the
+  selection table wrap.
+- Overlap check: pairwise `renderedBoundingBox({includeLabels: true})` of all nodes, default and
+  full view, 1280x760 and 1024x700, on the committed viewer/data path 22139
+  (`test_viewer_node_labels_do_not_overlap`, also asserts the default-view node set and classes);
+  `make viewer-gif` refuses to write on any overlap.
+- GIF: 6 frames 1280 wide, as tall as the longest side panel of any frame (`height` is a minimum;
+  1117 px today), each with a caption bar from `[viewer.shots.captions]`, numbers from the JSON:
+  path, (a) "1. A late order moved this forecast ×1.37", MOVED edge, (b) "2. A simulated planner
+  override cost 15 units", planner, full graph (toggle on). New tests: captions from JSON (fixture
+  and committed data), JS panel formatting in node, overlap + default view in the browser.

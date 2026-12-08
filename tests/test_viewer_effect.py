@@ -24,7 +24,7 @@ from forecasttrail.agent.demo import TIMES
 from forecasttrail.config import ROOT, get_config
 from forecasttrail.explain import ChangeItem, ChangeReach, GroupedChange
 from forecasttrail.graph.viewer_json import _evidence, build_viewer_data, write_viewer_data
-from forecasttrail.viewer_shots import ShotError, page_checks, plan_frames
+from forecasttrail.viewer_shots import OVERLAP_JS, ShotError, captions, page_checks, plan_frames
 
 APP_JS = ROOT / "viewer" / "app.js"
 HAS_NODE = shutil.which("node") is not None
@@ -117,6 +117,34 @@ def _run_effect_text(cases: list[dict[str, Any]]) -> list[str]:
 
 
 @pytest.mark.skipif(not HAS_NODE, reason="node not on PATH")
+def test_app_js_panel_formatting() -> None:
+    """fmtFactor, fmtFva (number from the JSON + verdict by sign) and plainForecast, run in node."""
+    js = APP_JS.read_text(encoding="utf-8")
+    parts = [
+        m.group(0)
+        for pat in (r"^const FVA_VERDICT.*?;$", r"^const MINUS.*?;$", r"^const PLAIN_DRIVER.*?;$",
+                    r"^const fmtFactor.*?;$", r"^const plainDriver.*?;$", r"^const plainWeek.*?;$",
+                    r"^function fmtFva\(.*?^\}", r"^function plainForecast\(.*?^\}")
+        if (m := re.search(pat, js, re.S | re.M))
+    ]  # fmt: skip
+    assert len(parts) == 8
+    calls = (
+        '[fmtFactor(1.3325), fmtFva(-15.1266), fmtFva(3.04), fmtFva(0.04), plainDriver("OTHER"),'
+        ' plainForecast("22139:2011-W37:2011-W40")]'
+    )
+    script = "\n".join([*parts, f"console.log(JSON.stringify({calls}));"])
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == [
+        f"{TIMES}1.33",
+        "\u221215.1 units: override hurt",
+        "+3.0 units: override helped",
+        "0.0 units: override had no effect",
+        "other drivers (combined)",
+        "forecast made in W37 for W40",
+    ]
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="node not on PATH")
 def test_app_js_effect_text_runs() -> None:
     base = {"effect_cycle": "2011-W37", "on_displayed_forecast": True, "joint_with": 0}
     cases = [
@@ -143,8 +171,8 @@ def _shot_path() -> dict[str, Any]:
     shots = get_config().viewer.shots
     return {
         "sku": shots.sku, "week": shots.week, "c1": shots.cycle_from, "c2": shots.cycle_to,
-        "evidence": [{"change": "chg:1", "ratio": 1.37, "on_displayed_forecast": True}],
-        "overrides": [{"id": "ovr:1", "cycle": shots.override_cycle, "planner": "p",
+        "evidence": [{"change": "chg:1", "ratio": 1.3706, "on_displayed_forecast": True}],
+        "overrides": [{"id": "ovr:1", "cycle": shots.override_cycle, "planner": "p", "fva": -15.1266,
                        "label": f"override from cycle {shots.override_cycle}: +20%"}],
     }  # fmt: skip
 
@@ -161,6 +189,36 @@ def test_plan_frames_checks_settings() -> None:
     with pytest.raises(ShotError, match="no logged change"):
         plan_frames({**_shot_path(), "evidence": []}, shots)
     assert page_checks("", _shot_path(), shots)
+
+
+def test_captions_numbers_from_json() -> None:
+    """Shot (a)/(b) captions take the MOVED ratio and -round(FVA) from the JSON, not the template."""
+    shots = get_config().viewer.shots
+    frames, a, b = plan_frames(_shot_path(), shots)
+    text = captions(_shot_path(), shots)
+    assert set(text) == {f.label for f in frames}
+    assert text[frames[a].label] == f"1. A late order moved this forecast {TIMES}1.37"
+    assert text[frames[b].label] == "2. A simulated planner override cost 15 units"
+    other = _shot_path()
+    other["evidence"][0]["ratio"] = 0.8149
+    other["overrides"][0]["fva"] = -3.6
+    text = captions(other, shots)
+    assert text[frames[a].label].endswith(f"{TIMES}0.81")
+    assert text[frames[b].label] == "2. A simulated planner override cost 4 units"
+    bad = shots.model_copy(update={"captions": {"path": "{nope}"}})
+    with pytest.raises(ShotError, match="lacks"):
+        captions(_shot_path(), bad)
+
+
+def test_captions_on_committed_viewer_json() -> None:
+    """The README frames' captions, computed from the committed viewer/data JSON."""
+    shots = get_config().viewer.shots
+    doc = json.loads((get_config().paths.viewer_data / "paths.json").read_text(encoding="utf-8"))
+    path = next(p for p in doc["paths"] if p["sku"] == shots.sku)
+    frames, a, b = plan_frames(path, shots)
+    text = captions(path, shots)
+    assert text[frames[a].label] == f"1. A late order moved this forecast {TIMES}1.37"
+    assert text[frames[b].label] == "2. A simulated planner override cost 15 units"
 
 
 # ---------------------------------------------------------------- browser (headless Chromium)
@@ -230,6 +288,53 @@ def test_viewer_renders_effect_labels(
         assert "SIMULATED" in text
         assert "reached via" in text  # grouped by change: drivers marked by reads flag
         assert "reads the changed weeks" in text or "does not read the changed weeks" in text
+
+
+_DEFAULT_VIEW_JS = """() => state.cy.nodes().map((n) => [n.data("name"), n.classes()[0]])"""
+_SHOW_ALL_JS = """(on) => {
+  const box = document.getElementById("show-all");
+  box.checked = on;
+  box.dispatchEvent(new Event("change"));
+}"""
+
+
+@pytest.mark.browser
+def test_viewer_node_labels_do_not_overlap(chromium: None) -> None:
+    """Default view (explanation subgraph) and full view ("Show all drivers and cycles") of the
+    [viewer.shots] path, rendered from the committed viewer JSON at two sizes: every node + label
+    box is disjoint from every other. The default view holds exactly the explanation subgraph."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415
+
+    from forecasttrail.viewer_shots import serve_viewer  # noqa: PLC0415
+
+    shots = get_config().viewer.shots
+    hits, views = {}, {}
+    with serve_viewer(get_config().paths.viewer_data) as url, sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for width, height in ((shots.width, shots.height), (1024, 700)):
+            page = browser.new_page(viewport={"width": width, "height": height})
+            page.goto(url)
+            page.wait_for_function("() => state.cy && state.cy.nodes().length > 0")
+            page.select_option("#sku", shots.sku)
+            page.wait_for_function(
+                "(sku) => document.querySelector('#summary h2').textContent.startsWith(sku)",
+                arg=shots.sku,
+            )
+            for on in (False, True):
+                page.evaluate(_SHOW_ALL_JS, on)
+                hits[width, on] = page.evaluate(OVERLAP_JS)
+                views[width, on] = dict(page.evaluate(_DEFAULT_VIEW_JS))
+        browser.close()
+    assert all(v == [] for v in hits.values()), hits
+    default = views[shots.width, False]
+    assert {k for k, c in default.items() if c == "path"} == {
+        "data_revision (2011-W37)", "sales_history", "rolling_4", "sku_age",
+        "2011-W36: 82.7", "2011-W37: 160.2",
+    }  # fmt: skip
+    assert default["christmas_booster"] == "side" and default["OTHER"] == "dim"
+    assert "22139 RETROSPOT TEA SET CERAMIC 11 PC" not in default and "lag_52" not in default
+    full = views[shots.width, True]
+    assert len(full) == 19 and full["lag_52"] == "dim"
 
 
 @pytest.mark.browser

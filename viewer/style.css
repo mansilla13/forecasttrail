@@ -6,7 +6,8 @@ h1 { margin: 0; font-size: 22px; }
 nav { padding: 6px 20px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid #dde; }
 nav button { padding: 6px 12px; border: 1px solid #bbc; background: #fff; border-radius: 4px; cursor: pointer; }
 nav button.active { background: #1d2330; color: #fff; }
-#sku-picker { margin-left: auto; }
+#show-all-picker { margin-left: auto; font-size: 14px; }
+#sku-picker { margin-left: 12px; }
 main { display: flex; height: calc(100vh - 130px); }
 #graph-pane { flex: 1; position: relative; }
 #cy { position: absolute; inset: 0; }
@@ -16,6 +17,7 @@ main { display: flex; height: calc(100vh - 130px); }
 #details { width: 360px; overflow: auto; padding: 10px 14px; border-left: 1px solid #dde; font-size: 13px; }
 #details table { border-collapse: collapse; width: 100%; }
 #details td, #details th { border-bottom: 1px solid #eee; padding: 2px 4px; text-align: left; vertical-align: top; }
+#selection td { overflow-wrap: anywhere; } /* long ids wrap instead of widening the panel */
 #fva-pane { flex: 1; padding: 16px 20px; overflow: auto; }
 #fva { border-collapse: collapse; font-size: 14px; }
 #fva th, #fva td { border-bottom: 1px solid #ddd; padding: 4px 10px; text-align: right; }
@@ -23,3 +25,4 @@ main { display: flex; height: calc(100vh - 130px); }
 .hint { color: #777; }
 .tag-sim { color: #8a4b00; font-weight: 600; }
 #error { color: #b00020; padding: 0 20px; }
+#show-all-picker[hidden] + #sku-picker { margin-left: auto; }

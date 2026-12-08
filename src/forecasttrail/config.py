@@ -274,12 +274,14 @@ class ViewerShotsCfg(BaseModel):
     cycle_to: str
     override_cycle: str  # cycle of the (simulated) override shown in shot (b)
     width: int = Field(ge=320)
-    height: int = Field(ge=240)
+    height: int = Field(ge=240)  # minimum; grown so the side panel fits
     frame_delay_ms: int = Field(ge=100)
     redraw_wait_ms: int = Field(ge=0)  # Cytoscape redraws on the next animation frame
     gif_colors: int = Field(ge=2, le=256)  # GIF palette size
     out_dir: Path  # relative to the repo root
     name: str  # file stem: <name>.gif, <name>_a.png, <name>_b.png
+    caption_height: int = Field(ge=10)  # px of the caption bar on top of each frame
+    captions: dict[str, str]  # frame label -> caption template (fields from the viewer JSON)
 
 
 class ViewerCfg(BaseModel):

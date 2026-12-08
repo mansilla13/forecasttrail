@@ -7,11 +7,16 @@ settings [viewer.shots] out_dir:
 - <name>_a.png: shot (a), the explained change cycle_from -> cycle_to with the logged change
   selected and its counterfactual effect (MOVED) in the summary;
 - <name>_b.png: shot (b), the simulated override of override_cycle selected, labeled with its cycle;
-- <name>.gif: the explanation path frame by frame (path, change, MOVED edge, override, planner),
-  with the side panel scrolled to the selected element's properties where useful.
+- <name>.gif: the explanation path frame by frame (path, change, MOVED edge, override, planner,
+  then the full graph with "Show all drivers and cycles" on).
 
-Before saving, the page text is checked against the settings (SKU, week, cycles, "this forecast"
-effect label, SIMULATED tags); a mismatch raises ShotError and writes nothing.
+Each frame carries a one-line caption (templates in [viewer.shots.captions], numbers filled from
+the viewer JSON) in a bar injected above the page; it is not part of the viewer UI. The viewport is
+`width` x at least `height`, grown so the side panel of every frame fits without scrolling.
+
+Before saving, the page text is checked against the settings and the JSON (SKU, week, cycles,
+"this forecast" effect and its ratio, SIMULATED tags) and the node labels of the graph are checked
+for overlaps; a problem raises ShotError and writes nothing.
 
     uv run python -m forecasttrail.viewer_shots [--data DIR] [--out DIR]
 """
@@ -81,14 +86,12 @@ class Frame:
     node: str | None = None  # node id
     edge: tuple[str, str] | None = None  # (rel, source node id)
     details: bool = False  # scroll the side panel to the selection's properties
+    show_all: bool = False  # "Show all drivers and cycles" on (default: the explanation subgraph)
 
 
-def plan_frames(path: dict[str, Any], shots: ViewerShotsCfg) -> tuple[list[Frame], int, int]:
-    """Frames for the configured path, and the indexes of shot (a) and shot (b).
-
-    Checks the JSON first: the path exists for sku/week/cycles, it names a logged change booked in
-    cycle_to with a MOVED effect, and it carries an override from override_cycle.
-    """
+def _picked(path: dict[str, Any], shots: ViewerShotsCfg) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The logged change with a MOVED effect on the displayed forecast, and the override of
+    override_cycle, after checking the path is the configured sku/week/cycles."""
     got = (path["week"], path["c1"], path["c2"])
     want = (shots.week, shots.cycle_from, shots.cycle_to)
     if got != want:
@@ -101,21 +104,56 @@ def plan_frames(path: dict[str, Any], shots: ViewerShotsCfg) -> tuple[list[Frame
     moved = [e for e in path["evidence"] if e["ratio"] is not None and e["on_displayed_forecast"]]
     if not moved:
         raise ShotError(f"{shots.sku}: no logged change with an effect on the displayed forecast")
-    change = f"Change:{moved[0]['change']}"
     ovr = [o for o in path["overrides"] if o["cycle"] == shots.override_cycle]
     if not ovr:
         raise ShotError(f"{shots.sku}: no override from cycle {shots.override_cycle}")
-    override = f"Override:{ovr[0]['id']}"
-    planner = f"Planner:{ovr[0]['planner']}"
+    return moved[0], ovr[0]
+
+
+def plan_frames(path: dict[str, Any], shots: ViewerShotsCfg) -> tuple[list[Frame], int, int]:
+    """Frames for the configured path, and the indexes of shot (a) and shot (b).
+
+    Checks the JSON first: the path exists for sku/week/cycles, it names a logged change booked in
+    cycle_to with a MOVED effect, and it carries an override from override_cycle.
+    """
+    moved, ovr = _picked(path, shots)
+    change = f"Change:{moved['change']}"
+    override = f"Override:{ovr['id']}"
+    planner = f"Planner:{ovr['planner']}"
     frames = [
         Frame("path"),
         Frame("change", node=change),
         Frame("moved", edge=("MOVED", change), details=True),
         Frame("override", node=override),
-        Frame("override", node=override, details=True),
         Frame("planner", node=planner, details=True),
+        Frame("all", show_all=True),
     ]
     return frames, 1, 3
+
+
+def ratio_text(ratio: float) -> str:
+    """A MOVED effect as the viewer and the demo show it: x1.37."""
+    return f"{TIMES}{ratio:.2f}"
+
+
+def captions(path: dict[str, Any], shots: ViewerShotsCfg) -> dict[str, str]:
+    """Frame label -> caption, from the [viewer.shots.captions] templates; every number comes from
+    the path's JSON (MOVED ratio of the logged change, FVA of the configured override)."""
+    moved, ovr = _picked(path, shots)
+    fields = {
+        "sku": path["sku"], "description": path.get("description", ""), "week": path["week"],
+        "cycle_from": path["c1"], "cycle_to": path["c2"], "override_cycle": ovr["cycle"],
+        "planner": ovr["planner"], "ratio": ratio_text(moved["ratio"]),
+        "cost": -round(ovr["fva"]), "fva": round(ovr["fva"]),
+    }  # fmt: skip
+    frames, _, _ = plan_frames(path, shots)
+    missing = sorted({f.label for f in frames} - shots.captions.keys())
+    if missing:
+        raise ShotError(f"[viewer.shots.captions] lacks {missing}")
+    try:
+        return {f.label: shots.captions[f.label].format(**fields) for f in frames}
+    except KeyError as err:
+        raise ShotError(f"[viewer.shots.captions]: unknown field {err}") from err
 
 
 _SELECT_JS = """([node, rel, source, details]) => {
@@ -135,18 +173,118 @@ _SELECT_JS = """([node, rel, source, details]) => {
 }"""
 
 
+# Caption bar above the page; `main` is resized so header + caption + main fill the viewport.
+_CAPTION_JS = """([text, height]) => {
+  let bar = document.getElementById("shot-caption");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "shot-caption";
+    bar.style.cssText = "font:600 17px system-ui,sans-serif;background:#1d2330;color:#fff;" +
+      `height:${height}px;line-height:${height}px;padding:0 20px;white-space:nowrap;` +
+      "overflow:hidden;text-overflow:ellipsis";  // font first: the shorthand resets line-height
+    document.body.prepend(bar);
+    const main = document.querySelector("main");
+    main.style.height = `calc(100vh - ${main.getBoundingClientRect().top}px)`;
+  }
+  bar.textContent = text;
+}"""
+
+# Viewport height at which the side panel shows its whole content (no scrolling).
+_PANEL_JS = """() => {
+  const d = document.getElementById("details");
+  return Math.ceil(d.getBoundingClientRect().top + d.scrollHeight + 16);
+}"""
+
+# Pairs of graph nodes whose boxes (node + label, rendered) intersect.
+OVERLAP_JS = """() => {
+  const nodes = state.cy.nodes().toArray();
+  const boxes = nodes.map((n) => n.renderedBoundingBox({ includeLabels: true }));
+  const hits = [];
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    if (a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2)
+      hits.push([nodes[i].data("name"), nodes[j].data("name")]);
+  }
+  return hits;
+}"""
+
+
 def page_checks(summary: str, path: dict[str, Any], shots: ViewerShotsCfg) -> list[str]:
     """Problems with the rendered summary text (empty = shot (a) and (b) content is on screen)."""
+    moved, ovr = _picked(path, shots)
+    week, ovr_week = shots.week.split("-")[-1], shots.override_cycle.split("-")[-1]
     need = [
         f"Target week {shots.week}",
         f"between cycles {shots.cycle_from} and",
         shots.cycle_to,
-        f"moved this forecast {TIMES}",
+        f"moved this forecast {ratio_text(moved['ratio'])}",
         "SIMULATED",
-        f"forecast of cycle {shots.override_cycle} (not the displayed forecast)",
+        "Why it changed",
+        f"forecast made in {ovr_week} for {week} (not the displayed forecast)",
+        f"{abs(round(ovr['fva'], 1)):.1f} units: override",
     ]
     need += [o["label"] for o in path["overrides"] if o["cycle"] == shots.override_cycle]
     return [f"summary lacks {s!r}" for s in need if s not in summary]
+
+
+_SIMULATED_FRAMES = ("change", "override", "planner")
+
+# Set the viewer's "Show all drivers and cycles" toggle (redraws only when it changes).
+_SHOW_ALL_JS = """(on) => {
+  const box = document.getElementById("show-all");
+  if (box.checked !== on) { box.checked = on; box.dispatchEvent(new Event("change")); }
+}"""
+
+
+def _select(page: Any, f: Frame) -> None:
+    page.evaluate(_SHOW_ALL_JS, f.show_all)
+    args = [f.node, *(f.edge or (None, None)), f.details]
+    if not page.evaluate(_SELECT_JS, args):
+        raise ShotError(f"frame {f.label}: element not found once in the graph")
+
+
+def _shoot(
+    page: Any, url: str, path: dict[str, Any], shots: ViewerShotsCfg, tmp: Path
+) -> list[Path]:
+    """Load the viewer, check it, size the viewport to the side panel, screenshot every frame."""
+    frames, _, _ = plan_frames(path, shots)
+    texts = captions(path, shots)
+    page.goto(url)
+    page.wait_for_function("() => state.cy && state.cy.nodes().length > 0")
+    page.select_option("#sku", shots.sku)
+    page.wait_for_function(
+        "(sku) => document.querySelector('#summary h2')?.textContent.startsWith(sku)",
+        arg=shots.sku,
+    )
+    if page.is_visible("#error"):
+        raise ShotError(f"viewer error: {page.inner_text('#error')}")
+    problems = page_checks(page.inner_text("#summary"), path, shots)
+    if problems:
+        raise ShotError("; ".join(problems))
+    page.evaluate(_CAPTION_JS, [texts[frames[0].label], shots.caption_height])
+    # One frame size for the GIF: tall enough for the longest side panel of any frame.
+    need = shots.height
+    for f in frames:
+        _select(page, f)
+        need = max(need, page.evaluate(_PANEL_JS))
+    page.set_viewport_size({"width": shots.width, "height": need})
+    page.evaluate("(sku) => showPath(sku)", shots.sku)  # redraw + refit at the final size
+    for on in (True, False):  # both views, ending on the default one
+        page.evaluate(_SHOW_ALL_JS, on)
+        overlaps = page.evaluate(OVERLAP_JS)
+        if overlaps:
+            raise ShotError(f"overlapping node labels (show all: {on}): {overlaps}")
+    pngs: list[Path] = []
+    for i, f in enumerate(frames):
+        _select(page, f)
+        page.evaluate(_CAPTION_JS, [texts[f.label], shots.caption_height])
+        if f.label in _SIMULATED_FRAMES and "SIMULATED" not in page.inner_text("#selection"):
+            raise ShotError(f"frame {f.label}: selection not labeled SIMULATED")
+        page.wait_for_timeout(shots.redraw_wait_ms)
+        png = tmp / f"{i:02d}_{f.label}.png"
+        page.screenshot(path=str(png))
+        pngs.append(png)
+    return pngs
 
 
 def capture(data_dir: Path, out_dir: Path, shots: ViewerShotsCfg | None = None) -> dict[str, Path]:
@@ -159,38 +297,16 @@ def capture(data_dir: Path, out_dir: Path, shots: ViewerShotsCfg | None = None) 
     path = next((p for p in doc["paths"] if p["sku"] == shots.sku), None)
     if path is None:
         raise ShotError(f"SKU {shots.sku} is not in {data_dir / 'paths.json'}")
-    frames, shot_a, shot_b = plan_frames(path, shots)
+    _, shot_a, shot_b = plan_frames(path, shots)
 
     with tempfile.TemporaryDirectory() as tmp, serve_viewer(data_dir) as url:
-        pngs: list[Path] = []
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             page = browser.new_page(viewport={"width": shots.width, "height": shots.height})
-            page.goto(url)
-            page.wait_for_function("() => state.cy && state.cy.nodes().length > 0")
-            page.select_option("#sku", shots.sku)
-            page.wait_for_function(
-                "(sku) => document.querySelector('#summary h2')?.textContent.startsWith(sku)",
-                arg=shots.sku,
-            )
-            if page.is_visible("#error"):
-                raise ShotError(f"viewer error: {page.inner_text('#error')}")
-            problems = page_checks(page.inner_text("#summary"), path, shots)
-            if problems:
-                raise ShotError("; ".join(problems))
-            for i, f in enumerate(frames):
-                args = [f.node, *(f.edge or (None, None)), f.details]
-                if not page.evaluate(_SELECT_JS, args):
-                    raise ShotError(f"frame {f.label}: element not found once in the graph")
-                if f.node or f.edge:
-                    sel = page.inner_text("#selection")
-                    if f.label in ("change", "override", "planner") and "SIMULATED" not in sel:
-                        raise ShotError(f"frame {f.label}: selection not labeled SIMULATED")
-                page.wait_for_timeout(shots.redraw_wait_ms)
-                png = Path(tmp) / f"{i:02d}_{f.label}.png"
-                page.screenshot(path=str(png))
-                pngs.append(png)
-            browser.close()
+            try:
+                pngs = _shoot(page, url, path, shots, Path(tmp))
+            finally:
+                browser.close()
 
         out_dir.mkdir(parents=True, exist_ok=True)
         out = {
