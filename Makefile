@@ -118,6 +118,10 @@ browser: ## Download playwright's headless Chromium to ~/.cache/ms-playwright (n
 viewer-gif: ## WP8: viewer shots (a), (b) + GIF of [viewer.shots] -> docs/img/ (DATA=viewer JSON dir)
 	$(RUN) python -m forecasttrail.viewer_shots $(if $(DATA),--data $(DATA),)
 
+.PHONY: report-pdf
+report-pdf: ## WP9: docs/technical-report.md -> docs/forecasttrail-technical-report.pdf (headless Chromium)
+	$(RUN) python -m forecasttrail.report_pdf
+
 .PHONY: viewer
 viewer: ## Serve the browser viewer on http://localhost:8000
 	$(RUN) python -m http.server 8000 --directory viewer

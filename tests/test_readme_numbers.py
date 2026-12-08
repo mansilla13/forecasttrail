@@ -4,6 +4,8 @@ eval/report.md (README numbers come only from `make eval`, never typed by hand).
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 
 from forecasttrail.config import ROOT
 
@@ -50,3 +52,49 @@ def test_readme_estimates_with_ci_match_the_report_verbatim() -> None:
     assert len(triples) >= 10
     missing = [t for t in triples if t not in report]
     assert not missing, f"README estimate+CI not verbatim in eval/report.md: {missing}"
+
+
+BADGE_ADRS = re.compile(r"!\[ADRs: (\d+)\]\(https://img\.shields\.io/badge/ADRs-(\d+)-")
+BADGE_TESTS = re.compile(r"!\[tests: (\d+)\+\]\(https://img\.shields\.io/badge/tests-(\d+)%2B-")
+
+
+def _badge(pattern: re.Pattern[str]) -> int:
+    m = pattern.search((ROOT / "README.md").read_text(encoding="utf-8"))
+    assert m and m.group(1) == m.group(2), "badge missing or alt text and image disagree"
+    return int(m.group(1))
+
+
+def test_readme_adr_badge_counts_the_adrs() -> None:
+    assert _badge(BADGE_ADRS) == len(list((ROOT / "docs" / "adr").glob("0*.md")))
+
+
+def test_readme_test_badge_is_a_floor_of_the_collected_tests() -> None:
+    """`pytest --collect-only -q` (subprocess, ~2 s) collects at least the badge's floor."""
+    out = subprocess.run(
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    ).stdout
+    m = re.search(r"^(\d+) tests? collected", out, re.M)
+    assert m, out[-500:]
+    assert int(m.group(1)) >= _badge(BADGE_TESTS)
+
+
+def test_readme_badges_and_report_links_are_at_the_top() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    top = readme[: readme.index("## Use case")]
+    for needle in (
+        "actions/workflows/ci.yml/badge.svg",
+        "46 s to first result",
+        "no API key",
+        "docs/forecasttrail-technical-report.pdf",
+        "docs/technical-report.md",
+    ):
+        assert needle in top, needle
+    results = _section(readme, "## Results", "\n## ")
+    assert "docs/forecasttrail-technical-report.pdf" in results
+    assert "docs/technical-report.md" in results
+    assert readme.splitlines()[2].startswith("**Auditable forecasting")

@@ -1,7 +1,17 @@
 # ForecastTrail
 
-**A demand-planning graph on Relate by Neo4j where every forecast explains itself: why it moved,
-which planner override helped, and which past products a new one is forecast from.**
+**Auditable forecasting on Relate by Neo4j: a demand-planning graph where every forecast explains
+itself: why it moved, which planner override helped, and which past products a new one is
+forecast from.**
+
+[![CI](https://github.com/mansilla13/forecasttrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mansilla13/forecasttrail/actions/workflows/ci.yml)
+![tests: 650+](https://img.shields.io/badge/tests-650%2B-brightgreen)
+![ADRs: 18](https://img.shields.io/badge/ADRs-18-blue)
+![46 s to first result](https://img.shields.io/badge/first%20result-46%20s-blue)
+![no API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)
+
+**Technical report:** [PDF](docs/forecasttrail-technical-report.pdf) ·
+[Markdown](docs/technical-report.md) (method, results, limitations)
 
 **Live viewer:** https://mansilla13.github.io/forecasttrail/ (static, built from the committed data)
 
@@ -21,8 +31,8 @@ stored as one Relate graph in which forecasts link to their SHAP drivers, the da
 them, logged changes and planner overrides. A Cypher-only explainer walks those paths and names
 the simulated data revision behind a material forecast change as the top cause in 0.965 of cases,
 with the change's counterfactual effect printed next to it. Overrides from four simulated
-planners are scored by forecast value added: the Christmas booster's FVA is -5.09 units per
-override, so it hurt. For new products, analogs found by vector search plus a launch-price penalty
+planners are scored by Forecast Value Added: the Christmas booster's FVA is -5.09 units per
+override, so it did not help. For new products, analogs found by vector search plus a launch-price penalty
 beat vector-only search on day 0, and week-1 analogs beat both baselines on 8-week total error.
 
 All planning events (data revisions, price changes, model bumps, planner overrides) are
@@ -32,6 +42,9 @@ output on the public dataset.
 ## Use case
 
 Demand planners re-forecast every week and spend much of the cycle explaining why numbers moved.
+Gartner predicts only 5% of organizations will make at least 10% of supply chain planning decisions autonomously by 2030, and 84% of CSCOs expect agents to affect less than 10% of COGS, so planners stay in the loop and need to understand their forecasts.
+([Gartner press release](https://www.gartner.com/en/newsroom/press-releases/2026-09-24-gartner-predicts-only-5-percent-of-organizations-will-make-at-least-10-percent-of-supply-chain-planning-decisions-autonomously-by-2030),
+[Gartner article](https://www.gartner.com/en/articles/supply-chain-planning-talent-readiness))
 ForecastTrail answers three questions with paths in one graph:
 
 1. **Why did this forecast change since last cycle?** Forecast → drivers (SHAP) → data source →
@@ -59,6 +72,13 @@ Relationships that matter: `Forecast-[:REVISES]->Forecast` (across cycles),
 - **What the graph models:** three layers in one graph: business (products, customers, weekly
   sales), forecast (cycles, forecasts, drivers, revisions, intervals) and cause (sources, logged
   changes, overrides, analogs). Explanations are paths across the layers.
+- **Provenance and data lineage:** each driver links to the source it is computed from
+  (`COMPUTED_FROM`), each logged change to the source and input weeks it altered (`IN_SOURCE`,
+  `ALTERS`), so an explanation is a lineage path from a forecast to the evidence behind it.
+- **Two kinds of attribution, both in the graph:** SHAP drivers (`DRIVEN_BY`) are correlational
+  attributions of the model's output to its features; `MOVED` is interventional
+  (counterfactual): the cycle's model refit predicts with the change's features reset to their
+  pre-change values, and the relative difference is stored on the edge.
 - **Relate features used:** embedded Python library, directory and `.rl` stores, read-only
   connections, parameterized Cypher (one query per file in `queries/`, never built from strings),
   vector index + `SEARCH` with property filters, transactions with retry, `relate serve` for
@@ -152,6 +172,8 @@ to Online Retail II that remains outside `ingest/` and `config/`.
 
 Every number below comes from [`eval/report.md`](eval/report.md) (written by `make eval`; a test
 checks that each one appears there). Brackets are 95% bootstrap CIs. Negative results are kept.
+Method, tables and limitations in one place: the technical report
+([PDF](docs/forecasttrail-technical-report.pdf), [Markdown](docs/technical-report.md)).
 
 | Question | Result | Verdict |
 | --- | --- | --- |
@@ -168,7 +190,13 @@ checks that each one appears there). Brackets are 95% bootstrap CIs. Negative re
 | E4 week 1: analogs vs both baselines, 8-week total error | theme average 0.077 [0.040, 0.125], vector-only 0.043 [0.017, 0.073] | analogs better |
 | E4 week 1: weekly-curve WAPE | minus analog 0.025 [-0.004, 0.052] and 0.007 [-0.015, 0.028] | tie |
 
-**Notes on the results.**
+**Notes on the results.** We report what didn't work: graph features didn't improve accuracy,
+and stricter lineage failed its pre-registered test. The graph's value is auditability, and we
+measured it.
+
+- **How explanations are tested.** Negative controls: planted no-op fake changes (decoys) that
+  should never be blamed. Pre-registration: the week-level lineage arm and its pass/fail limits
+  were fixed in ADR-0022 before rescoring. Overrides are scored by Forecast Value Added (FVA).
 
 - **Graph and accuracy.** We tested three graph-derived accuracy signals: theme momentum (E2),
   shared themes for analogs, early-customer overlap. None improved accuracy on this data (the
@@ -181,8 +209,9 @@ checks that each one appears there). Brackets are 95% bootstrap CIs. Negative re
   because the price penalty stays; the method is unchanged.
 - **Cold start is hard.** Weeks 2-8 WAPE improves from 0.894 at day 0 to 0.803 at week 1, but
   absolute errors stay high, and the baselines are no better.
-- **Intervals.** p10-p90 is a nominal 80% prediction interval for actual sales. Cold-start bands
-  are conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
+- **Intervals.** Cycle forecasts carry split-conformal p10-p90 prediction intervals (nominal
+  80%, ADR-0007). Cold-start bands are empirical percentile multipliers from validation launches
+  (ADR-0010), not conformal, and conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
 - **Explanations are only as reliable as the change log.** Week-level lineage removes decoys that
   claim weeks no feature reads, but 50 decoys that claim a week a moving driver reads were still
   named top-1 in 0.583 of pairs: lineage can check that a logged change touches what the model
@@ -203,6 +232,8 @@ checks that each one appears there). Brackets are 95% bootstrap CIs. Negative re
 - `make viewer-gif` (README images) needs a headless Chromium once:
   `uv run playwright install chromium` (`make browser` installs the smaller headless shell).
   playwright is a dev dependency; `make demo`, the viewer and the MCP server don't need it.
+- `make report-pdf` renders `docs/technical-report.md` to
+  `docs/forecasttrail-technical-report.pdf` (markdown-it-py + the same headless Chromium).
 - The viewer is published as a static site from `viewer/` by `.github/workflows/pages.yml`
   (manual run; nothing outside `viewer/` is served, and it makes no external requests).
 - Decisions are recorded in [`docs/adr/`](docs/adr/); the design is in
