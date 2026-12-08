@@ -34,5 +34,6 @@ def test_images_exist_and_no_password_is_published() -> None:
     for img in re.findall(r"\]\((docs/img/[^)]+)\)", SECTION):
         assert (ROOT / img).is_file(), img
     assert "--auth neo4j:<choose-a-password>" in SECTION
+    assert set(re.findall(r"--auth neo4j:(\S+)", README)) == {"<choose-a-password>"}
     assert "--read-only" in SECTION
     assert "apoc.meta.stats" in SECTION

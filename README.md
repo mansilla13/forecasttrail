@@ -163,8 +163,11 @@ The committed store is **lean**: six properties no query, tool or viewer reads a
 ## Explore the full graph in Neo4j Browser
 
 The committed store also opens in [Neo4j Browser](https://browser.neo4j.io) over Bolt, read-only.
-This needs the Relate CLI (`relate serve` is not in the pip package); the demo, viewer and MCP
-server do not.
+This needs the Relate CLI, a separate install that `make setup` does not do (`relate serve` is
+not in the pip package, so `uv run relate` finds only what is on your PATH). Install it with the
+line under "Setup and run"; the installer puts `relate` in `~/.local/bin`, so if your shell says
+"command not found", add that folder to PATH or call `~/.local/bin/relate`. The demo, viewer and
+MCP server do not need it.
 
 ```bash
 relate serve --database stores/forecasttrail.rl --read-only --bolt 7687 --auth neo4j:<choose-a-password>
@@ -186,8 +189,8 @@ CALL db.schema.visualization()
 
 One forecast's provenance: SKU 22139's week-40 forecast from cycle 2011-W37, its drivers, the
 data source they read, the simulated change with a measured effect on it (MOVED), and the
-forecast it revises. Node captions show the cycle; to see the values, run the table query first
-(82.7 → 160.2), then the path query:
+forecast it revises. Node captions show the cycle. To see the values, run the table query below;
+the image shows both frames together.
 
 ```cypher
 MATCH (f:Forecast {sku:'22139', target_week:'2011-W40'})
@@ -275,10 +278,9 @@ measured it.
   because the price penalty stays; the method is unchanged.
 - **Cold start is hard.** Weeks 2-8 WAPE improves from 0.894 at day 0 to 0.803 at week 1, but
   absolute errors stay high, and the baselines are no better.
-- **Intervals.** Cycle forecasts carry split-conformal 80% intervals (measured coverage 0.804),
-  p10-p90 (ADR-0007): a nominal 80% prediction interval for actual sales (not a confidence
-  interval). Measured coverage on the E1 backtest: 0.804 [0.786, 0.821] (horizons 1-4: 0.814 to
-  0.797). Cold-start bands are empirical percentile multipliers from validation launches
+- **Intervals.** Cycle forecasts carry split-conformal 80% intervals (measured coverage 0.804
+  [0.786, 0.821] on the E1 backtest; horizons 1-4: 0.814 to 0.797), p10-p90 (ADR-0007): a
+  nominal 80% prediction interval for actual sales (not a confidence interval). Cold-start bands are empirical percentile multipliers from validation launches
   (ADR-0010), not conformal, and conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
 - **Explanations are only as reliable as the change log.** Week-level lineage removes decoys that
   claim weeks no feature reads, but 50 decoys that claim a week a moving driver reads were still
