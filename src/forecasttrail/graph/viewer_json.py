@@ -44,8 +44,8 @@ SCHEMA_VERSION = 1
 FILES = ("paths.json", "fva.json", "cold_start.json")
 SIMULATED_NOTE = (
     "Changes, planners and overrides are SIMULATED (injected for evaluation); forecasts, drivers "
-    "and sales come from the model and Online Retail II (UCI, CC BY 4.0)."
-)
+    "and sales come from the model and {attribution}."
+)  # {attribution} = settings.data.attribution (the dataset's name and licence)
 
 
 class ViewerExportError(Exception):
@@ -418,7 +418,8 @@ def build_viewer_data(
         raise ViewerExportError("no cold-start forecasts in the store (run the analogs step)")
     colds = [cold_start_example(conn, s, digits) for s in cold_skus]
 
-    meta = {"schema_version": SCHEMA_VERSION, "simulated_note": SIMULATED_NOTE}
+    note = SIMULATED_NOTE.format(attribution=cfg.data.attribution)
+    meta = {"schema_version": SCHEMA_VERSION, "simulated_note": note}
     return {
         "paths.json": {**meta, "default_sku": paths[0]["sku"], "paths": paths},
         "fva.json": {**meta, "query": "fva/by_planner", "rows": plain(fva_rows, digits)},

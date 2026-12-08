@@ -66,7 +66,7 @@ from forecasttrail.forecast.backtest import BacktestInputs
 from forecasttrail.forecast.calendar import iso_week, planning_cycles, week_plus
 from forecasttrail.forecast.counterfactual import change_effects
 from forecasttrail.graph import open_store, run_query, transaction
-from forecasttrail.sim import last_known_week
+from forecasttrail.sim import SOURCE, last_known_week
 from forecasttrail.sim.lineage import change_alters, known_matrices
 from forecasttrail.sim.step import CHANGES_CSV, alters_rows, read_changes_csv
 from forecasttrail.steps import EvalContext, experiment
@@ -227,7 +227,7 @@ def make_decoys(candidates: pd.DataFrame, ev: EvalCfg, sim: SimulationCfg) -> pd
             if kind == "price_change":
                 magnitude, week = 0.0, ""
                 desc = f"Simulated: list price of {sku} changed by {magnitude:+.0%} from {c2} on"
-                source = "price_list"
+                source = SOURCE["price_change"]
             else:
                 lo, hi = sim.revision_range
                 magnitude = round(float(rng.uniform(lo, hi)), 3)
@@ -237,7 +237,7 @@ def make_decoys(candidates: pd.DataFrame, ev: EvalCfg, sim: SimulationCfg) -> pd
                     f"Simulated: late-booked wholesale order revises {sku} sales in {week} "
                     f"by {magnitude:+.0%}"
                 )
-                source = "sales_history"
+                source = SOURCE["data_revision"]
             rows.append({"id": f"decoy:{c2}:{kind}:{sku}", "kind": kind, "cycle": c2,
                          "c1": str(g["c1"]), "sku": sku, "magnitude": magnitude, "week": week,
                          "description": desc, "source": source, "injected": True,

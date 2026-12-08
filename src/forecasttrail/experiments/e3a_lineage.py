@@ -23,7 +23,7 @@ from forecasttrail.experiments.stats import mean_ci, resample_counts
 from forecasttrail.explain import change_descriptions
 from forecasttrail.forecast.calendar import iso_week, week_monday
 from forecasttrail.forecast.features import InputMatrices, driver_reads
-from forecasttrail.sim import last_known_week
+from forecasttrail.sim import SOURCE, last_known_week
 
 READWEEK_GROUP = "readweek_decoy"
 DECOY_COLUMNS = [
@@ -100,7 +100,7 @@ def make_readweek_decoys(pop: pd.DataFrame, ev: EvalCfg, sim: SimulationCfg) -> 
         )
         rows.append({"id": f"decoy:{c2}:readweek:{sku}", "kind": "data_revision", "cycle": c2,
                      "c1": str(g["c1"]), "sku": sku, "magnitude": magnitude, "week": week,
-                     "description": desc, "source": "sales_history", "injected": True,
+                     "description": desc, "source": SOURCE["data_revision"], "injected": True,
                      "decoy": True, "qty": float(g["qty"])})  # fmt: skip
     return pd.DataFrame(rows, columns=pd.Index(DECOY_COLUMNS))
 

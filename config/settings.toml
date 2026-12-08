@@ -24,6 +24,7 @@ stockcode_pattern = '^\d{5}[A-Z]*$'
 week_anchor = "W-MON"                      # weeks start on Monday (ISO); must anchor Monday
 price_bands = 5                            # Product.price_band = quantile band of launch_price
 price_band_weeks = 2                       # launch_price = median price over first N selling weeks (L-c)
+attribution = "Online Retail II (UCI, CC BY 4.0)"  # dataset credit in the viewer JSON note
 
 [scope]
 forecast_top_n = 300                       # top SKUs by revenue
@@ -47,7 +48,8 @@ rolling_windows = [4, 12]
 shap_top_k = 5
 seed = 42
 # WP3 (ADR-0007): one global model per cycle with horizon as a feature; split-conformal p10/p90.
-version = "1"                              # Cycle.model_version = "lgbm-<objective>-v<version>"
+version = "1"                              # Cycle.model_version = version_format below
+version_format = "lgbm-{objective}-v{version}"  # Cycle.model_version; {objective}, {version} from [model]
 season_length = 52                         # lag_<season_length> is aligned to the target week
 christmas_weeks = [39, 48]                 # ISO weeks (inclusive) of the Christmas-season flag;
                                            # derived from 2010 data only (ADR-0008)

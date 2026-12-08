@@ -41,7 +41,8 @@ def week_plus(iso: str, n: int) -> str:
 
 
 def model_version(model: ModelCfg) -> str:
-    return f"lgbm-{model.objective}-v{model.version}"
+    """Cycle.model_version from settings.model.version_format (default lgbm-<objective>-v<n>)."""
+    return model.version_format.format(objective=model.objective, version=model.version)
 
 
 def planning_cycles(cycles: CyclesCfg, model: ModelCfg) -> list[Cycle]:

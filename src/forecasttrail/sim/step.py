@@ -77,6 +77,7 @@ def change_rows(changes: pd.DataFrame) -> list[dict[str, Any]]:
                 "magnitude": None if mag is None or pd.isna(mag) else float(mag),
                 "description": str(r["description"]),
                 "source": source,
+                "injected": True,  # every planned change is simulated (sim/clear_changes)
             }
         )
     return out
@@ -168,7 +169,7 @@ def run_simulation(  # noqa: PLR0917
     people = pd.DataFrame(
         [{"name": p.name, "persona": p.persona, "reason": p.reason} for p in planners(sim)]
     )
-    rows = [{"name": p.name, "persona": p.persona} for p in planners(sim)]
+    rows = [{"name": p.name, "persona": p.persona, "simulated": True} for p in planners(sim)]
     load_rows(conn, "load/planners", rows, batch_size=size, stats=stats)
 
     fc = persona_inputs(conn, sales, prices, changes, skus, cfg)
@@ -176,6 +177,7 @@ def run_simulation(  # noqa: PLR0917
     overrides = pd.concat(parts, ignore_index=True).sort_values("id", ignore_index=True)
     ovr_rows = [
         {k: r[k] for k in ("id", "planner", "forecast_id", "delta_pct", "reason", "cycle")}
+        | {"simulated": True}
         for r in overrides.to_dict("records")
     ]
     load_rows(conn, "load/overrides", ovr_rows, batch_size=size, stats=stats)

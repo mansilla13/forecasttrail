@@ -104,7 +104,8 @@ the five tables directly, as long as it keeps the dense-grid and forward-fill ru
 ### Settings to change (`config/settings.toml`)
 
 - `[data]`: `raw_file`, `download_url`, `raw_sha256`, `uci_id` (reference adapter only),
-  `stockcode_pattern`, `price_bands`, `price_band_weeks`.
+  `stockcode_pattern`, `price_bands`, `price_band_weeks`, `attribution` (dataset credit shown
+  in the viewer).
 - `[scope]`: the forecast set size and the launch validation/test windows (dates).
 - `[cycles]`: `first` (ISO week) and `count`. Each cycle's targets (cycle week + 1..4) need
   actuals for evaluation, so they must lie inside the data (see "Known coupling").
@@ -189,8 +190,9 @@ edit (`Revision`, `PriceShift`). Add a spec for a new kind, or feed the "before"
 directly.
 
 **What has to change in code** (see "Known coupling"): the cycles step calls `plan_changes`
-directly, and `load/changes.cypher` hard-codes `injected = true`. A real log needs a loader in
-place of `plan_changes` and an `injected` value taken from the row.
+directly, so a real log needs a loader in its place. `load/changes.cypher` takes `injected`
+from the row: pass `false` for real changes (`sim/clear_changes` deletes only
+`injected = true` ones).
 
 ## 3. Real overrides
 
@@ -200,10 +202,11 @@ ADR-0011). They are labelled `Planner.simulated` / `Override.simulated = true`.
 
 Graph contract:
 
-- `(:Planner {name, persona, simulated})`, loaded by `queries/load/planners.cypher`.
+- `(:Planner {name, persona, simulated})`, loaded by `queries/load/planners.cypher` (rows:
+  `name, persona, simulated`; pass `simulated = false` for real planners).
 - `(:Planner)-[:MADE]->(:Override {id, delta_pct, reason, cycle, simulated})-[:ADJUSTS]->(:Forecast)`,
   loaded by `queries/load/overrides.cypher` (rows: `id, planner, forecast_id, delta_pct, reason,
-  cycle`). `delta_pct` is a fraction: the final number is `value x (1 + delta_pct)`. The forecast
+  cycle, simulated`). `delta_pct` is a fraction: the final number is `value x (1 + delta_pct)`. The forecast
   id is `sku:cycle:target_week`.
 - Live writes: the agent tool `record_override` (`queries/agent/record_override.cypher`, bounds
   `agent.override_delta_min/max`) adjusts the latest statistical forecast of a future target
@@ -251,9 +254,9 @@ four things.
    the contract.
 
 Also provide **intervals**: `Forecast.p10` / `p90` (`model.quantiles`), with `p10 <= value <=
-p90`. Keep `Forecast.kind = 'statistical'` (cold-start forecasts are `'cold_start'`). Update
-`calendar.model_version` (`lgbm-<objective>-v<version>`) so `Cycle.model_version` names the new
-model. Re-run `make eval`: E1 compares against the baselines in `experiments/e1.py`, and E3a
+p90`. Keep `Forecast.kind = 'statistical'` (cold-start forecasts are `'cold_start'`). Set
+`[model] version_format` (default `lgbm-{objective}-v{version}`, used by
+`calendar.model_version`) so `Cycle.model_version` names the new model. Re-run `make eval`: E1 compares against the baselines in `experiments/e1.py`, and E3a
 re-scores the attribution against the counterfactuals (ADR-0017).
 
 ## 5. A different agent or LLM
@@ -280,7 +283,8 @@ re-scores the attribution against the counterfactuals (ADR-0017).
 ## Known coupling outside `ingest/` and `config/`
 
 These items still tie the code to Online Retail II or to the simulation. They are listed here
-so adapters know about them; none has been fixed yet.
+so adapters know about them. Items marked **Fixed** were moved to rows or settings with no
+change to this dataset's outputs.
 
 - Driver name `christmas_season` (`forecast/features.py`). The weeks come from settings, but
   the name is gift-ware specific. It is a Driver name stored in the graph and goldens.
@@ -290,10 +294,10 @@ so adapters know about them; none has been fixed yet.
   `experiments/e3a.py` and `experiments/e3a_lineage.py`.
 - `sim.EXPECTED_DRIVER["data_revision"] = "lag_1|rolling_4"` assumes the default lags and
   windows.
-- Source names are repeated as literals in `experiments/e3a.py` and `e3a_lineage.py` instead
-  of using `sim.SOURCE`.
-- `load/changes.cypher`, `load/planners.cypher` and `load/overrides.cypher` set
-  `injected` / `simulated = true` unconditionally.
+- **Fixed:** E3a decoys (`experiments/e3a.py`, `e3a_lineage.py`) take source names from
+  `sim.SOURCE` instead of literals.
+- **Fixed:** `load/changes.cypher`, `load/planners.cypher` and `load/overrides.cypher` take
+  `injected` / `simulated` from the row (the simulation step passes `true`).
 - The cycles step generates changes itself (`forecast/step.py`, `plan_changes`); there is no
   path for reading a change log from a file.
 - `Week` nodes exist only for weeks in `weekly_sales`. A forecast whose target week is beyond
@@ -301,8 +305,11 @@ so adapters know about them; none has been fixed yet.
   Forecasting into the real future needs Week nodes created ahead of time.
 - FVA counts a missing `SOLD` edge as 0 sales, so it assumes every target week already has
   actuals (true in this backtest setting).
-- The viewer's simulated-data note names the dataset (`graph/viewer_json.SIMULATED_NOTE`).
-  Example ids such as `2011-W37` appear in agent prompts, MCP and CLI help.
+- **Fixed:** the viewer's simulated-data note takes the dataset credit from
+  `[data] attribution` (`graph/viewer_json.SIMULATED_NOTE`).
+- **Fixed:** `Cycle.model_version` comes from `[model] version_format` (it was hard-wired to
+  `lgbm-...` in `forecast/calendar.py`).
+- Example ids such as `2011-W37` appear in agent prompts, MCP and CLI help.
 - The calendar is weekly with Monday-start ISO weeks throughout (`forecast/calendar.py`,
   `agent/tools.WEEK_ID`, Week ids). Daily or monthly data needs aggregating to weeks.
 - Theme matching splits descriptions into ASCII `[A-Z0-9]+` words (`graph/build._WORD`), and

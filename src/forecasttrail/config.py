@@ -45,6 +45,7 @@ class DataCfg(BaseModel):
     week_anchor: str
     price_bands: int
     price_band_weeks: int = Field(ge=1)
+    attribution: str
 
 
 class ScopeCfg(BaseModel):
@@ -71,6 +72,7 @@ class ModelCfg(BaseModel):
     shap_top_k: int
     seed: int
     version: str
+    version_format: str
     season_length: int = Field(ge=2)
     christmas_weeks: tuple[int, int]
     christmas_derivation_window: int = Field(ge=1)
