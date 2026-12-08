@@ -44,3 +44,9 @@ Quantiles: (a) two extra LightGBM quantile models (3 fits per cycle, quantile cr
   `model_bump` is logged in the window (WP5/E3 should be aware).
 - Conformal intervals are per horizon, not per SKU: wide for small sellers, narrow for big ones
   only through the multiplicative log1p scale.
+
+## Measured (2026-12-08)
+The build-time 0.80 above stays. Test-period coverage on the E1 backtest (`ft eval e1`, the
+stored `deployed` forecasts: 12 cycles x 300 SKUs x horizons 1-4, bootstrap over SKUs as in
+ADR-0018): p10-p90 coverage 0.804 [0.786, 0.821] against the nominal 0.80 (per horizon 0.814,
+0.801, 0.805, 0.797), reported in `eval/report.md`. Inside [0.75, 0.85]: no limitation needed.

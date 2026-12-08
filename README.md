@@ -180,6 +180,7 @@ Method, tables and limitations in one place: the technical report
 | Question | Result | Verdict |
 | --- | --- | --- |
 | E1: is the model sound? (rolling-origin backtest, 12 cycles × 300 SKUs) | LightGBM WAPE 0.650 [0.613, 0.695] vs seasonal naive 0.966; Croston 0.618 [0.575, 0.669] is more accurate (dWAPE vs LightGBM -0.032 [-0.048, -0.015]) | sound, **not** better than simple baselines |
+| E1: are the cycle intervals calibrated? (p10-p90, nominal 80% prediction interval for actual sales) | measured coverage 0.804 [0.786, 0.821] vs nominal 0.80 | calibrated |
 | E2: does a graph feature improve accuracy? (`theme_momentum` ablation) | dWAPE -0.0026 [-0.0145, 0.0069] | no |
 | E3a: are explanations right? data revisions, material changes | top-1 0.965 [0.912, 1.000] | named top-1 (source-level linkage; also blames no-op decoys, next rows) |
 | E3a: price changes, material changes | top-1 0.422 [0.200, 0.644] | weak |
@@ -211,8 +212,9 @@ measured it.
   because the price penalty stays; the method is unchanged.
 - **Cold start is hard.** Weeks 2-8 WAPE improves from 0.894 at day 0 to 0.803 at week 1, but
   absolute errors stay high, and the baselines are no better.
-- **Intervals.** Cycle forecasts carry split-conformal p10-p90 prediction intervals (nominal
-  80%, ADR-0007). Cold-start bands are empirical percentile multipliers from validation launches
+- **Intervals.** Cycle forecasts carry split-conformal p10-p90 intervals (ADR-0007): a nominal
+  80% prediction interval for actual sales (not a confidence interval). Measured coverage on the
+  E1 backtest: 0.804 [0.786, 0.821] (horizons 1-4: 0.814 to 0.797). Cold-start bands are empirical percentile multipliers from validation launches
   (ADR-0010), not conformal, and conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
 - **Explanations are only as reliable as the change log.** Week-level lineage removes decoys that
   claim weeks no feature reads, but 50 decoys that claim a week a moving driver reads were still

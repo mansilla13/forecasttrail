@@ -47,8 +47,10 @@ parameterized Cypher file each; the MCP tools are read-only.
 
 - **Forecasting.** One tweedie LightGBM per planning cycle over 300 SKUs, horizon 1-4 as a
   feature, refit on data known at the cycle (rolling origin, ADR-0007).
-- **Intervals.** Cycle forecasts get split-conformal p10-p90 prediction intervals: per-horizon
-  quantiles of log residuals of a calibration model fitted on earlier targets. Cold-start bands
+- **Intervals.** Cycle forecasts get split-conformal p10-p90 intervals: per-horizon quantiles
+  of log residuals of a calibration model fitted on earlier targets, a nominal 80% prediction
+  interval for actual sales (not a confidence interval). Coverage is measured on the E1 backtest
+  (share of cycle, SKU and target week with p10 <= actual <= p90; bootstrap over SKUs). Cold-start bands
   are not conformal: they are empirical percentile multipliers from validation launches
   (ADR-0010).
 - **Drivers (correlational).** Exact TreeSHAP values; the top contributions are stored on
@@ -84,6 +86,10 @@ parameterized Cypher file each; the MCP tools are read-only.
 | all | croston | 0.618 [0.575, 0.669] | 0.767 [0.701, 0.841] | -0.051 [-0.106, 0.012] | -0.349 [-0.414, -0.291] | -0.032 [-0.048, -0.015] |
 
 The model is sound but not better than Croston.
+
+Cycle p10-p90 intervals (nominal 80% prediction interval for actual sales, not a confidence
+interval): p10-p90 coverage (nominal 0.80): 0.804 [0.786, 0.821] on the `deployed` forecasts,
+from 0.814 [0.796, 0.832] at horizon 1 to 0.797 [0.777, 0.816] at horizon 4: calibrated.
 
 **E2, graph feature ablation** (`theme_momentum`; positive = the feature helps):
 
@@ -168,9 +174,8 @@ baselines on 8-week total error. The theme (graph) bonus got zero weight in tuni
   last week needs `Week` nodes created ahead of time.
 - **FVA on future weeks.** FVA counts a week without sales as zero sales, right for history but
   wrong for overrides on weeks not yet sold.
-- **Nominal vs measured coverage.** Cycle p10-p90 intervals are a nominal 80% split-conformal
-  interval; `eval/report.md` does not report their measured coverage. Cold-start bands are
-  measured on test launches and over-cover (0.94 at day 0, 0.95 at week 1, nominal 0.80): they
+- **Cold-start bands over-cover.** Cold-start bands are measured on test launches and
+  over-cover (0.94 at day 0, 0.95 at week 1, nominal 0.80): they
   are conservative, not calibrated.
 - **The change log bounds the explanation.** Lineage can check that a change touches what the
   model reads, not that the data really changed.

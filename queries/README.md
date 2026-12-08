@@ -14,7 +14,7 @@ One Cypher query per `.cypher` file, always parameterized (`$name`). Loaded by n
 | `sim/` | Simulated changes, planners and overrides: clears, reads and checks | WP4 |
 | `analog/` | Day-0 and week-1 analog search | WP6 |
 | `agent/` | Agent tool reads, `record_override` and the two-writer workload write | WP7a |
-| `eval/` | E3a decoy changes, written only into a scratch copy of the store (ADR-0020); per-pair driver deltas for the read-week decoys (ADR-0022) | WP5 |
+| `eval/` | E3a decoy changes, written only into a scratch copy of the store (ADR-0020); per-pair driver deltas for the read-week decoys (ADR-0022); stored p10-p90 intervals for E1 coverage | WP5 |
 | `export/` | Viewer JSON subgraphs (`ft export-json`): demo picks, path parts, actuals | WP8 |
 | `fixture/` | Forecast/cause-layer loads for the test fixture graph (`tests/fixtures/trail.py`) only | SEAM |
 | `golden/` | Expected outputs (JSON) checked in CI against the committed store | WP5+ |

@@ -59,7 +59,31 @@ def _e1(df: pd.DataFrame) -> list[str]:
     ]  # fmt: skip
     header = ["Horizon", "Method", "WAPE", "MASE", "Bias", "dWAPE vs seasonal naive",
               "dWAPE vs lightgbm"]  # fmt: skip
-    return lines + _table(header, rows)
+    return lines + _table(header, rows) + _e1_coverage(df)
+
+
+def _e1_coverage(df: pd.DataFrame) -> list[str]:
+    """Measured p10-p90 coverage of the stored cycle forecasts (`deployed` rows), when present."""
+    if "p10_p90_coverage" not in df.columns:
+        return []
+    dep = df.loc[(df["method"] == "deployed") & df["p10_p90_coverage"].notna()]
+    if dep.empty:
+        return []
+    by_h = dep.set_index(dep["horizon"].astype(str))
+    nominal = f"{float(by_h.loc['all', 'p10_p90_nominal']):.2f}"
+    per_h = "; ".join(
+        f"horizon {h}: {_ci(r, 'p10_p90_coverage')}" for h, r in by_h.iterrows() if h != "all"
+    )
+    return [
+        "",
+        f"p10-p90 coverage (nominal {nominal}): {_ci(by_h.loc['all'], 'p10_p90_coverage')}",
+        "",
+        "Measured on the `deployed` rows: the graph's stored split-conformal p10-p90 prediction "
+        "intervals (ADR-0007) for actual sales; coverage = share of (cycle, SKU, target week) "
+        "with p10 <= actual <= p90 (equality counts as covered). "
+        f"{_level(by_h.loc['all'])} CI: the same bootstrap over SKUs as above. "
+        f"By horizon: {per_h}.",
+    ]
 
 
 def _e2(df: pd.DataFrame) -> list[str]:

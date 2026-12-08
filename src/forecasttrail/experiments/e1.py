@@ -12,6 +12,10 @@ mean |y_t - y_(t-m)| (m = eval.mase_season) over each SKU's history before the f
 Plus paired differences in WAPE against seasonal naive and against lightgbm (method - reference;
 negative = the method is more accurate). CIs: seeded percentile bootstrap over
 SKUs (all cycles of a SKU move together), eval.bootstrap_resamples resamples.
+
+Interval coverage (`deployed` rows only, the forecasts that carry intervals): share of
+(cycle, SKU, target week) with p10 <= actual <= p90 (bounds inclusive) for the stored
+split-conformal p10/p90 (ADR-0007; nominal 0.80), with a CI from the same SKU resamples.
 """
 
 from __future__ import annotations
@@ -47,6 +51,49 @@ def deployed_forecasts(rows: list[dict]) -> pd.DataFrame:
             "forecast": df["value"].astype(float),
         }
     )
+
+
+def interval_rows(rows: list[dict]) -> pd.DataFrame:
+    """eval/forecast_intervals rows -> sku, cycle, horizon, p10, p90 (merge keys of `scored`)."""
+    df = pd.DataFrame(rows)
+    return pd.DataFrame(
+        {
+            "sku": df["sku"].astype(str),
+            "cycle": df["cycle"].astype(str),
+            "horizon": df["horizon"].astype(int),
+            "p10": df["p10"].astype(float),
+            "p90": df["p90"].astype(float),
+        }
+    )
+
+
+def interval_coverage(rows: pd.DataFrame, skus: list[str], counts: np.ndarray, level: float) -> Ci:
+    """Share of rows (sku, p10, p90, actual) with p10 <= actual <= p90 (equality = covered), CI
+    over the SKU resamples `counts` (rows of `resample_counts(len(skus), ...)`)."""
+    covered = (rows["p10"] <= rows["actual"]) & (rows["actual"] <= rows["p90"])
+    d = rows.assign(covered=covered.astype(float), one=1.0)
+    g = pd.DataFrame(d.groupby("sku")[["covered", "one"]].sum().reindex(skus, fill_value=0.0))
+    num = g["covered"].to_numpy(dtype=float)
+    return ratio_ci(num, g["one"].to_numpy(dtype=float), counts, level)
+
+
+def coverage_columns(
+    table: pd.DataFrame, intervals: pd.DataFrame, skus: list[str], ev: EvalCfg
+) -> pd.DataFrame:
+    """Add p10_p90_coverage[_lo, _hi] to the `deployed` rows of `table` (NaN elsewhere).
+    intervals: the deployed rows of `scored` with p10, p90 (same SKUs and resamples as E1)."""
+    counts = resample_counts(len(skus), ev.bootstrap_resamples, ev.bootstrap_seed)
+    out = table.copy()
+    for col in ("p10_p90_coverage", "p10_p90_coverage_lo", "p10_p90_coverage_hi"):
+        out[col] = np.nan
+    for h in out.loc[out["method"] == "deployed", "horizon"]:
+        sub = intervals if h == "all" else intervals.loc[intervals["horizon"].astype(str) == h]
+        ci = interval_coverage(sub, skus, counts, ev.ci_level)
+        sel = (out["method"] == "deployed") & (out["horizon"] == h)
+        out.loc[sel, "p10_p90_coverage"] = ci.value
+        out.loc[sel, "p10_p90_coverage_lo"] = ci.lo
+        out.loc[sel, "p10_p90_coverage_hi"] = ci.hi
+    return out
 
 
 def _per_sku(df: pd.DataFrame, skus: list[str]) -> pd.DataFrame:
@@ -108,6 +155,7 @@ def e1(ctx: EvalContext) -> pd.DataFrame:
     t_model = time.perf_counter() - t0
     with ctx.read_store() as conn:
         deployed = deployed_forecasts(run_query(conn, "sim/statistical_forecasts"))
+        intervals = interval_rows(run_query(conn, "eval/forecast_intervals"))
     base = baseline_backtest(cfg, inp)
     t_base = time.perf_counter() - t0 - t_model
     fc = pd.concat([model, deployed, base], ignore_index=True)
@@ -118,7 +166,15 @@ def e1(ctx: EvalContext) -> pd.DataFrame:
     keys = scored.groupby("method").size()
     if keys.nunique() != 1:  # every method must cover the same (sku, cycle, horizon) rows
         raise RuntimeError(f"methods cover different rows: {keys.to_dict()}")
-    table = error_table(scored, ev).assign(
+    dep = scored.loc[scored["method"] == "deployed"].merge(
+        intervals, on=["sku", "cycle", "horizon"], how="left", validate="one_to_one"
+    )
+    if dep[["p10", "p90"]].isna().any().any():
+        raise RuntimeError("a deployed forecast has no stored p10/p90")
+    skus = sorted(scored["sku"].unique())
+    nominal = cfg.model.quantiles[1] - cfg.model.quantiles[0]
+    table = coverage_columns(error_table(scored, ev), dep, skus, ev).assign(
+        p10_p90_nominal=round(nominal, 6),
         n_skus=len(inp.skus),
         n_cycles=len(inp.cycles),
         mase_skus=int(np.isfinite(scale.to_numpy(dtype=float)).sum()),
@@ -131,6 +187,11 @@ def e1(ctx: EvalContext) -> pd.DataFrame:
         show[["method", "wape", "wape_lo", "wape_hi", "mase", "bias", "d_wape_vs_snaive"]]
         .round(3)
         .to_string(index=False)
+    )
+    cov = show.loc[show["method"] == "deployed"].iloc[0]
+    ctx.console.print(
+        f"p10-p90 coverage (nominal {nominal:.2f}): {cov['p10_p90_coverage']:.3f} "
+        f"[{cov['p10_p90_coverage_lo']:.3f}, {cov['p10_p90_coverage_hi']:.3f}]"
     )
     ctx.console.print(
         f"E1: LightGBM backtest {t_model:.1f} s (12 refits, cached for E2); "
