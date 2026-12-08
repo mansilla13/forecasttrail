@@ -49,7 +49,8 @@ answered by `make demo` with no LLM and no API key, and drawn by a static browse
   committed `.rl` file as the shipped artifact, `relate serve` when two writers run at once.
 - One parameterized Cypher query per file; agent input reaches queries only as parameters; the free-form
   `run_cypher` tool is guarded read-only and tested against every write clause.
-- LightGBM per planning cycle with split-conformal p10-p90 prediction intervals and exact
+- LightGBM per planning cycle with split-conformal 80% intervals (p10-p90, measured coverage
+  0.804) and exact
   TreeSHAP drivers; fastembed embeddings in a Relate vector index for analog search, with
   cold-start bands from empirical percentile multipliers.
 - Planning events (data revisions, price changes, a model bump, four planner personas) are

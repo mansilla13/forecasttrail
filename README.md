@@ -160,6 +160,69 @@ The committed store is **lean**: six properties no query, tool or viewer reads a
   FVA looks like for a planner with real private information; the other three use only data known
   at the cycle.
 
+## Explore the full graph in Neo4j Browser
+
+The committed store also opens in [Neo4j Browser](https://browser.neo4j.io) over Bolt, read-only.
+This needs the Relate CLI (`relate serve` is not in the pip package); the demo, viewer and MCP
+server do not.
+
+```bash
+relate serve --database stores/forecasttrail.rl --read-only --bolt 7687 --auth neo4j:<choose-a-password>
+```
+
+Open https://browser.neo4j.io, connect to `bolt://localhost:7687` as `neo4j` with the password you
+chose. Writes are refused (read-only). Relate doesn't ship APOC: the Browser may show an
+`apoc.meta.stats` error from its sidebar; it's harmless. Stop the server with Ctrl+C. (On WSL,
+if `localhost` does not reach it from Windows, add `--host 0.0.0.0` and connect to the WSL IP;
+that exposes plaintext Bolt to your network.)
+
+Schema overview:
+
+```cypher
+CALL db.schema.visualization()
+```
+
+![Graph schema in Neo4j Browser](docs/img/browser_schema.png)
+
+One forecast's provenance: SKU 22139's week-40 forecast from cycle 2011-W37, its drivers, the
+data source they read, the simulated change with a measured effect on it (MOVED), and the
+forecast it revises. Node captions show the cycle; to see the values, run the table query first
+(82.7 → 160.2), then the path query:
+
+```cypher
+MATCH (f:Forecast {sku:'22139', target_week:'2011-W40'})
+WHERE f.cycle IN ['2011-W36','2011-W37']
+RETURN f.cycle AS cycle, round(f.value, 1) AS forecast
+ORDER BY cycle
+```
+
+```cypher
+MATCH path = (f:Forecast {sku:'22139', target_week:'2011-W40', cycle:'2011-W37'})-[:DRIVEN_BY]->(:Driver)-[:COMPUTED_FROM]->(:Source)<-[:IN_SOURCE]-(c:Change)
+MATCH m = (c)-[:MOVED]->(f)
+OPTIONAL MATCH r = (f)-[:REVISES]->(:Forecast)
+RETURN path, m, r
+```
+
+![SKU 22139: forecast values and provenance path in Neo4j Browser](docs/img/browser_22139.png)
+
+FVA by simulated planner (the query in `queries/fva/by_planner.cypher`). In the Browser it returns
+exactly the `eval/report.md` values (-5.09, -4.35, -1.49, 66.19):
+
+```cypher
+MATCH (pl:Planner)-[:MADE]->(o:Override)-[:ADJUSTS]->(f:Forecast)-[:FOR]->(p:Product)
+MATCH (f)-[:TARGETS]->(w:Week)
+OPTIONAL MATCH (p)-[s:SOLD]->(w)
+WITH pl.name AS planner, o.reason AS reason, f.value AS value, o.delta_pct AS delta_pct,
+     coalesce(s.qty, 0) AS qty
+WITH planner, reason,
+     abs(value - qty) AS err_model,
+     abs(value * (1 + delta_pct) - qty) AS err_final
+RETURN planner, reason, count(*) AS n,
+       avg(err_model) AS mae_model, avg(err_final) AS mae_final,
+       avg(err_model) - avg(err_final) AS fva
+ORDER BY fva, planner, reason
+```
+
 ## Adapting ForecastTrail to your data
 
 [docs/adapting.md](docs/adapting.md) covers swapping in your own pieces: a new dataset (the
@@ -212,9 +275,10 @@ measured it.
   because the price penalty stays; the method is unchanged.
 - **Cold start is hard.** Weeks 2-8 WAPE improves from 0.894 at day 0 to 0.803 at week 1, but
   absolute errors stay high, and the baselines are no better.
-- **Intervals.** Cycle forecasts carry split-conformal p10-p90 intervals (ADR-0007): a nominal
-  80% prediction interval for actual sales (not a confidence interval). Measured coverage on the
-  E1 backtest: 0.804 [0.786, 0.821] (horizons 1-4: 0.814 to 0.797). Cold-start bands are empirical percentile multipliers from validation launches
+- **Intervals.** Cycle forecasts carry split-conformal 80% intervals (measured coverage 0.804),
+  p10-p90 (ADR-0007): a nominal 80% prediction interval for actual sales (not a confidence
+  interval). Measured coverage on the E1 backtest: 0.804 [0.786, 0.821] (horizons 1-4: 0.814 to
+  0.797). Cold-start bands are empirical percentile multipliers from validation launches
   (ADR-0010), not conformal, and conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
 - **Explanations are only as reliable as the change log.** Week-level lineage removes decoys that
   claim weeks no feature reads, but 50 decoys that claim a week a moving driver reads were still

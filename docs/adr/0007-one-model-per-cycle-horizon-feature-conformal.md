@@ -22,7 +22,8 @@ Quantiles: (a) two extra LightGBM quantile models (3 fits per cycle, quantile cr
   LightGBM (no mlforecast) so TreeSHAP comes from `pred_contrib=True` on the raw (log) score.
   The base value is identical for every row of a model (checked; spread must be <= 1e-12) and is
   written to `Cycle.base_value`. The contract is unchanged.
-- **Split conformal (b).** A calibration model is fitted on targets up to as_of -
+- **Split conformal (b)** (80% intervals, measured coverage 0.804 on the E1 backtest; see
+  "Measured" below). A calibration model is fitted on targets up to as_of -
   `conformal_weeks` (8); the per-horizon 10%/90% quantiles of `log1p(y) - log1p(yhat)` on the
   later targets known at as_of widen the final forecast: `p = expm1(log1p(value) + q)`, p10
   clipped at 0, and `p10 <= value <= p90` enforced. Measured coverage of [p10, p90] over all
