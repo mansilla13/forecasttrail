@@ -50,7 +50,10 @@ parameterized Cypher file each; the MCP tools are read-only.
 - **Intervals.** Cycle forecasts get split-conformal p10-p90 intervals: per-horizon quantiles
   of log residuals of a calibration model fitted on earlier targets, a nominal 80% prediction
   interval for actual sales (not a confidence interval). Coverage is measured on the E1 backtest
-  (share of cycle, SKU and target week with p10 <= actual <= p90; bootstrap over SKUs). Cold-start bands
+  (share of cycle, SKU and target week with p10 <= actual <= p90; bootstrap over SKUs).
+  Calibration data: each cycle's own last 8 known target weeks, all before its as_of, while
+  every scored forecast targets a later week, so no scored forecast is in its calibration set.
+  Cold-start bands
   are not conformal: they are empirical percentile multipliers from validation launches
   (ADR-0010).
 - **Drivers (correlational).** Exact TreeSHAP values; the top contributions are stored on
