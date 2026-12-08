@@ -22,7 +22,7 @@ import relate
 
 from forecasttrail.agent.demo import TIMES
 from forecasttrail.config import ROOT, get_config
-from forecasttrail.explain import ChangeItem
+from forecasttrail.explain import ChangeItem, ChangeReach, GroupedChange
 from forecasttrail.graph.viewer_json import _evidence, build_viewer_data, write_viewer_data
 from forecasttrail.viewer_shots import ShotError, page_checks, plan_frames
 
@@ -68,7 +68,12 @@ def test_evidence_effect_fields(
 ) -> None:
     ch = {"id": "chg:x", "description": "d", "kind": "data_revision", "cycle": item.effect_cycle,
           "injected": True}  # fmt: skip
-    ev = _evidence(ch, "rolling_4", item, c2)
+    via = (ChangeReach("rolling_4", 1.2, True), ChangeReach("sku_age", 1.3, False))
+    ev = _evidence(ch, GroupedChange(item, via), c2)
+    assert ev["drivers"] == [
+        {"driver": "rolling_4", "factor": 1.2, "reads_changed_weeks": True},
+        {"driver": "sku_age", "factor": 1.3, "reads_changed_weeks": False},
+    ]
     assert ev["effect_cycle"] == item.effect_cycle
     assert ev["on_displayed_forecast"] is displayed
     assert ev["joint_with"] == item.joint_with
@@ -223,6 +228,8 @@ def test_viewer_renders_effect_labels(
     assert DISPLAYED not in wide
     for text in texts.values():
         assert "SIMULATED" in text
+        assert "reached via" in text  # grouped by change: drivers marked by reads flag
+        assert "reads the changed weeks" in text or "does not read them" in text
 
 
 @pytest.mark.browser

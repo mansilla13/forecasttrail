@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from forecasttrail.agent.cypher_guard import check_read_only
 from forecasttrail.agent.errors import ToolError
 from forecasttrail.config import ProjectConfig, get_config, get_themes
-from forecasttrail.explain import change_items
+from forecasttrail.explain import GroupedChange, effect_ratio, group_changes, lineage_rows
 from forecasttrail.forecast.calendar import week_monday
 from forecasttrail.graph import RetryStats, run_query, transaction, with_retry
 from forecasttrail.graph.build import theme_matches
@@ -119,25 +119,41 @@ class DriverChange(BaseModel):
     driver: str
     factor: float = Field(description="Multiplicative effect on the forecast, exp(delta SHAP)")
     source: str | None
-    changes: list[str]
     overrides: list[str]
-    change_effects: list[float | None] | None = Field(
-        default=None,
-        description="Counterfactual effect of each change (same order as changes): (value - "
-        "value_cf) / value from (Change)-[:MOVED {effect}]->(Forecast), ADR-0020/0023; value / "
-        "value_cf = 1 / (1 - effect). It is the effect on the forecast of the cycle in "
-        "change_effect_cycles (the cycle where the change entered): this forecast only when "
-        "that equals to_cycle. null = no measurable effect",
+
+
+class ChangeReach(BaseModel):
+    driver: str = Field(description="A driver row (or base_value) that names the change")
+    factor: float = Field(description="That driver's factor (as in drivers)")
+    reads_changed_weeks: bool | None = Field(
+        description="true: the change alters a week this driver reads for the later forecast "
+        "(ADR-0022 lineage, the v2 test incl. explain.lineage_epsilon); false: it reaches the "
+        "driver only through its data source; null: base_value, a model change has no weeks"
     )
-    change_effect_cycles: list[str | None] | None = Field(
-        default=None,
-        description="Per change: the cycle whose forecast (same SKU and target week) its effect "
-        "refers to; equal to to_cycle means this forecast",
+
+
+class NamedChange(BaseModel):
+    # Owner rule: the ratio comes first and the stored effect, (value - value_cf) / value, is
+    # not returned (it would read as a percent; 0.27 is x1.37). ADR-0020/0023, MOVED edges.
+    effect_ratio: float | None = Field(
+        description="value / value without the change (counterfactual): 1.37 means the forecast "
+        "is 37% higher than without the change; null = no measurable effect"
     )
-    change_effects_joint_with: list[int] | None = Field(
-        default=None,
-        description="Per change: other changes of the SKU booked in the same cycle; > 0 means "
-        "the effect is their joint counterfactual",
+    vs_without_change: str | None = Field(
+        description="effect_ratio as text, (ratio - 1) in percent, e.g. '+37.1% vs. without "
+        "the change'; null = no measurable effect"
+    )
+    description: str = Field(description="The logged (simulated) change")
+    effect_cycle: str | None = Field(
+        description="The cycle whose forecast (same SKU and target week) effect_ratio refers to, "
+        "where the change entered; equal to to_cycle means this forecast"
+    )
+    joint_with: int = Field(
+        description="Other changes of the SKU booked in that cycle; > 0 means effect_ratio is "
+        "their joint counterfactual"
+    )
+    reached_via: list[ChangeReach] = Field(
+        description="The drivers that name this change, largest |log factor| first"
     )
 
 
@@ -146,9 +162,13 @@ class ChangeExplanation(BaseModel):
     for_target_week: str = Field(description="The week both compared forecasts are for")
     from_cycle: str = Field(description="Cycle that made the earlier forecast")
     to_cycle: str = Field(description="Cycle that made the later forecast")
-    meaning: str = Field(description="How to read the drivers")
+    meaning: str = Field(description="How to read drivers and changes")
     version: str = Field(description="Explainer version: v1 source-level, v2 week-level lineage")
-    drivers: list[DriverChange]
+    drivers: list[DriverChange] = Field(description="Top drivers by |log factor|, then base_value")
+    changes: list[NamedChange] = Field(
+        default_factory=list,
+        description="Each logged change named by a driver, once, in cause-ranking order",
+    )
 
 
 class FvaRow(BaseModel):
@@ -520,6 +540,10 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
         )
     params = {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to}
     rows = run_query(conn, query, {**params, **EXPLAIN_PARAMS[v](get_config())})
+    # reads_changed_weeks: the v2 lineage rows of the same pair (ADR-0022, same drivers)
+    lineage = (
+        rows if v == "v2" else lineage_rows(conn, {**params, **EXPLAIN_PARAMS["v2"](get_config())})
+    )
     return ChangeExplanation(
         sku=sku,
         for_target_week=target_week,
@@ -528,28 +552,38 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
         meaning=(
             f"Why the forecast for target week {target_week} moved between the forecast made in "
             f"cycle {cycle_from} and the one made in cycle {cycle_to}: each driver's factor is its "
-            "multiplicative effect on that move (1.14 = +14%); change_effects are measured on "
-            "the forecast of the cycle in change_effect_cycles."
+            "multiplicative effect on that move (1.14 = +14%). changes lists each logged change "
+            "once, with effect_ratio = value \u00f7 value without the change (\u00d71.37 means "
+            "the forecast is 37.1% higher than without the change), measured on the forecast of "
+            "effect_cycle, and reached_via, the drivers that name it, each marked "
+            "reads_changed_weeks (true: the driver reads a week the change altered; false: it "
+            "only shares the data source; null: model change)."
         ),
         version=v,
         drivers=[_driver_change(r) for r in rows],
+        changes=[_named_change(g) for g in group_changes(rows, lineage)],
     )
 
 
 def _driver_change(r: Mapping[str, Any]) -> DriverChange:
-    """One explain/change(_lineage) row; `changes` items are {description, effect,
-    effect_cycle, joint_with} maps (ADR-0023)."""
-    items = change_items(r)
+    """One explain/change(_lineage) row; its changes are in ChangeExplanation.changes."""
     return DriverChange(
         driver=r["driver"],
         factor=r["factor"],
         source=r["source"],
-        changes=[i.description for i in items],
         overrides=[o for o in r["overrides"] or [] if o is not None],
-        change_effects=[i.effect for i in items],
-        change_effect_cycles=[i.effect_cycle for i in items],
-        change_effects_joint_with=[i.joint_with for i in items],
     )
+
+
+def _named_change(g: GroupedChange) -> NamedChange:
+    i = g.item
+    via = [ChangeReach(driver=c.driver, factor=c.factor, reads_changed_weeks=c.reads_changed_weeks)
+           for c in g.reached_via]  # fmt: skip
+    ratio = effect_ratio(i.effect)
+    vs = None if ratio is None else f"{(ratio - 1.0) * 100:+.1f}% vs. without the change"
+    return NamedChange(effect_ratio=ratio, vs_without_change=vs, description=i.description,
+                       effect_cycle=i.effect_cycle, joint_with=i.joint_with,
+                       reached_via=via)  # fmt: skip
 
 
 def regroup_fva(rows: Sequence[Mapping[str, Any]], group_by: GroupBy) -> list[FvaRow]:

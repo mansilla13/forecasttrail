@@ -1,15 +1,19 @@
 """WP8: compact, deterministic JSON subgraphs for the static viewer (viewer/, Cytoscape.js).
 
 Every value comes from the store through named queries (queries/export/*, plus existing queries
-used by name: explain/change, fva/by_planner, sim/planners, agent/product, agent/cold_start).
+used by name: explain/change, explain/change_lineage, fva/by_planner, sim/planners,
+agent/product, agent/cold_start).
 No embeddings are exported. Nodes and edges carry `simulated: true` when the graph marks them
 SIMULATED (Change.injected, Override.simulated, Planner.simulated).
 
 Files (all under settings.paths.viewer_data):
 - paths.json       explained forecast changes, one entry per SKU (the viewer's SKU selector);
-                   `evidence` = each named change's stored counterfactual effect (MOVED,
-                   ADR-0023: effect = (value - value_cf) / value, ratio = value / value_cf), drawn
-                   as a MOVED edge to the forecast of the change's cycle
+                   `evidence` = each named change once, with its stored counterfactual effect
+                   (MOVED, ADR-0023: effect = (value - value_cf) / value, ratio = value /
+                   value_cf), drawn as a MOVED edge to the forecast of the change's cycle, and
+                   `drivers` = the explain/change rows naming it ({driver, factor,
+                   reads_changed_weeks}, ADR-0022 lineage as explain/change_lineage, null for
+                   base_value), as the explain_change tool groups them
 - fva.json         fva/by_planner rows as stored (+ planner persona), no hand-typed numbers
 - cold_start.json  cold-start launch curves with their BASED_ON analogs and actual sales
 """
@@ -17,7 +21,6 @@ Files (all under settings.paths.viewer_data):
 from __future__ import annotations
 
 import json
-import math
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -26,7 +29,13 @@ import relate
 
 from forecasttrail.analog.method import iso_week_plus
 from forecasttrail.config import ProjectConfig
-from forecasttrail.explain import ChangeItem, change_descriptions, change_items, effect_ratio
+from forecasttrail.explain import (
+    GroupedChange,
+    change_descriptions,
+    effect_ratio,
+    group_changes,
+    lineage_rows,
+)
 from forecasttrail.graph.queries import run_query
 
 SCHEMA_VERSION = 1
@@ -106,7 +115,7 @@ def _actuals(conn: relate.Connection, sku: str, weeks: list[str], digits: int) -
 
 
 def explained_path(
-    conn: relate.Connection, sku: str, week: str, c1: str, c2: str, *, digits: int
+    conn: relate.Connection, sku: str, week: str, c1: str, c2: str, *, digits: int, eps: float
 ) -> dict[str, Any]:
     """One forecast's revision chain with drivers, sources, changes and overrides."""
     g = _Graph(digits)
@@ -146,17 +155,19 @@ def explained_path(
         )
         for src in sorted(d["sources"]):
             g.edge("COMPUTED_FROM", d_id, g.node("Source", src, src))
-    explanation = _explanation(conn, {"sku": sku, "week": week, "c1": c1, "c2": c2}, digits)
-    named = _named_changes(explanation)
+    params = {"sku": sku, "week": week, "c1": c1, "c2": c2}
+    explanation = _explanation(conn, params, digits)
+    lineage = lineage_rows(conn, {**params, "eps": eps})
+    named = {g.item.description: g for g in group_changes(explanation, lineage)}
     revisions: set[str] = set()  # descriptions of the logged data revisions in (c1, c2]
     evidence = []
     for ch in run_query(conn, "export/path_changes", {"sku": sku, "c1": c1, "c2": c2}):
         if ch["kind"] == "data_revision":
             revisions.add(ch["description"])
-        driver, item = named.get(ch["description"], (None, None))
-        effect = None if item is None else item.effect
-        if driver is not None and item is not None:
-            evidence.append(_evidence(ch, driver, item, c2))
+        grouped = named.get(ch["description"])
+        effect = None if grouped is None else grouped.item.effect
+        if grouped is not None:
+            evidence.append(_evidence(ch, grouped, c2))
         ch_id = g.node(
             "Change",
             ch["id"],
@@ -169,7 +180,7 @@ def explained_path(
         )
         g.edge("AFFECTS", ch_id, p_id)
         moved = ids.get(f"{sku}:{ch['cycle']}:{week}")
-        if driver is not None and effect is not None and moved is not None:
+        if grouped is not None and effect is not None and moved is not None:
             g.node("Change", ch["id"], f"{ch['kind']} ({ch['cycle']})", effect=effect,
                    ratio=effect_ratio(effect))  # fmt: skip
             g.edge("MOVED", ch_id, moved, effect=effect, ratio=effect_ratio(effect))
@@ -256,27 +267,21 @@ def _explanation(
     return explanation
 
 
-def _named_changes(explanation: list[dict[str, Any]]) -> dict[str, tuple[str, ChangeItem]]:
-    """ADR-0023: description -> (the largest |log factor| explain row naming it, as the explainer
-    ranks causes; its stored MOVED effect). `explanation` is in byte-stable, not rank, order."""
-    named: dict[str, tuple[str, ChangeItem]] = {}
-    ranked = sorted(explanation, key=lambda r: (-abs(math.log(float(r["factor"]))), r["driver"]))
-    for row in ranked:
-        for item in change_items(row):
-            named.setdefault(item.description, (str(row["driver"]), item))
-    return named
-
-
-def _evidence(ch: dict[str, Any], driver: str, item: ChangeItem, c2: str) -> dict[str, Any]:
-    """A named change with its counterfactual effect (ratio = value / value_cf, None = none) on
-    the forecast of `effect_cycle` (the explained forecast only when that is c2)."""
+def _evidence(ch: dict[str, Any], grouped: GroupedChange, c2: str) -> dict[str, Any]:
+    """A named change, once, with its counterfactual effect (ratio = value / value_cf, None =
+    none) on the forecast of `effect_cycle` (the explained forecast only when that is c2) and the
+    drivers that name it (largest |log factor| first; reads_changed_weeks as explain_change)."""
+    item = grouped.item
     effect = item.effect
     return {
         "change": ch["id"],
         "description": ch["description"],
         "kind": ch["kind"],
         "cycle": ch["cycle"],
-        "driver": driver,
+        "drivers": [
+            {"driver": r.driver, "factor": r.factor, "reads_changed_weeks": r.reads_changed_weeks}
+            for r in grouped.reached_via
+        ],
         "effect": effect,
         "ratio": effect_ratio(effect),
         "effect_cycle": item.effect_cycle,
@@ -347,6 +352,7 @@ def build_viewer_data(
     """File name -> JSON document. `skus` / `cold_skus` override the automatic picks."""
     v = cfg.viewer
     digits = v.float_digits
+    eps = cfg.explain.lineage_epsilon  # reads_changed_weeks as explain_change (ADR-0022)
     candidates = run_query(conn, "export/demo_candidates", {"limit": 50 * v.demo_paths})
     picks: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -362,7 +368,8 @@ def build_viewer_data(
     if not picks:
         raise ViewerExportError("no forecast with an override and a logged change on its path")
     paths = [
-        explained_path(conn, c["sku"], c["week"], c["c1"], c["c2"], digits=digits) for c in picks
+        explained_path(conn, c["sku"], c["week"], c["c1"], c["c2"], digits=digits, eps=eps)
+        for c in picks
     ]
     # paths whose explain/change rows name a source (the logged change is among the top drivers)
     # first: they read best in the demo; the stable sort keeps the candidate order otherwise

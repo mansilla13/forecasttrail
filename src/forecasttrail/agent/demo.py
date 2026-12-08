@@ -18,16 +18,17 @@ from rich.table import Table
 
 from forecasttrail.agent.tools import (
     ChangeExplanation,
+    ChangeReach,
     ColdStartForecast,
     DriverChange,
     ForecastHistory,
     FvaReport,
+    NamedChange,
     PlannerProfile,
     ToolError,
 )
 from forecasttrail.agent.worker import GraphWorker
 from forecasttrail.config import DemoCfg, get_config
-from forecasttrail.explain import effect_ratio
 
 console = Console()
 MAX_ANALOGS = 5
@@ -41,20 +42,19 @@ def pct(factor: float) -> str:
 
 
 def effect_text(
-    effect: float | None,
+    ratio: float | None,
     effect_cycle: str | None = None,
     cycle_to: str | None = None,
     joint_with: int = 0,
 ) -> str:
-    """A change's stored counterfactual effect (ADR-0023) as value / value_cf. The effect is on
+    """A change's counterfactual effect_ratio = value / value_cf (ADR-0023). It is on
     the forecast of the change's booking cycle `effect_cycle`: "this forecast" only when that is
     the explained forecast's cycle `cycle_to`, else the forecast where the change entered."""
     if effect_cycle is None or effect_cycle == cycle_to:
         target = "this forecast"
     else:
         target = f"the {effect_cycle} forecast (where the change entered)"
-    ratio = effect_ratio(effect)
-    if ratio is None or effect == 0.0:
+    if ratio is None or ratio == 1.0:
         return f"counterfactual effect on {target}: none measurable"
     text = f"counterfactual effect: this change moved {target} {TIMES}{ratio:.2f} ({pct(ratio)})"
     if joint_with:
@@ -62,9 +62,9 @@ def effect_text(
     return text
 
 
-def driver_sentence(d: DriverChange, cycle_to: str | None = None) -> str:
-    """One plain-language line per explain_change row (ADR-0016); `cycle_to` = the explained
-    forecast's cycle (labels a change's effect measured on another cycle's forecast)."""
+def driver_sentence(d: DriverChange) -> str:
+    """One plain-language line per explain_change driver row (ADR-0016); its logged changes are
+    listed once each by `change_sentence`."""
     if d.driver == "base_value":
         text = (
             f"model base value {pct(d.factor)}: the model changed between the cycles "
@@ -76,15 +76,25 @@ def driver_sentence(d: DriverChange, cycle_to: str | None = None) -> str:
         text = f"{d.driver} {pct(d.factor)}"
         if d.source:
             text += f" (data source: {d.source})"
-    n = len(d.changes)
-    effects = d.change_effects or [None] * n
-    cycles = d.change_effect_cycles or [None] * n
-    joint = d.change_effects_joint_with or [0] * n
-    for c, e, ec, j in zip(d.changes, effects, cycles, joint, strict=True):
-        text += f"\n    logged change: {c}\n      {effect_text(e, ec, cycle_to, j)}"
     for o in d.overrides:
         text += f"\n    planner override: {o}"
     return text
+
+
+def reach_text(r: ChangeReach) -> str:
+    """A driver that names a change, marked by whether it reads the changed weeks (ADR-0022)."""
+    if r.reads_changed_weeks is None:
+        return f"{r.driver} (n/a: model change)"
+    reads = "reads the changed weeks" if r.reads_changed_weeks else "does not read them"
+    return f"{r.driver} ({reads})"
+
+
+def change_sentence(c: NamedChange, cycle_to: str | None = None) -> str:
+    """A logged change once: its stored effect (labeled with the forecast it was measured on,
+    `cycle_to` = the explained forecast's cycle) and the drivers that reach it."""
+    via = ", ".join(reach_text(r) for r in c.reached_via)
+    effect = effect_text(c.effect_ratio, c.effect_cycle, cycle_to, c.joint_with)
+    return f"{c.description}\n      {effect}\n      reached via: {via}"
 
 
 FREE_TEXT_COLUMNS = ("persona", "description")
@@ -129,8 +139,12 @@ def explain_text(h: ForecastHistory, e: ChangeExplanation) -> str:
         head += f"\n  {v1:,.1f} -> {v2:,.1f} units ({pct(v2 / v1)})."
     if not e.drivers:
         return head + "\n  No driver moved enough to explain (no rows from explain_change)."
-    lines = [f"  {i}. {driver_sentence(d, e.to_cycle)}" for i, d in enumerate(e.drivers, 1)]
-    return "\n".join([head, "  Top drivers (multiplicative effect on the forecast):", *lines])
+    lines = [f"  {i}. {driver_sentence(d)}" for i, d in enumerate(e.drivers, 1)]
+    out = [head, "  Top drivers (multiplicative effect on the forecast):", *lines]
+    if e.changes:
+        out.append("  Logged changes (simulated):")
+        out += [f"  - {change_sentence(c, e.to_cycle)}" for c in e.changes]
+    return "\n".join(out)
 
 
 def fva_table(report: FvaReport, personas: dict[str, PlannerProfile]) -> Table:

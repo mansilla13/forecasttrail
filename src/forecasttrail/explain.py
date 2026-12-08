@@ -18,6 +18,7 @@ were booked in the same cycle, and the effect is their joint counterfactual.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -86,6 +87,48 @@ def change_items(row: Mapping[str, Any]) -> list[ChangeItem]:
 def change_descriptions(row: Mapping[str, Any]) -> list[str]:
     """Descriptions of the changes listed on an explain/change(_lineage) row."""
     return [i.description for i in change_items(row)]
+
+
+@dataclass(frozen=True)
+class ChangeReach:
+    """One explain row (driver) that names a change."""
+
+    driver: str  # Driver name or "base_value"
+    factor: float  # that row's multiplicative factor
+    # The change ALTERS a week this driver reads for the later forecast and the driver moved more
+    # than explain.lineage_epsilon: explain/change_lineage (v2, ADR-0022) also names it on this
+    # driver. None on the base_value row: a model change alters no week.
+    reads_changed_weeks: bool | None
+
+
+@dataclass(frozen=True)
+class GroupedChange:
+    """A named change once, with the drivers that reach it (largest |log factor| first)."""
+
+    item: ChangeItem
+    reached_via: tuple[ChangeReach, ...]
+
+
+def group_changes(
+    rows: Sequence[Mapping[str, Any]], lineage: Sequence[Mapping[str, Any]]
+) -> list[GroupedChange]:
+    """Presentation of explain/change(_lineage) `rows` by change instead of by driver: each
+    change once (by description, in cause-ranking order, as `rank_causes`), with every row that
+    names it. `lineage` = explain/change_lineage rows of the same pair (same drivers, ADR-0022):
+    a driver reads the changed weeks iff its lineage row names the change too."""
+    read = {str(r["driver"]): {i.description for i in change_items(r)} for r in lineage}
+    ranked = sorted(rows, key=lambda r: (-abs(math.log(float(r["factor"]))), str(r["driver"])))
+    items: dict[str, ChangeItem] = {}
+    via: dict[str, list[ChangeReach]] = {}
+    for r in ranked:
+        driver = str(r["driver"])
+        for i in change_items(r):
+            items.setdefault(i.description, i)
+            reads = None if driver == BASE_VALUE else i.description in read.get(driver, set())
+            reach = ChangeReach(driver, float(r["factor"]), reads)
+            if all(x.driver != driver for x in via.setdefault(i.description, [])):
+                via[i.description].append(reach)
+    return [GroupedChange(items[d], tuple(via[d])) for d in items]
 
 
 def effect_ratio(effect: float | None) -> float | None:

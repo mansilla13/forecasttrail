@@ -483,10 +483,13 @@ def test_explain_v1_is_the_default_and_v2_is_callable(
         assert set(got.values()) == {want}, (extra, got)
     v1 = ro_worker.call_tool("explain_change", {**EXPLAIN_ARGS, "version": "v1"})
     # ADR-0023: one stored effect per listed change (fixture MOVED edges)
-    drivers = v1.model_dump()["drivers"]
-    assert all(len(d["change_effects"]) == len(d["changes"]) for d in drivers)
-    price = next(d for d in drivers if d["driver"] == "price")
-    assert price["change_effects"] == [pytest.approx(MOVED_EFFECT)]
+    dumped = v1.model_dump()
+    drivers = dumped["drivers"]
+    assert all("changes" not in d for d in drivers)  # grouped by change, not by driver
+    (price,) = dumped["changes"]
+    assert price["effect_ratio"] == pytest.approx(1 / (1 - MOVED_EFFECT))
+    assert "effect" not in price  # owner rule: only the ratio is returned
+    assert [r["driver"] for r in price["reached_via"]] == ["price"]
     v2 = ro_worker.call_tool("explain_change", {**EXPLAIN_ARGS, "version": "v2"}).model_dump()
     assert [d["driver"] for d in v2["drivers"]] == [d["driver"] for d in drivers]  # same rows
 

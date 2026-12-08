@@ -62,8 +62,12 @@ find_analogs and cold_start_forecast for new products. Use run_cypher (read-only
 other tool fits. SHAP factors are multiplicative (factor 0.64 = -36%). explain_change may
 return a row with driver "base_value" (source "model"): the change in the model's base value
 between the two cycles. That row explains model bumps (a new model version moves every
-forecast); it is not a data driver. Planner personas, injected changes and overrides are
-simulated; say so when you cite them."""
+forecast); it is not a data driver. explain_change lists each logged change once under
+changes; reached_via names the drivers that carry it, and reads_changed_weeks says whether that
+driver reads a week the change altered (false: it only shares the data source). Each change
+has effect_ratio = value / value without the change: x1.37 means the forecast is 37% higher
+than without the change (vs_without_change says it in words). Planner
+personas, injected changes and overrides are simulated; say so when you cite them."""
 
 OVERRIDE_INSTRUCTIONS = """\
 You are the override agent acting for one planner (a simulated persona). Read the latest
@@ -143,9 +147,11 @@ async def explain_change(  # noqa: PLR0917 - tool arguments
     version: ExplainVersion | None = None,
 ) -> ChangeExplanation:
     """Why the forecast for sku/target_week changed between two cycles: top drivers with
-    multiplicative factors, their data sources, logged changes (with change_effects, each
-    change's counterfactual effect on the forecast of the cycle in change_effect_cycles, where
-    it entered: this forecast only when that is to_cycle) and planner overrides.
+    multiplicative factors, their data sources and planner overrides; changes lists each logged
+    change once with its effect_ratio (value / value without the change, x1.37 = 37% higher;
+    measured on the forecast of effect_cycle, where it
+    entered: this forecast only when that is to_cycle) and reached_via, the drivers that name
+    it, each marked reads_changed_weeks (null = model change).
     version: v1 (source-level, default) or v2 (week-level lineage, for comparison); omit for the
     configured default."""
     args = {

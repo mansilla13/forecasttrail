@@ -565,3 +565,20 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   `make viewer-gif` reproduces docs/img byte-identically from it. GIF awaits owner review.
 - `make export`: lean `stores/forecasttrail.rl` 43.9 MB (43,859,968 bytes), counts match, under the
   47 MB PCA trigger (no PCA). `pytest -m store` and test_export pass on it; `make demo` runs on it.
+
+## 8 Dec: explain output grouped by change (presentation only)
+
+- `explain_change` now returns `changes` (each logged change once: `effect_ratio` first, then
+  `vs_without_change` ("+37.1% vs. without the change"), `description`, `effect_cycle`,
+  `joint_with`, `reached_via` = [{`driver`, `factor`, `reads_changed_weeks`}]). Owner rule: the
+  stored effect ((value - value_cf) / value) is not returned (0.27 would read as +27%; it is
+  x1.37); the demo formats from the ratio; tested on meaning, glossary and docstrings;
+  `drivers` keeps driver, factor, source, overrides (the per-driver change fields are gone, no
+  repetition). `reads_changed_weeks` reuses explain/change_lineage (ADR-0022, with
+  `explain.lineage_epsilon`): true iff v2 names the change on that driver; null on base_value (a
+  model change has no weeks). Pure grouping in `explain.group_changes`. No query or golden changed.
+- Same grouping in `make demo` / `ft explain` ("Logged changes (simulated)" with "reached via:"),
+  the MCP and agent docstrings, the planner glossary, `meaning`, and the viewer's evidence table
+  (`evidence[].drivers`); viewer JSON re-exported (identical from stores/planning and the .rl).
+- Demo on the committed store: the 22139 revision (W36 -> W37) is listed once, x1.37, reached via
+  sku_age (does not read them), rolling_4 (reads the changed weeks).

@@ -91,15 +91,18 @@ def build_server(worker: GraphWorker) -> MCPServer:
         version: ExplainVersion | None = None,
     ) -> ChangeExplanation:
         """Why the forecast for a product and target week changed between two cycles: the top
-        drivers as multiplicative factors (1.14 = +14%), each with its data source, the logged
-        (simulated) data changes and planner overrides behind it. A 'base_value' row (source
-        'model') is the change in the model itself, e.g. a model version bump. Each logged
-        change has its counterfactual effect in change_effects ((value - value_cf) / value;
-        null = no measurable effect), measured on the forecast of the cycle in
-        change_effect_cycles, where the change entered: this forecast only when that cycle is
-        to_cycle (change_effects_joint_with > 0: joint effect with other changes of that
-        cycle). version: 'v1' (source-level explainer, the default) or 'v2' (week-level
-        lineage, for comparison); omit it for the configured default."""
+        drivers as multiplicative factors (1.14 = +14%), each with its data source and planner
+        overrides. A 'base_value' row (source 'model') is the change in the model itself, e.g. a
+        model version bump. changes lists each logged (simulated) change once: effect_ratio
+        = value / value without the change (1.37 means the forecast is 37% higher than
+        without the change; null = none measurable) and its text vs_without_change, measured
+        on the forecast of effect_cycle, where the change entered (this forecast only when
+        that is to_cycle; joint_with > 0: joint with other changes of that cycle),
+        and reached_via, the drivers that name it, each with its factor and
+        reads_changed_weeks (true: the driver reads a week the change altered; false: it only
+        shares the change's data source; null: a model change, no weeks). version: 'v1'
+        (source-level explainer, the default) or 'v2' (week-level lineage, for comparison);
+        omit it for the configured default."""
         return await call(
             "explain_change",
             {

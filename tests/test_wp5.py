@@ -23,9 +23,11 @@ from forecasttrail.experiments.e3a import (
 from forecasttrail.experiments.stats import diff_ratio_ci, mean_ci, ratio_ci, resample_counts
 from forecasttrail.explain import (
     BASE_VALUE,
+    ChangeReach,
     Explanation,
     change_descriptions,
     explain_pair,
+    group_changes,
     rank_causes,
 )
 from forecasttrail.graph import open_store, run_query
@@ -454,3 +456,25 @@ def test_attach_effects_requires_every_pair() -> None:
                                          "value_cf", "effect"]))  # fmt: skip
     with pytest.raises(RuntimeError, match="no counterfactual effect"):
         attach_effects(cases, eff)
+
+
+def test_group_changes_lists_each_change_once() -> None:
+    """explain_change presentation: each change once, in cause order, with every driver row
+    naming it; reads_changed_weeks from the lineage rows, None on base_value (model change)."""
+
+    def ch(d: str, e: float | None = None) -> dict[str, object]:
+        return {"description": d, "effect": e}
+
+    rows = [
+        {"driver": "lag_1", "factor": 1.1, "changes": [ch("a", 0.2), ch("b")]},
+        {"driver": "price", "factor": 0.6, "changes": [ch("a", 0.2)]},
+        {"driver": BASE_VALUE, "factor": 0.9, "changes": [ch("m", -0.1)]},
+    ]
+    lineage = [{"driver": "price", "factor": 0.6, "changes": [ch("a", 0.2)]}]
+    got = group_changes(rows, lineage)
+    assert [g.item.description for g in got] == ["a", "m", "b"]
+    assert [(r.driver, r.reads_changed_weeks) for r in got[0].reached_via] == [
+        ("price", True), ("lag_1", False)
+    ]  # fmt: skip
+    assert got[1].reached_via == (ChangeReach(BASE_VALUE, 0.9, None),)
+    assert got[0].item.effect == 0.2

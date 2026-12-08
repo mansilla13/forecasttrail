@@ -15,8 +15,14 @@ import pandas as pd
 import pytest
 import relate
 
-from forecasttrail.agent.demo import TIMES, driver_sentence, effect_text
-from forecasttrail.agent.tools import DriverChange
+from forecasttrail.agent.demo import (
+    TIMES,
+    change_sentence,
+    driver_sentence,
+    effect_text,
+    reach_text,
+)
+from forecasttrail.agent.tools import ChangeReach, DriverChange, NamedChange
 from forecasttrail.config import get_config
 from forecasttrail.explain import ChangeItem, change_items, effect_ratio
 from forecasttrail.forecast.backtest import load_inputs
@@ -51,32 +57,38 @@ def test_moved_rows_keep_nonzero_effects_on_the_change_cycle() -> None:
 def test_effect_ratio_and_text() -> None:
     assert effect_ratio(None) is None
     assert effect_ratio(0.2) == pytest.approx(1.25)  # value = 1.25 * value_cf
-    assert f"moved this forecast {TIMES}1.25 (+25.0%)" in effect_text(0.2, "2011-W31", "2011-W31")
-    assert f"{TIMES}0.80 (-20.0%)" in effect_text(-0.25)
+    assert f"moved this forecast {TIMES}1.25 (+25.0%)" in effect_text(1.25, "2011-W31", "2011-W31")
+    assert f"{TIMES}0.80 (-20.0%)" in effect_text(0.8)
     assert effect_text(None) == "counterfactual effect on this forecast: none measurable"
     # an effect measured on an earlier cycle's forecast is never "this forecast"
-    wider = effect_text(0.2, "2011-W31", "2011-W32")
+    wider = effect_text(1.25, "2011-W31", "2011-W32")
     assert "this forecast" not in wider
     assert f"moved the 2011-W31 forecast (where the change entered) {TIMES}1.25" in wider
     assert effect_text(None, "2011-W31", "2011-W32") == (
         "counterfactual effect on the 2011-W31 forecast (where the change entered): none measurable"
     )
-    assert effect_text(0.2, "2011-W31", "2011-W31", joint_with=1).endswith(
+    assert effect_text(1.25, "2011-W31", "2011-W31", joint_with=1).endswith(
         ", together with 1 other change(s) booked in that cycle"
     )
-    d = DriverChange(
-        driver="rolling_12", factor=1.18, source="sales_history",
-        changes=["Simulated: revision", "Simulated: other"], overrides=[],
-        change_effects=[0.15, None], change_effect_cycles=["2011-W32", "2011-W31"],
-        change_effects_joint_with=[0, 0],
-    )  # fmt: skip
-    text = driver_sentence(d, "2011-W32")
-    assert "logged change: Simulated: revision" in text
+    reach = [ChangeReach(driver="rolling_12", factor=1.18, reads_changed_weeks=True),
+             ChangeReach(driver="sku_age", factor=1.3, reads_changed_weeks=False)]  # fmt: skip
+    c = NamedChange(effect_ratio=1 / 0.85, vs_without_change="+17.6% vs. without the change",
+                    description="Simulated: revision", effect_cycle="2011-W32",
+                    joint_with=0, reached_via=reach)  # fmt: skip
+    text = change_sentence(c, "2011-W32")
+    assert text.startswith("Simulated: revision")
     assert f"this change moved this forecast {TIMES}1.18" in text
-    assert "on the 2011-W31 forecast (where the change entered): none measurable" in text
-    legacy = DriverChange(driver="price", factor=0.9, source="price_list",
-                          changes=["Simulated: x"], overrides=[])  # fmt: skip
-    assert "none measurable" in driver_sentence(legacy)
+    assert text.endswith(
+        "reached via: rolling_12 (reads the changed weeks), sku_age (does not read them)"
+    )
+    other = c.model_copy(update={"effect_ratio": None, "effect_cycle": "2011-W31"})
+    assert "on the 2011-W31 forecast (where the change entered): none measurable" in (
+        change_sentence(other, "2011-W32")
+    )
+    bump = ChangeReach(driver="base_value", factor=1.01, reads_changed_weeks=None)
+    assert reach_text(bump) == "base_value (n/a: model change)"
+    d = DriverChange(driver="price", factor=0.9, source="price_list", overrides=[])
+    assert driver_sentence(d) == "price -10.0% (data source: price_list)"
 
 
 def test_change_items_read_description_effect_and_cycle() -> None:
@@ -101,8 +113,8 @@ def test_fixture_wider_window_labels_the_entry_cycle(fixture_graph: relate.Conne
     from forecasttrail.agent.tools import explain_change, forecast_history  # noqa: PLC0415
 
     e = explain_change(fixture_graph, "85123A", "2011-W32", "2011-W30", "2011-W31", "v1")
-    price = next(d for d in e.drivers if d.driver == "price")
-    assert price.change_effect_cycles == ["2011-W31"] and price.change_effects_joint_with == [0]
+    (price,) = e.changes
+    assert price.effect_cycle == "2011-W31" and price.joint_with == 0
     text = explain_text(forecast_history(fixture_graph, "85123A", "2011-W32"), e)
     assert "moved this forecast" in text
     relabeled = e.model_copy(update={"to_cycle": "2011-W32"})
@@ -259,9 +271,7 @@ def test_built_store_wider_window_effect_is_the_entry_cycles(
     history = forecast_history(built_store, sku, week)
     for version in ("v1", "v2"):
         e = explain_change(built_store, sku, week, first, later, version)
-        found = [(eff, ec) for d in e.drivers
-                 for eff, ec in zip(d.change_effects or [], d.change_effect_cycles or [],
-                                    strict=True)]  # fmt: skip
+        found = [(1 - 1 / (c.effect_ratio or 1.0), c.effect_cycle) for c in e.changes]
         assert found or version == "v2", "explain/change does not name the revision"
         if found:
             assert all(ec == entered for _, ec in found)

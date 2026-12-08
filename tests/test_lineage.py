@@ -263,6 +263,28 @@ def test_lineage_needs_an_altered_read_week(lineage_fixture: relate.Connection) 
     assert explain_pair(conn, "85123A", "2011-W32", C1, C2).top(1) == [PRICE]
 
 
+def test_explain_change_groups_by_change_with_the_reads_flag(
+    lineage_fixture: relate.Connection,
+) -> None:
+    """Presentation (v1 unchanged): the 22423 revision is named by lag_1 and rolling_4 rows
+    but listed once; with an ALTERS edge on 2011-W29 (inside rolling_4's window L-3..L, outside
+    lag_1's L, L = 2011-W30 for target W32) only rolling_4 reads the changed weeks."""
+    from forecasttrail.agent.tools import explain_change  # noqa: PLC0415
+
+    conn = lineage_fixture
+    rev = "Simulated: week 2011-W29 sales of 22423 revised up 40%"
+
+    def via() -> list[tuple[str, bool | None]]:
+        e = explain_change(conn, "22423", "2011-W32", C1, C2, "v1")
+        assert [c.description for c in e.changes] == [rev]  # once, not once per driver
+        assert sum(rev in str(d.model_dump()) for d in e.drivers) == 0
+        return [(r.driver, r.reads_changed_weeks) for r in e.changes[0].reached_via]
+
+    assert via() == [("lag_1", False), ("rolling_4", False)]  # no ALTERS yet
+    _alters(conn, "chg-2011-W31-rev-22423", ["2011-W29"])
+    assert via() == [("lag_1", False), ("rolling_4", True)]
+
+
 def test_alters_after_c2_last_known_week_changes_nothing(
     lineage_fixture: relate.Connection,
 ) -> None:

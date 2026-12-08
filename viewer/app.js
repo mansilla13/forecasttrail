@@ -86,11 +86,13 @@ function showPath(sku) {
         .map((r) => `<tr><td>${esc(r.driver)}</td><td>${esc(r.factor)}</td><td>${esc(r.source ?? "")}</td></tr>`)
         .join("")}</table>`
     : "<p class=\"hint\">explain/change returned no rows.</p>";
-  // ADR-0023: each named change's stored counterfactual effect (MOVED), value / value_cf
+  // ADR-0023: each named change once, its stored counterfactual effect (MOVED), value / value_cf,
+  // and the drivers that reach it, marked by whether they read the changed weeks (ADR-0022)
   const evidence = (p.evidence || []).length
-    ? `<table><tr><th>logged change</th><th>via</th><th>counterfactual effect</th></tr>${p.evidence
+    ? `<table><tr><th>logged change</th><th>reached via</th><th>counterfactual effect</th></tr>${p.evidence
         .map((e) => `<tr><td>${esc(e.kind)} (${esc(e.cycle)})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
-          <td>${esc(e.driver)}</td>
+          <td>${(e.drivers || []).map((d) => `${esc(d.driver)} (${d.reads_changed_weeks == null
+            ? "n/a: model change" : d.reads_changed_weeks ? "reads the changed weeks" : "does not read them"})`).join(", ")}</td>
           <td>${effectText(e)}</td></tr>`)
         .join("")}</table>`
     : '<p class="hint">explain/change names no logged change.</p>';
