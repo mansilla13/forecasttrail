@@ -32,7 +32,10 @@ unavailable, without saying what it does.
   `agent/cold_start` by name). Demo paths are picked by `export/demo_candidates` (a non-model-bump
   Change in (c1, c2] whose Source feeds one of the newer forecast's drivers, and an override on
   some forecast of the same SKU and target week; largest `|REVISES.delta|` first), one per SKU,
-  `[viewer] demo_paths` of them; `--sku` overrides. Order: the video story first (explain/change
+  every SKU with a candidate (`export/demo_candidates`, capped by `[viewer] candidate_limit`;
+  hitting the cap fails); `--sku` overrides. Cold-start examples: every k-th test launch by
+  (launch_week, sku), k = ceil(n / `[viewer] cold_start_target`), plus `[demo] cold_start_sku`
+  (listed first, the viewer's default), never by accuracy. Order: the video story first (explain/change
   names a logged data revision, and a later cycle has an override; `paths.json.default_sku`), then
   paths whose explain/change rows name a source. Nodes the graph marks as simulated carry
   `simulated: true` and the viewer draws them dashed.

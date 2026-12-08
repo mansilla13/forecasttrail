@@ -355,10 +355,15 @@ def _all_rows(conn: relate.Connection, query: str, limit: int) -> list[dict[str,
 def pick_cold_launches(launches: list[dict[str, Any]], target: int, keep: list[str]) -> list[str]:
     """Cold-start launches to export (fixed rule, never by accuracy): order the launches by
     (launch_week, sku), take every k-th from the first with k = ceil(n / target), and add the
-    `keep` SKUs (video / demo picks). Reads only `sku` and `launch_week`. `keep` comes first, in
+    `keep` SKUs (video / demo picks). Reads only `sku` and `launch_week`; one entry per SKU
+    (its earliest launch week). `keep` comes first, in
     its order (the first is the viewer's default example), then the k-th picks in rule order."""
-    ordered = sorted({(r["launch_week"], r["sku"]) for r in launches})
-    known = {sku for _, sku in ordered}
+    first_week: dict[str, str] = {}
+    for r in launches:  # one entry per SKU (its earliest launch week)
+        week = first_week.get(r["sku"])
+        first_week[r["sku"]] = r["launch_week"] if week is None else min(week, r["launch_week"])
+    ordered = sorted((week, sku) for sku, week in first_week.items())
+    known = set(first_week)
     k = max(1, math.ceil(len(ordered) / target))
     first = [s for s in dict.fromkeys(keep) if s in known]
     return first + [sku for _, sku in ordered[::k] if sku not in first]
@@ -405,11 +410,10 @@ def build_viewer_data(
         )
 
     if not cold_skus:
-        # default example first: the largest forecast launch curve (the query's order), then the
-        # [demo] launch, then every k-th launch by (launch_week, sku)
+        # the [demo] / video launch first (the viewer's default), then every k-th launch by
+        # (launch_week, sku)
         launches = _all_rows(conn, "export/cold_start_candidates", v.candidate_limit)
-        keep = [launches[0]["sku"], cfg.demo.cold_start_sku] if launches else []
-        cold_skus = pick_cold_launches(launches, v.cold_start_target, keep)
+        cold_skus = pick_cold_launches(launches, v.cold_start_target, [cfg.demo.cold_start_sku])
     if not cold_skus:
         raise ViewerExportError("no cold-start forecasts in the store (run the analogs step)")
     colds = [cold_start_example(conn, s, digits) for s in cold_skus]

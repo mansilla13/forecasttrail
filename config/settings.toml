@@ -226,7 +226,7 @@ drop_properties = [
 # WP8: `ft export-json` -> paths.viewer_data (Cytoscape JSON; see viewer/README.md).
 # Paths: every SKU with an explained change path (export/demo_candidates), one path per SKU.
 # Cold start: launches ordered by (launch_week, sku), every k-th with k = ceil(n / target), plus
-# the default example (largest forecast curve) and [demo] cold_start_sku; never by accuracy.
+# [demo] cold_start_sku (the video launch, listed first: the viewer's default); never by accuracy.
 candidate_limit = 100000                   # safety cap on candidate query rows (hitting it fails)
 cold_start_target = 100                    # about this many cold-start launches exported
 float_digits = 4                           # floats rounded in the JSON (deterministic, small)

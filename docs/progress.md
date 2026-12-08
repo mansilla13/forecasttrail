@@ -666,3 +666,19 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   1.29 MB; max_json_mb stays 2.0. Re-exported read-only from forecasttrail/stores/planning.
 - Gates: make check 596 passed / 74 skipped; -m browser 5 passed; FT_STORE read-only, file by
   file: test_viewer_effect 20, test_export 37, test_moved 9, test_wp7b_cli 37 passed.
+
+### gif-final review fixes
+
+- ADR-0019: paths = every SKU with a candidate (capped by candidate_limit, hitting it fails);
+  cold-start rule stated. Cold-start keep list is only `[demo] cold_start_sku` (listed first);
+  `pick_cold_launches` de-duplicates by SKU (earliest launch week). Re-export read-only: identical.
+- MOVED curve: control points computed against the node-border line cytoscape uses (they were
+  off by up to 20 px), routed under every node, up the gutter right of the target's column and
+  level into the target; clears the W38 label and the ADJUSTS edge. Shot check now samples the
+  curve against path + ADJUSTS edges and every other node + label box, in both views.
+- byImpact guards non-finite / non-positive factors. New tests: MOVED style (dashed, thinner),
+  planner rendered label, demo half-away rounding (pct(1.0625) = +6.3%, ×1.125 -> ×1.13),
+  candidate_limit cap raises, one entry per SKU.
+- Font px at 880: ×1.37 11.8, −15.1 units 11.8, forecasts 12.9, measured-effect label 13.7.
+- Gates: make check 599 passed / 74 skipped; -m browser 5 passed; FT_STORE file by file:
+  test_viewer_effect 21, test_export 39 passed.

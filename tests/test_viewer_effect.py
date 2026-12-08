@@ -162,6 +162,16 @@ def test_fmt_fixed() -> None:
     assert fixed(1234.25, 1, sep=True) == "1,234.3" and fixed(0.05, 1, sign=True) == "+0.1"
 
 
+def test_demo_uses_shared_rounding() -> None:
+    """The CLI demo rounds halves away from zero (forecasttrail.fmt), not format()'s half-even:
+    exact binary halves 6.25 and 1.125."""
+    from forecasttrail.agent.demo import effect_text, pct  # noqa: PLC0415
+
+    assert format(6.25, ".1f") == "6.2"  # what the demo printed before
+    assert pct(1.0625) == "+6.3%"
+    assert f"{TIMES}1.13 (+12.5%)" in effect_text(1.125)
+
+
 def test_round_half_away_python() -> None:
     """Python side of the shared rule: half away from zero, not round()'s half to even."""
     for x, d, want in _HALF_CASES:
@@ -473,6 +483,13 @@ def test_viewer_selection_plain_then_raw(chromium: None) -> None:
         assert plain_text.strip() and not open_ and "id" in raw_text
 
 
+_STYLES_JS = """() => {
+  const m = state.cy.edges("[rel = 'MOVED']");
+  const other = state.cy.edges(".path").filter((e) => e.data("rel") !== "MOVED")[0];
+  return [{ line: m.style("line-style"), width: parseFloat(m.style("width")) },
+          parseFloat(other.style("width")), state.cy.nodes("[kind = 'Planner']")[0].style("label")];
+}"""
+
 _STRAIGHT_ACROSS_JS = """() => {
   const m = state.cy.edges("[rel = 'MOVED']");
   const top = state.cy.nodes("[kind = 'Driver']").min((n) => n.position("y")).ele.position();
@@ -510,6 +527,7 @@ def test_viewer_legible_and_moved_routed(chromium: None) -> None:
             arg=shots.sku,
         )
         sizes = page.evaluate(READABLE_JS, [narrated(path, shots), True])
+        styles = page.evaluate(_STYLES_JS)
         routed = page.evaluate(MOVED_CROSSES_JS)
         # live check: the change moved above-left of the drivers, edge flattened to a straight
         # line, must cross the lineage path
@@ -520,6 +538,9 @@ def test_viewer_legible_and_moved_routed(chromium: None) -> None:
     scale = shots.readme_width / shots.width
     assert len(sizes) == len(narrated(path, shots)) + 3, sizes
     assert all(px * scale >= shots.min_readable_px for px in sizes.values()), sizes
+    moved, path_width, planner = styles
+    assert moved["line"] == "dashed" and moved["width"] < path_width
+    assert planner == "Christmas booster (simulated)"  # rendered graph label, not the id
     assert routed == [] and straight and all(not h.endswith("not curved") for h in straight)
 
 

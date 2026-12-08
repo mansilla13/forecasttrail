@@ -77,8 +77,8 @@ const STYLE = [
       "target-arrow-color": PATH_COLOR, "z-index": 10 } },
   // the measured effect (MOVED): thin, dashed, always labelled, routed below the lineage path
   { selector: "edge[rel = 'MOVED']", style: { width: 2, "line-style": "dashed",
-      "curve-style": "unbundled-bezier", label: edgeLabel, "font-weight": "bold",
-      color: "#8a3b00", "text-rotation": "none", "text-margin-y": 12 } },
+      "curve-style": "unbundled-bezier", label: edgeLabel, "font-weight": "bold", "font-size": 17,
+      color: "#8a3b00", "text-rotation": "none", "text-margin-y": 14, "text-margin-x": -90 } },
   { selector: ".dim", style: { opacity: 0.3 } },
   { selector: ".side", style: { opacity: 0.45 } },
   { selector: "edge.side", style: { "line-style": "dashed" } },
@@ -276,19 +276,37 @@ function fillPane(cy) {
   cy.nodes().forEach((n) => n.position({ x: n.position("x"), y: mid + (n.position("y") - mid) * k }));
 }
 
-// The MOVED edge runs from the change (first column) straight across the lineage path; bend it
-// below every node instead: two control points at ROUTE_WEIGHTS along the edge, both ROUTE_GAP
-// under the lowest node + label box, so the curve dips, runs flat under the graph and rises.
-const ROUTE_WEIGHTS = [0.15, 0.85];
+// The MOVED edge runs from the change (first column) straight across the lineage path; route it
+// around everything instead: down under the change, along ROUTE_GAP below the lowest node + label
+// box, up just right of the target's own column (left of any later column, e.g. Product in the
+// full view) and into the target from the right. Control points
+// are absolute positions converted to cytoscape's (weight, distance) along source -> target.
 function routeMoved(cy) {
   const bottom = Math.max(...cy.nodes().map((n) => box(n).y2)) + ROUTE_GAP;
   cy.edges("[rel = 'MOVED']").forEach((e) => {
-    const s = e.source().position();
-    const t = e.target().position();
-    const len = Math.hypot(t.x - s.x, t.y - s.y) || 1;
-    // distance along cytoscape's normal (-dy, dx) / len from the point at weight w to (x, bottom)
-    const dist = (w) => ((bottom - (s.y + w * (t.y - s.y))) * (t.x - s.x)) / len;
-    e.style({ "control-point-weights": ROUTE_WEIGHTS, "control-point-distances": ROUTE_WEIGHTS.map(dist) });
+    // cytoscape measures weights along the straight line between the two node borders
+    const sc = e.source().position();
+    const tc = e.target().position();
+    const l = Math.hypot(tc.x - sc.x, tc.y - sc.y) || 1;
+    const u = { x: (tc.x - sc.x) / l, y: (tc.y - sc.y) / l };
+    const rs = e.source().outerWidth() / 2;
+    const rt = e.target().outerWidth() / 2;
+    const s = { x: sc.x + u.x * rs, y: sc.y + u.y * rs };
+    const t = { x: tc.x - u.x * rt, y: tc.y - u.y * rt };
+    const column = cy.nodes().filter((n) => Math.abs(n.position("x") - tc.x) < 1).map(box);
+    const right = Math.max(...column.map((b) => b.x2)) + ROUTE_GAP / 2;
+    const dx = t.x - s.x;
+    const dy = t.y - s.y;
+    const len2 = dx * dx + dy * dy || 1;
+    // right-hand corners doubled: square turns, so the curve climbs straight up the gutter and
+    // runs level into the target instead of cutting across the labels stacked under it
+    const pts = [{ x: sc.x, y: bottom }, { x: right, y: bottom }, { x: right, y: bottom },
+      { x: right, y: tc.y }, { x: right, y: tc.y }];
+    e.style({
+      "control-point-weights": pts.map((p) => ((p.x - s.x) * dx + (p.y - s.y) * dy) / len2),
+      // distance along cytoscape's normal (-dy, dx) / len
+      "control-point-distances": pts.map((p) => ((p.x - s.x) * -dy + (p.y - s.y) * dx) / Math.sqrt(len2)),
+    });
   });
 }
 
@@ -346,7 +364,8 @@ function effectText(e) {
 // "Why it changed" rows: largest |log factor| first (×0.5 and ×2 weigh the same); base_value,
 // the model's starting point rather than a driver, always last.
 function byImpact(rows) {
-  const key = (r) => (r.driver === "base_value" ? -1 : Math.abs(Math.log(Number(r.factor))));
+  const impact = (f) => (Number.isFinite(f) && f > 0 ? Math.abs(Math.log(f)) : 0);
+  const key = (r) => (r.driver === "base_value" ? -1 : impact(Number(r.factor)));
   return [...rows].sort((a, b) => key(b) - key(a));
 }
 

@@ -535,6 +535,25 @@ def test_pick_cold_launches_rule() -> None:
     )  # fewer launches than the target: all of them
 
 
+def test_pick_cold_launches_one_entry_per_sku() -> None:
+    """A SKU listed twice (two launch weeks) is picked once, ordered by its earliest week."""
+    rows = [{"sku": "B", "launch_week": "2011-W20"}, {"sku": "A", "launch_week": "2011-W15"},
+            {"sku": "B", "launch_week": "2011-W10"}]  # fmt: skip
+    assert pick_cold_launches(rows, 100, []) == ["B", "A"]
+    assert pick_cold_launches(rows, 100, ["A"]) == ["A", "B"]
+
+
+def test_candidate_limit_cap_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hitting [viewer] candidate_limit fails the export instead of truncating it."""
+    from forecasttrail.graph import viewer_json  # noqa: PLC0415
+
+    monkeypatch.setattr(viewer_json, "run_query", lambda conn, q, p: [{}] * p["limit"])
+    with pytest.raises(viewer_json.ViewerExportError, match="candidate_limit"):
+        viewer_json._all_rows(None, "export/demo_candidates", 3)  # type: ignore[arg-type]
+    monkeypatch.setattr(viewer_json, "run_query", lambda conn, q, p: [{}] * (p["limit"] - 1))
+    assert len(viewer_json._all_rows(None, "export/demo_candidates", 3)) == 2  # type: ignore[arg-type]
+
+
 def test_pick_cold_launches_ignores_accuracy() -> None:
     """The rule reads sku and launch_week only: accuracy (or any other) columns change nothing."""
     rows = _launches(300)

@@ -16,8 +16,8 @@ make viewer        # serve this folder on http://localhost:8000
 - `fva.json`: the `fva/by_planner` rows as the query returns them.
 - `cold_start.json`: cold-start launches (curve, `BASED_ON` analogs, actual sales), about
   `[viewer] cold_start_target` (100) of them by a fixed rule, never by accuracy: order the test
-  launches by (launch_week, sku) and take every k-th, k = ceil(n / target), plus the default
-  example (largest forecast launch curve, first) and `[demo] cold_start_sku`. All JSON together:
+  launches by (launch_week, sku) and take every k-th, k = ceil(n / target), plus
+  `[demo] cold_start_sku` (the video launch, listed first: the default example). All JSON together:
   1.29 MB (cap `max_json_mb` 2.0, unchanged).
 
 Simulated nodes (changes, planners, overrides) carry `simulated: true` and are drawn with a dashed
@@ -58,11 +58,11 @@ Explained change view (`explainSubgraph` / `pathElements` in app.js, from the JS
 - Final round: "Why it changed" sorted by |log factor| (base_value last); "reached via" one
   driver per line, "✓ reads changed weeks" / "✗ doesn't" (full wording in the tooltip); the
   measured effect (MOVED) is a thin dashed edge labelled "measured effect ×1.37", routed below
-  every node (`routeMoved`); planner nodes show their readable name; columns stretch vertically
+  every node and up the gutter right of its target's column, entering it level (`routeMoved`); planner nodes show their readable name; columns stretch vertically
   to fill the pane (`fillPane`). Graph labels 16 px, side panel 14 px.
 - Shots are captured 1040 px wide; `make viewer-gif` measures the rendered font of the narrated
   numbers (×1.37, |FVA|, the compared forecasts' labels, the measured-effect label) scaled to
   `readme_width` (880) and refuses below `min_readable_px` (11), and refuses if the MOVED curve
-  crosses an explanation-path edge.
+  crosses an explanation-path or ADJUSTS edge or enters any other node + label box (both views).
 - Browser test `test_viewer_node_labels_do_not_overlap` checks the label boxes pairwise in both
   views; `make viewer-gif` refuses to write on an overlap.

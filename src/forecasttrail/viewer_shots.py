@@ -251,7 +251,8 @@ READABLE_JS = """([texts, graph]) => {
   return out;
 }"""
 
-# Path edges the MOVED curve crosses (quadratic bezier sampled vs straight path edges).
+# What the MOVED curve runs into (sampled quadratic pieces): explanation-path and ADJUSTS edges it
+# crosses (straight segments), and node + label boxes other than its own ends it enters.
 MOVED_CROSSES_JS = """() => {
   const cross = (a, b, c, d) => {
     const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
@@ -274,12 +275,18 @@ MOVED_CROSSES_JS = """() => {
                    y: (1 - u) ** 2 * a.y + 2 * u * (1 - u) * cp.y + u * u * b.y });
       }
     });
-    state.cy.edges(".path").forEach((e) => {
+    state.cy.edges(".path, [rel = 'ADJUSTS']").forEach((e) => {
       if (e.same(m)) return;
       const a = e.sourceEndpoint(), b = e.targetEndpoint();
       for (let i = 1; i < pts.length; i++) if (cross(pts[i - 1], pts[i], a, b)) {
         hits.push(e.id()); return;
       }
+    });
+    state.cy.nodes().forEach((n) => {
+      if (n.same(m.source()) || n.same(m.target())) return;
+      const bb = n.boundingBox({ includeLabels: true });
+      if (pts.some((p) => p.x > bb.x1 && p.x < bb.x2 && p.y > bb.y1 && p.y < bb.y2))
+        hits.push(`label:${n.data("name")}`);
     });
   });
   return hits;
@@ -358,9 +365,9 @@ def _shoot(
         overlaps = page.evaluate(OVERLAP_JS)
         if overlaps:
             raise ShotError(f"overlapping node labels (show all: {on}): {overlaps}")
-    crosses = page.evaluate(MOVED_CROSSES_JS)
-    if crosses:
-        raise ShotError(f"measured-effect edge crosses the explanation path: {crosses}")
+        crosses = page.evaluate(MOVED_CROSSES_JS)
+        if crosses:
+            raise ShotError(f"measured-effect edge runs into {crosses} (show all: {on})")
     pngs: list[Path] = []
     scale = shots.readme_width / shots.width
     legible: dict[str, float] = {}
