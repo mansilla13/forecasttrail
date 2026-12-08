@@ -27,7 +27,6 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from rich.console import Console
-from typer.testing import CliRunner
 
 from forecasttrail.agent import demo as demo_mod
 from forecasttrail.agent.agents import NotReadOnlyError
@@ -41,10 +40,10 @@ from forecasttrail.cli import app
 from forecasttrail.config import ROOT, DemoCfg, get_config
 from forecasttrail.graph import open_store
 from forecasttrail.mcp_server import build_server
+from tests.fixtures.cli import invoke, strip_ansi
 from tests.fixtures.plugin_wp7b import OUTSIDE_SKU
 from tests.fixtures.trail import MOVED_EFFECT, load_fixture
 
-runner = CliRunner()
 FIXTURE_PICKS = DemoCfg(
     sku="85123A",
     week="2011-W32",
@@ -113,7 +112,7 @@ def test_demo_cli_on_the_built_store() -> None:
     path = get_config().paths.working_store
     if not (path / "manifest.json").is_file():
         pytest.skip(f"no built store at {path}")
-    result = runner.invoke(app, ["demo", "--store", str(path)])
+    result = invoke(app, ["demo", "--store", str(path)])
     assert result.exit_code == 0, result.output
     assert "22139" in result.output and "christmas_booster" in result.output
 
@@ -121,9 +120,9 @@ def test_demo_cli_on_the_built_store() -> None:
 def test_demo_cli_reports_a_missing_pick_and_a_missing_store(
     fixture_store_path: Path, tmp_path: Path
 ) -> None:
-    result = runner.invoke(app, ["demo", "--store", str(fixture_store_path)])
+    result = invoke(app, ["demo", "--store", str(fixture_store_path)])
     assert result.exit_code == 1 and "22139" in result.output and "list_scope" in result.output
-    result = runner.invoke(app, ["demo", "--store", str(tmp_path / "nope")])
+    result = invoke(app, ["demo", "--store", str(tmp_path / "nope")])
     assert result.exit_code == 1 and "store not found" in result.output
 
 
@@ -149,7 +148,7 @@ def test_demo_cli_reports_a_missing_pick_and_a_missing_store(
     ids=["scope", "cycles", "history", "explain", "fva", "analogs", "cold_start", "cypher"],
 )  # fmt: skip
 def test_tool_commands(scope_store_path: Path, args: list[str], expect: str) -> None:
-    result = runner.invoke(app, [*args, "--store", str(scope_store_path)], env={"COLUMNS": "200"})
+    result = invoke(app, [*args, "--store", str(scope_store_path)], env={"COLUMNS": "200"})
     assert result.exit_code == 0, result.output
     assert expect in result.output
 
@@ -178,7 +177,7 @@ def test_tool_commands(scope_store_path: Path, args: list[str], expect: str) -> 
 def test_tool_commands_exit_1_with_the_scope(
     scope_store_path: Path, args: list[str], expect: str
 ) -> None:
-    result = runner.invoke(app, [*args, "--store", str(scope_store_path)], env={"COLUMNS": "300"})
+    result = invoke(app, [*args, "--store", str(scope_store_path)], env={"COLUMNS": "300"})
     assert result.exit_code == 1, result.output
     out = " ".join(result.output.split())
     assert expect in out
@@ -201,7 +200,7 @@ def test_every_read_tool_has_a_command() -> None:
     assert set(mirrors) == set(PLANNER_TOOLS)
     assert set(mirrors.values()) <= names
     for cmd in mirrors.values():
-        result = runner.invoke(app, [cmd, "--help"])
+        result = invoke(app, [cmd, "--help"])
         assert result.exit_code == 0 and "--store" in result.output
 
 
@@ -352,7 +351,7 @@ def test_smoke_cli_exits_2_when_the_endpoint_is_down(monkeypatch: pytest.MonkeyP
 
     cfg = get_config().llm.model_copy(update={"base_url": f"http://127.0.0.1:{port}/v1"})
     monkeypatch.setattr(ask, "get_config", lambda: get_config().model_copy(update={"llm": cfg}))
-    result = runner.invoke(app, ["agent-smoke"])
+    result = invoke(app, ["agent-smoke"])
     assert result.exit_code == 2 and "not reachable" in result.output
 
 
@@ -379,13 +378,13 @@ def test_smoke_cli_fails_on_a_missing_forecast_claim(
     monkeypatch.setattr(ask, "build_model", lambda choice: "stub")
     monkeypatch.setattr(ask, "demo_store", lambda store: fixture_store_path)
     monkeypatch.setattr(ask, "run_smoke", lambda worker, q, model: ([ok], answer))
-    result = runner.invoke(app, ["agent-smoke"])
+    result = invoke(app, ["agent-smoke"])
     assert result.exit_code == 1, result.output
     out = " ".join(result.output.split())
     assert "FAIL: the answer says the forecast for target week" in out
     assert "'not directly listed'" in out and "smoke_missing_phrases" in out
     monkeypatch.setattr(ask, "run_smoke", lambda worker, q, model: ([ok], "W40: 174.7 units"))
-    result = runner.invoke(app, ["agent-smoke"])
+    result = invoke(app, ["agent-smoke"])
     assert result.exit_code == 0 and "PASS" in result.output
 
 
@@ -463,7 +462,7 @@ def _explain_entry_points(
     out["mcp"] = asyncio.run(go())
     cli_args = ["explain", "--sku", "85123A", "--week", "2011-W32", "--from", "2011-W30",
                 "--to", "2011-W31", "--store", str(store), *cli_extra]  # fmt: skip
-    result = runner.invoke(app, cli_args, env={"COLUMNS": "300"})
+    result = invoke(app, cli_args, env={"COLUMNS": "300"})
     assert result.exit_code == 0, result.output
     out["cli"] = next(v for v in ("v1", "v2") if f"(explainer {v})" in result.output)
     return out
@@ -519,4 +518,4 @@ def test_every_entry_point_reads_the_configured_explain_default(
     # later demo sections may lack fixture data: only the explain section matters here
     with console.capture() as cap, contextlib.suppress(demo_mod.ToolError):
         demo_mod.run_demo(ro_worker, FIXTURE_PICKS)
-    assert "(explainer v2)" in cap.get()
+    assert "(explainer v2)" in strip_ansi(cap.get())

@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from typer.testing import CliRunner
 
 from forecasttrail import cli, steps
 from forecasttrail.cli import app
@@ -23,8 +22,7 @@ from forecasttrail.steps import (
     UnknownSlotError,
     write_report,
 )
-
-runner = CliRunner()
+from tests.fixtures.cli import invoke
 
 
 def _flat(text: str) -> str:
@@ -167,24 +165,24 @@ def test_write_report_lists_results(tmp_path: Path) -> None:
 
 def test_cli_build_unknown_step(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "BUILD_STEPS", _fake_build_registry(implemented=("base",)))
-    result = runner.invoke(app, ["build", "--step", "nope"])
+    result = invoke(app, ["build", "--step", "nope"])
     assert result.exit_code != 0
     assert "unknown build step" in _flat(result.output)
 
 
 def test_cli_build_not_implemented_step(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "BUILD_STEPS", _fake_build_registry(implemented=("base",)))
-    result = runner.invoke(app, ["build", "--step", "later"])
+    result = invoke(app, ["build", "--step", "later"])
     assert result.exit_code != 0
     assert "not implemented yet" in _flat(result.output)
 
 
 def test_cli_build_later_step_needs_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "BUILD_STEPS", _fake_build_registry(implemented=("base", "later")))
-    result = runner.invoke(app, ["build", "--step", "later", "--store", str(tmp_path / "s")])
+    result = invoke(app, ["build", "--step", "later", "--store", str(tmp_path / "s")])
     assert result.exit_code == 1
     assert "run `ft build --step base` first" in _flat(result.output)
-    result = runner.invoke(app, ["build", "--step", "later", "--force"])
+    result = invoke(app, ["build", "--step", "later", "--force"])
     assert result.exit_code == 1
     assert "only valid when the base step runs" in _flat(result.output)
 
@@ -195,7 +193,7 @@ def test_cli_build_runs_steps_in_order(tmp_path: Path, monkeypatch: pytest.Monke
     for name in ("later", "base"):
         reg.register(name)(lambda ctx, name=name: calls.append(name) is None)
     monkeypatch.setattr(cli, "BUILD_STEPS", reg)
-    result = runner.invoke(app, ["build", "--store", str(tmp_path / "s")])
+    result = invoke(app, ["build", "--store", str(tmp_path / "s")])
     assert result.exit_code == 0, result.output
     assert calls == ["base", "later"]
 
@@ -214,8 +212,8 @@ def test_cli_eval_runs_registered_experiment(
         return pd.DataFrame({"mae": [1.0]})
 
     monkeypatch.setattr(cli, "EXPERIMENTS", reg)
-    result = runner.invoke(app, ["eval"])
+    result = invoke(app, ["eval"])
     assert result.exit_code == 0, result.output
     assert pd.read_csv(results / "ex.csv")["mae"].tolist() == [1.0]
     assert "| ex |" in (tmp_path / "eval" / "report.md").read_text()
-    assert runner.invoke(app, ["eval", "e9"]).exit_code != 0
+    assert invoke(app, ["eval", "e9"]).exit_code != 0
