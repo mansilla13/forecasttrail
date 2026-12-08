@@ -682,3 +682,19 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
 - Font px at 880: ×1.37 11.8, −15.1 units 11.8, forecasts 12.9, measured-effect label 13.7.
 - Gates: make check 599 passed / 74 skipped; -m browser 5 passed; FT_STORE file by file:
   test_viewer_effect 21, test_export 39 passed.
+
+## 8 Dec: WP9 submission docs (branch wp9)
+
+- README rewritten (pitch, badges, GIF, three commands, tour, results incl. negatives, adapting
+  section, limitations with the three blocking coupling items), docs/video-script.md (8 beats),
+  docs/devpost.md, docs/adapting.md, technical report (docs/technical-report.md + PDF via
+  `make report-pdf`), GitHub Pages workflow (manual, enable when public).
+- Fresh-clone run following only the README (empty HOME and uv cache, no stores/ or data/raw):
+  `make setup` 43 s + `make demo` 3 s = 46 s to the first demo table; `make viewer` HTTP 200.
+  The doctor's "Raw dataset: todo" is expected (the demo reads the committed .rl).
+- Number tests: README decimals must be number tokens of eval/report.md and estimate [CI] triples
+  must match verbatim; video/devpost/report numbers likewise, spoken roundings only via an explicit
+  mapping. Integers and "%" values are not checked.
+- Review fixes: E3a data-revision verdict states source-level linkage and decoy blame; Results
+  intro labels E3a/FVA as simulated; video rigor table says "fakes outside the model's read weeks"
+  and "injected (simulated) causes".

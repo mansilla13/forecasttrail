@@ -47,8 +47,8 @@ answered by `make demo` with no LLM and no API key, and drawn by a static browse
 
 - Relate (embedded Python library) as the only store: a directory store while building, a single
   committed `.rl` file as the shipped artifact, `relate serve` when two writers run at once.
-- One parameterized Cypher query per file; nothing is built from strings, including agent input.
-  The agent's `run_cypher` tool is read-only and tested against every write clause.
+- One parameterized Cypher query per file; agent input reaches queries only as parameters; the free-form
+  `run_cypher` tool is guarded read-only and tested against every write clause.
 - LightGBM per planning cycle with split-conformal p10-p90 prediction intervals and exact
   TreeSHAP drivers; fastembed embeddings in a Relate vector index for analog search, with
   cold-start bands from empirical percentile multipliers.
@@ -64,7 +64,7 @@ answered by `make demo` with no LLM and no API key, and drawn by a static browse
   changes as negative controls.
   The source-level explainer names the right data revision as top cause in 0.965 of material
   cases, but is fooled by 0.890 of no-op decoy revisions.
-- A week-level lineage version removes those decoys (0.890 → 0.000) but drops material hits from
+- A week-level lineage version removes those decoys (0.890 → 0.000; it still names decoys on weeks the model reads in 0.583 of pairs) but drops material hits from
   0.965 to 0.781, so it failed its pre-registered limit and is not the default. We kept the result.
 - Leakage: forecast-set leakage, week-2 data leaking into week-1 cold-start forecasts and a
   validation/test overlap were caught in review and fixed.
@@ -84,7 +84,7 @@ We report what didn't work: graph features didn't improve accuracy, and stricter
   by -0.0026 [-0.0145, 0.0069], and shared themes for analogs and early-customer overlap both got
   zero weight in validation tuning. The graph earns its place through explanation, lineage and
   override evaluation.
-- Honest baselines matter: our LightGBM (WAPE 0.650) is no better than Croston (0.618).
+- Honest baselines matter: our LightGBM (WAPE 0.650) is less accurate than Croston (0.618).
 - Explanations are only as reliable as the change log.
 
 ## What's next

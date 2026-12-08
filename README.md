@@ -172,6 +172,8 @@ to Online Retail II that remains outside `ingest/` and `config/`.
 
 Every number below comes from [`eval/report.md`](eval/report.md) (written by `make eval`; a test
 checks that each one appears there). Brackets are 95% bootstrap CIs. Negative results are kept.
+E3a scores explanations against simulated (injected) changes with known ground truth; FVA scores
+simulated planner personas.
 Method, tables and limitations in one place: the technical report
 ([PDF](docs/forecasttrail-technical-report.pdf), [Markdown](docs/technical-report.md)).
 
@@ -179,7 +181,7 @@ Method, tables and limitations in one place: the technical report
 | --- | --- | --- |
 | E1: is the model sound? (rolling-origin backtest, 12 cycles × 300 SKUs) | LightGBM WAPE 0.650 [0.613, 0.695] vs seasonal naive 0.966; Croston 0.618 [0.575, 0.669] is more accurate (dWAPE vs LightGBM -0.032 [-0.048, -0.015]) | sound, **not** better than simple baselines |
 | E2: does a graph feature improve accuracy? (`theme_momentum` ablation) | dWAPE -0.0026 [-0.0145, 0.0069] | no |
-| E3a: are explanations right? data revisions, material changes | top-1 0.965 [0.912, 1.000] | yes |
+| E3a: are explanations right? data revisions, material changes | top-1 0.965 [0.912, 1.000] | named top-1 (source-level linkage; also blames no-op decoys, next rows) |
 | E3a: price changes, material changes | top-1 0.422 [0.200, 0.644] | weak |
 | E3a: model changes | top-1 0.990; detection is by construction (the `base_value` row) | by construction |
 | E3a: false attribution on no-op decoy revisions | 0.890 [0.803, 0.960] | known limit of source-level matching |

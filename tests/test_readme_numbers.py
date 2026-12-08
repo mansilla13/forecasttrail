@@ -34,7 +34,8 @@ def test_readme_numbers_come_from_the_report() -> None:
     report = (ROOT / "eval" / "report.md").read_text(encoding="utf-8")
     numbers = readme_numbers()
     assert len(numbers) >= 30  # the section was found and parsed
-    missing = sorted({n for n in numbers if n not in report and n.lstrip("-") not in report})
+    tokens = set(NUMBER.findall(report.replace(chr(0x2212), "-")))
+    missing = sorted({n for n in numbers if n not in tokens and n.lstrip("-") not in tokens})
     assert not missing, f"README numbers not in eval/report.md: {missing}"
 
 
