@@ -138,6 +138,14 @@ The committed store is **lean**: six properties no query, tool or viewer reads a
   FVA looks like for a planner with real private information; the other three use only data known
   at the cycle.
 
+## Adapting ForecastTrail to your data
+
+[docs/adapting.md](docs/adapting.md) covers swapping in your own pieces: a new dataset (the
+canonical parquet tables the ingest adapter must write), a real change log (Change, ALTERS and
+MOVED), real planner overrides and FVA, a different forecasting model (attribution, feature
+lineage, counterfactuals, intervals), and a different agent or LLM. It also lists the coupling
+to Online Retail II that remains outside `ingest/` and `config/`.
+
 ## Results
 
 Every number below comes from [`eval/report.md`](eval/report.md) (written by `make eval`; a test
