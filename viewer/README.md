@@ -38,6 +38,13 @@ Explained change view (`explainSubgraph` / `pathElements` in app.js, from the JS
   `fmtFva`, `plainForecast`, `plainDriver`.
 - Logged-changes table (grouped by change, readers first, as exported): plain kind and week, each
   "reached via" driver with its factor (×1.14) and whether it reads the changed weeks.
+- Overrides table: override, planner by readable name ("Christmas booster (simulated)", from the
+  planner id and the simulated flag), short "applies to" ("W38 forecast (other cycle)"), and the
+  FVA with its verdict on its own line.
+- Forecast node labels never wrap; the graph is fitted and aligned to the top of its pane.
+- One rounding rule for every number on screen: half away from zero (`roundHalfAway`,
+  `fmtFixed`), the same steps as `round_half_away` in forecasttrail/viewer_shots.py, which the
+  page check and the captions use.
 - Selected element panel: a plain sentence by default (e.g. a change: "Effect: ×1.37 on the W37
   forecast (simulated data revision, +52%)", ratio/effect_cycle/kind/magnitude from the JSON;
   forecasts, drivers, overrides, planners, sources and edges have their own), and the raw fields

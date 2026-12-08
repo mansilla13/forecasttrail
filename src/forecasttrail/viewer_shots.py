@@ -27,6 +27,7 @@ import argparse
 import contextlib
 import functools
 import json
+import math
 import sys
 import tempfile
 import threading
@@ -131,20 +132,51 @@ def plan_frames(path: dict[str, Any], shots: ViewerShotsCfg) -> tuple[list[Frame
     return frames, 1, 3
 
 
+def round_half_away(x: float, digits: int = 0) -> float:
+    """The viewer's rounding rule (app.js roundHalfAway), same float steps: half away from zero,
+    floor(|x| * 10^d + 0.5) / 10^d with the sign of x. Not Python's round() (half to even)."""
+    f = 10**digits
+    return math.copysign(math.floor(abs(x) * f + 0.5), x) / f
+
+
+def fixed(x: float, digits: int) -> str:
+    """x rounded by round_half_away and shown with `digits` decimals (app.js fmtFixed)."""
+    return f"{round_half_away(x, digits):.{digits}f}"
+
+
 def ratio_text(ratio: float) -> str:
-    """A MOVED effect as the viewer and the demo show it: x1.37."""
-    return f"{TIMES}{ratio:.2f}"
+    """A MOVED effect as the viewer shows it: x1.37."""
+    return f"{TIMES}{fixed(ratio, 2)}"
+
+
+def planner_name(planner_id: str) -> str:
+    """Readable planner name, as app.js plainPlanner: christmas_booster -> Christmas booster."""
+    words = planner_id.replace("_", " ")
+    return words[:1].upper() + words[1:]
+
+
+def fva_words(fva: float | None, shots: ViewerShotsCfg) -> tuple[str, int]:
+    """(verb, units) for the override caption by the sign of the FVA rounded to whole units:
+    negative -> fva_verbs.negative ("cost"), positive -> fva_verbs.positive ("added"). A missing
+    FVA or one that rounds to 0 has no caption: ShotError."""
+    if fva is None:
+        raise ShotError("override has no FVA: no caption for shot (b)")
+    units = int(round_half_away(fva))
+    if units == 0:
+        raise ShotError(f"override FVA {fva} rounds to 0 units: no caption for shot (b)")
+    return shots.fva_verbs["negative" if units < 0 else "positive"], abs(units)
 
 
 def captions(path: dict[str, Any], shots: ViewerShotsCfg) -> dict[str, str]:
     """Frame label -> caption, from the [viewer.shots.captions] templates; every number comes from
     the path's JSON (MOVED ratio of the logged change, FVA of the configured override)."""
     moved, ovr = _picked(path, shots)
+    verb, units = fva_words(ovr.get("fva"), shots)
     fields = {
         "sku": path["sku"], "description": path.get("description", ""), "week": path["week"],
         "cycle_from": path["c1"], "cycle_to": path["c2"], "override_cycle": ovr["cycle"],
-        "planner": ovr["planner"], "ratio": ratio_text(moved["ratio"]),
-        "cost": -round(ovr["fva"]), "fva": round(ovr["fva"]),
+        "planner": ovr["planner"], "planner_name": planner_name(ovr["planner"]),
+        "ratio": ratio_text(moved["ratio"]), "fva_verb": verb, "fva_units": units,
     }  # fmt: skip
     frames, _, _ = plan_frames(path, shots)
     missing = sorted({f.label for f in frames} - shots.captions.keys())
@@ -212,7 +244,7 @@ OVERLAP_JS = """() => {
 def page_checks(summary: str, path: dict[str, Any], shots: ViewerShotsCfg) -> list[str]:
     """Problems with the rendered summary text (empty = shot (a) and (b) content is on screen)."""
     moved, ovr = _picked(path, shots)
-    week, ovr_week = shots.week.split("-")[-1], shots.override_cycle.split("-")[-1]
+    ovr_week = shots.override_cycle.split("-")[-1]
     need = [
         f"Target week {shots.week}",
         f"between cycles {shots.cycle_from} and",
@@ -220,8 +252,9 @@ def page_checks(summary: str, path: dict[str, Any], shots: ViewerShotsCfg) -> li
         f"moved this forecast {ratio_text(moved['ratio'])}",
         "SIMULATED",
         "Why it changed",
-        f"forecast made in {ovr_week} for {week} (not the displayed forecast)",
-        f"{abs(round(ovr['fva'], 1)):.1f} units: override",
+        f"{ovr_week} forecast (other cycle)",
+        f"{fixed(abs(ovr['fva']), 1)} units: override",
+        planner_name(ovr["planner"]) + (" (simulated)" if ovr.get("simulated") else ""),
     ]
     need += [o["label"] for o in path["overrides"] if o["cycle"] == shots.override_cycle]
     return [f"summary lacks {s!r}" for s in need if s not in summary]

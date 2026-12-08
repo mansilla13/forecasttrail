@@ -24,7 +24,15 @@ from forecasttrail.agent.demo import TIMES
 from forecasttrail.config import ROOT, get_config
 from forecasttrail.explain import ChangeItem, ChangeReach, GroupedChange
 from forecasttrail.graph.viewer_json import _evidence, build_viewer_data, write_viewer_data
-from forecasttrail.viewer_shots import OVERLAP_JS, ShotError, captions, page_checks, plan_frames
+from forecasttrail.viewer_shots import (
+    OVERLAP_JS,
+    ShotError,
+    captions,
+    fva_words,
+    page_checks,
+    plan_frames,
+    round_half_away,
+)
 
 APP_JS = ROOT / "viewer" / "app.js"
 HAS_NODE = shutil.which("node") is not None
@@ -99,7 +107,7 @@ def test_app_js_effect_labels() -> None:
 
 
 def _run_effect_text(cases: list[dict[str, Any]]) -> list[str]:
-    """effectText (and esc) cut out of app.js and run in node on `cases`."""
+    """effectText (with esc and the rounding helpers) cut out of app.js and run in node on `cases`."""
     js = APP_JS.read_text(encoding="utf-8")
     funcs = [
         m.group(0)
@@ -107,6 +115,17 @@ def _run_effect_text(cases: list[dict[str, Any]]) -> list[str]:
         if (m := re.search(rf"^function {name}\(.*?^\}}", js, re.S | re.M))
     ]
     assert len(funcs) == 2
+    helpers = [  # the shared rounding rule effectText formats the ratio with
+        m.group(0)
+        for pat in (
+            r"^function roundHalfAway\(.*?^\}",
+            r"^const fmtFixed.*?;$",
+            r"^const fmtRatio.*?;$",
+        )
+        if (m := re.search(pat, js, re.S | re.M))
+    ]
+    assert len(helpers) == 3
+    funcs = [*helpers, *funcs]
     script = "\n".join(
         [*funcs, f"console.log(JSON.stringify({json.dumps(cases)}.map(effectText)));"]
     )
@@ -116,31 +135,67 @@ def _run_effect_text(cases: list[dict[str, Any]]) -> list[str]:
     return json.loads(out.stdout)
 
 
+_JS_HELPERS = (
+    r"^const FVA_VERDICT.*?;$", r"^const MINUS.*?;$", r"^const PLAIN_DRIVER.*?;$",
+    r"^function roundHalfAway\(.*?^\}", r"^const fmtFixed.*?;$", r"^const fmtRatio.*?;$",
+    r"^const fmtFactor.*?;$", r"^const plainDriver.*?;$", r"^const plainWeek.*?;$",
+    r"^function fmtFva\(.*?^\}", r"^function plainForecast\(.*?^\}",
+    r"^function plainPlanner\(.*?^\}",
+)  # fmt: skip
+
+# .x5 cases: exact in binary (expected by hand) and decimal ones (JS must equal Python)
+_HALF_CASES = [(0.5, 0, 1.0), (-0.5, 0, -1.0), (2.5, 0, 3.0), (-2.5, 0, -3.0), (14.5, 0, 15.0),
+               (-15.5, 0, -16.0), (1.25, 1, 1.3), (-1.25, 1, -1.3), (0.125, 2, 0.13),
+               (-0.375, 2, -0.38)]  # fmt: skip
+_DECIMAL_HALVES = [(15.15, 1), (-15.15, 1), (1.005, 2), (1.375, 2), (-15.05, 1), (2.675, 2)]
+
+
+def _node(js_parts: list[str], expr: str) -> Any:
+    script = "\n".join([*js_parts, f"console.log(JSON.stringify({expr}));"])
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def test_round_half_away_python() -> None:
+    """Python side of the shared rule: half away from zero, not round()'s half to even."""
+    for x, d, want in _HALF_CASES:
+        assert round_half_away(x, d) == want, (x, d)
+    assert round(2.5) == 2 and round_half_away(2.5) == 3  # why round() is not used
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="node not on PATH")
+def test_round_half_away_js_matches_python() -> None:
+    """app.js roundHalfAway gives the same values as viewer_shots.round_half_away on .x5 inputs."""
+    js = APP_JS.read_text(encoding="utf-8")
+    fn = re.search(r"^function roundHalfAway\(.*?^\}", js, re.S | re.M)
+    assert fn
+    cases = [(x, d) for x, d, _ in _HALF_CASES] + _DECIMAL_HALVES
+    got = _node([fn.group(0)], f"{json.dumps(cases)}.map(([x, d]) => roundHalfAway(x, d))")
+    assert got == [round_half_away(x, d) for x, d in cases]
+    assert got[: len(_HALF_CASES)] == [w for _, _, w in _HALF_CASES]
+
+
 @pytest.mark.skipif(not HAS_NODE, reason="node not on PATH")
 def test_app_js_panel_formatting() -> None:
     """fmtFactor, fmtFva (number from the JSON + verdict by sign) and plainForecast, run in node."""
     js = APP_JS.read_text(encoding="utf-8")
-    parts = [
-        m.group(0)
-        for pat in (r"^const FVA_VERDICT.*?;$", r"^const MINUS.*?;$", r"^const PLAIN_DRIVER.*?;$",
-                    r"^const fmtFactor.*?;$", r"^const plainDriver.*?;$", r"^const plainWeek.*?;$",
-                    r"^function fmtFva\(.*?^\}", r"^function plainForecast\(.*?^\}")
-        if (m := re.search(pat, js, re.S | re.M))
-    ]  # fmt: skip
-    assert len(parts) == 8
+    parts = [m.group(0) for pat in _JS_HELPERS if (m := re.search(pat, js, re.S | re.M))]
+    assert len(parts) == len(_JS_HELPERS)
     calls = (
         '[fmtFactor(1.3325), fmtFva(-15.1266), fmtFva(3.04), fmtFva(0.04), plainDriver("OTHER"),'
-        ' plainForecast("22139:2011-W37:2011-W40")]'
+        ' plainForecast("22139:2011-W37:2011-W40"), fmtFva(-0.05), fmtFactor(1.125),'
+        ' plainPlanner("christmas_booster", true)]'
     )
-    script = "\n".join([*parts, f"console.log(JSON.stringify({calls}));"])
-    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
-    assert json.loads(out.stdout) == [
+    assert _node(parts, calls) == [
         f"{TIMES}1.33",
         "\u221215.1 units: override hurt",
         "+3.0 units: override helped",
         "0.0 units: override had no effect",
         "other drivers (combined)",
         "forecast made in W37 for W40",
+        "\u22120.1 units: override hurt",
+        f"{TIMES}1.13",
+        "Christmas booster (simulated)",
     ]
 
 
@@ -197,7 +252,7 @@ def test_captions_numbers_from_json() -> None:
     frames, a, b = plan_frames(_shot_path(), shots)
     text = captions(_shot_path(), shots)
     assert set(text) == {f.label for f in frames}
-    assert text[frames[a].label] == f"1. A late order moved this forecast {TIMES}1.37"
+    assert text[frames[a].label] == f"1. A simulated late order moved this forecast {TIMES}1.37"
     assert text[frames[b].label] == "2. A simulated planner override cost 15 units"
     other = _shot_path()
     other["evidence"][0]["ratio"] = 0.8149
@@ -205,9 +260,34 @@ def test_captions_numbers_from_json() -> None:
     text = captions(other, shots)
     assert text[frames[a].label].endswith(f"{TIMES}0.81")
     assert text[frames[b].label] == "2. A simulated planner override cost 4 units"
+    other["overrides"][0]["fva"] = 7.5  # positive: added; .5 rounds away from zero
+    assert captions(other, shots)[frames[b].label] == (
+        "2. A simulated planner override added 8 units"
+    )
     bad = shots.model_copy(update={"captions": {"path": "{nope}"}})
     with pytest.raises(ShotError, match="lacks"):
         captions(_shot_path(), bad)
+
+
+def test_fva_words_by_sign() -> None:
+    """Negative FVA: "cost", positive: "added", whole units half away from zero; zero or missing
+    refuses to caption."""
+    shots = get_config().viewer.shots
+    assert fva_words(-15.1266, shots) == ("cost", 15)
+    assert fva_words(-14.5, shots) == ("cost", 15)
+    assert fva_words(2.5, shots) == ("added", 3)
+    assert fva_words(0.6, shots) == ("added", 1)
+    for bad in (None, 0.0, 0.49, -0.49):
+        with pytest.raises(ShotError, match="no caption"):
+            fva_words(bad, shots)
+    zero = _shot_path()
+    zero["overrides"][0]["fva"] = 0.0
+    with pytest.raises(ShotError, match="rounds to 0"):
+        captions(zero, shots)
+    missing = _shot_path()
+    del missing["overrides"][0]["fva"]
+    with pytest.raises(ShotError, match="no FVA"):
+        captions(missing, shots)
 
 
 def test_captions_on_committed_viewer_json() -> None:
@@ -217,7 +297,7 @@ def test_captions_on_committed_viewer_json() -> None:
     path = next(p for p in doc["paths"] if p["sku"] == shots.sku)
     frames, a, b = plan_frames(path, shots)
     text = captions(path, shots)
-    assert text[frames[a].label] == f"1. A late order moved this forecast {TIMES}1.37"
+    assert text[frames[a].label] == f"1. A simulated late order moved this forecast {TIMES}1.37"
     assert text[frames[b].label] == "2. A simulated planner override cost 15 units"
 
 

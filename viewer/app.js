@@ -14,14 +14,22 @@ const FVA_VERDICT = { helped: "override helped", hurt: "override hurt", none: "o
 const MINUS = "−";
 const PLAIN_DRIVER = { OTHER: "other drivers (combined)" };
 
-const fmtFactor = (f) => (f == null ? "" : `×${Number(f).toFixed(2)}`);
+// One rounding rule for every number on screen, the same as forecasttrail.viewer_shots
+// round_half_away (the page check): half away from zero, floor(|x| * 10^d + 0.5) / 10^d.
+function roundHalfAway(x, digits) {
+  const f = 10 ** digits;
+  return Math.sign(x) * Math.floor(Math.abs(x) * f + 0.5) / f;
+}
+const fmtFixed = (x, digits) => roundHalfAway(Number(x), digits).toFixed(digits);
+const fmtRatio = (r) => `×${fmtFixed(r, 2)}`;
+const fmtFactor = (f) => (f == null ? "" : fmtRatio(f));
 const plainDriver = (name) => PLAIN_DRIVER[name] || name;
 const plainWeek = (w) => String(w).replace(/^\d{4}-/, "");
 
 function fmtFva(fva) {
-  const v = Math.round(Number(fva) * 10) / 10;
+  const v = roundHalfAway(Number(fva), 1);
   const verdict = v > 0 ? FVA_VERDICT.helped : v < 0 ? FVA_VERDICT.hurt : FVA_VERDICT.none;
-  const num = v < 0 ? `${MINUS}${(-v).toFixed(1)}` : `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+  const num = v < 0 ? `${MINUS}${fmtFixed(-v, 1)}` : `${v > 0 ? "+" : ""}${fmtFixed(v, 1)}`;
   return `${num} units: ${verdict}`;
 }
 
@@ -32,7 +40,7 @@ function plainForecast(key) {
 }
 
 function edgeLabel(e) {
-  if (e.data("rel") === "MOVED") return `MOVED ×${Number(e.data("ratio")).toFixed(2)}`;
+  if (e.data("rel") === "MOVED") return `MOVED ${fmtRatio(e.data("ratio"))}`;
   return e.data("other_cycle") ? "ADJUSTS (other cycle)" : e.data("rel");
 }
 
@@ -46,6 +54,7 @@ const STYLE = [
       "text-background-padding": 1 } },
   { selector: "node[?simulated]", style: { "border-width": 3, "border-style": "dashed",
       "border-color": "#8a4b00" } },
+  { selector: "node[kind = 'Forecast']", style: { "text-wrap": "none" } },
   { selector: "node[?explained]", style: { width: 30, height: 30, "border-width": 3,
       "border-color": "#111" } },
   { selector: "edge", style: {
@@ -88,7 +97,12 @@ function rawTable(d) {
   return propsTable(shown, ["source", "target"]);
 }
 
-const pct = (x) => `${x < 0 ? MINUS : "+"}${Math.round(Math.abs(Number(x)) * 100)}%`;
+const pct = (x) => `${x < 0 ? MINUS : "+"}${fmtFixed(Math.abs(Number(x)) * 100, 0)}%`;
+// planner id -> readable name: "christmas_booster" -> "Christmas booster (simulated)"
+function plainPlanner(id, simulated) {
+  const words = String(id).replace(/_/g, " ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}${simulated ? " (simulated)" : ""}`;
+}
 const plainKind = (k) => String(k).replace(/_/g, " ");
 
 // One plain sentence (or two) about the selected element, from its data and the path's JSON;
@@ -98,7 +112,7 @@ function plainSummary(el) {
   const p = state.path;
   const sim = d.simulated ? "simulated " : "";
   if (el.isEdge()) {
-    if (d.rel === "MOVED") return `The change moved the ${esc(plainForecast(d.target))} ×${Number(d.ratio).toFixed(2)}.`;
+    if (d.rel === "MOVED") return `The change moved the ${esc(plainForecast(d.target))} ${fmtRatio(d.ratio)}.`;
     return `${esc(d.rel)} edge from ${esc(el.source().data("name"))} to ${esc(el.target().data("name"))}.`;
   }
   switch (d.kind) {
@@ -107,12 +121,12 @@ function plainSummary(el) {
       const cycle = plainWeek(ev.effect_cycle ?? d.cycle);
       const what = `${sim}${plainKind(d.change_kind)}${d.magnitude != null ? `, ${pct(d.magnitude)}` : ""}`;
       const effect = d.ratio == null ? `Effect: none measurable on the ${esc(cycle)} forecast`
-        : `Effect: ×${Number(d.ratio).toFixed(2)} on the ${esc(cycle)} forecast`;
+        : `Effect: ${fmtRatio(d.ratio)} on the ${esc(cycle)} forecast`;
       return `${effect} (${esc(what)}).<br>${esc(d.description ?? "")}`;
     }
     case "Forecast":
-      return `${esc(plainForecast(d.id))}: ${esc(Number(d.value).toFixed(1))} units, nominal 80% ` +
-        `prediction interval ${esc(Number(d.p10).toFixed(1))}–${esc(Number(d.p90).toFixed(1))}` +
+      return `${esc(plainForecast(d.id))}: ${esc(fmtFixed(d.value, 1))} units, nominal 80% ` +
+        `prediction interval ${esc(fmtFixed(d.p10, 1))}–${esc(fmtFixed(d.p90, 1))}` +
         `${d.explained ? "; one of the two compared forecasts" : ""}.`;
     case "Driver": {
       const row = (p?.explanation || []).find((r) => `Driver:${r.driver}` === d.id);
@@ -126,7 +140,7 @@ function plainSummary(el) {
         `${d.on_displayed_forecast ? "" : " (not the displayed forecast)"}. FVA ${esc(fmtFva(d.fva))}.` +
         `<br>${esc(d.reason ?? "")}`;
     case "Planner":
-      return `A ${sim}planner: ${esc(String(d.persona ?? "").replace(/^simulated: /, ""))}.`;
+      return `${esc(plainPlanner(d.name, d.simulated))}: ${esc(String(d.persona ?? "").replace(/^simulated: /, ""))}.`;
     case "Source":
       return `Data source ${esc(d.name)}.`;
     case "Product":
@@ -260,6 +274,8 @@ function draw(elements, layered = false) {
   });
   (layered ? layoutLayers : spreadRanks)(state.cy);
   state.cy.fit(undefined, 20);
+  // top-align: fit centres vertically, leaving blank space above a wide, flat graph
+  state.cy.panBy({ x: 0, y: 20 - state.cy.elements().renderedBoundingBox().y1 });
   state.cy.on("mouseover", "edge", (evt) => evt.target.addClass("hover"));
   state.cy.on("mouseout", "edge", (evt) => evt.target.removeClass("hover"));
   state.cy.on("tap", "node, edge", (evt) => {
@@ -282,7 +298,7 @@ function effectText(e) {
     ? "this forecast" : `the ${esc(e.effect_cycle)} forecast (where the change entered)`;
   if (e.ratio == null) return `no measurable effect on ${target}`;
   const joint = e.joint_with ? `, together with ${esc(e.joint_with)} other change(s) booked in that cycle` : "";
-  return `moved ${target} ×${esc(e.ratio.toFixed(2))}${joint}`;
+  return `moved ${target} ${esc(fmtRatio(e.ratio))}${joint}`;
 }
 
 function showPath(sku) {
@@ -308,11 +324,11 @@ function showPath(sku) {
   // Each override is labeled with its own cycle ("override from cycle 2011-W38") and drawn on its
   // own forecast; one from another cycle is never shown as an override of the displayed forecast.
   const ovr = p.overrides.length
-    ? `<table><tr><th>override</th><th>planner</th><th>applies to</th><th>FVA</th></tr>${p.overrides
-        .map((o) => `<tr><td>${esc(o.label)} <span class="tag-sim">SIMULATED</span></td>
-          <td>${esc(o.planner)}</td>
-          <td>${o.on_displayed_forecast ? "the forecast shown" : `${esc(plainForecast(o.forecast))} (not the displayed forecast)`}</td>
-          <td>${esc(fmtFva(o.fva))}</td></tr>`).join("")}</table>`
+    ? `<table><tr><th>override</th><th>planner</th><th>applies to</th></tr>${p.overrides
+        .map((o) => `<tr class="ovr"><td>${esc(o.label)} <span class="tag-sim">SIMULATED</span></td>
+          <td>${esc(plainPlanner(o.planner, o.simulated))}</td>
+          <td>${o.on_displayed_forecast ? "the displayed forecast" : `${esc(plainWeek(o.cycle))} forecast (other cycle)`}</td></tr>
+          <tr><td colspan="3" class="fva">FVA ${esc(fmtFva(o.fva))}</td></tr>`).join("")}</table>`
     : '<p class="hint">No planner override on this SKU and week.</p>';
   document.getElementById("summary").innerHTML =
     `<h2>${esc(p.sku)} ${esc(p.description)}</h2>

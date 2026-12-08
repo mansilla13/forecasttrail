@@ -627,3 +627,18 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
 - GIF regenerated (6 frames, 1280x1053; panel is shorter with raw fields collapsed).
   make check 588 passed / 74 skipped; -m browser 4 passed; with FT_STORE (read-only), file by
   file: test_viewer_effect 14 passed, test_export 34 passed.
+
+## 8 Dec: viewer polish (owner follow-up round, branch gif-polish)
+
+- Captions: (a) "1. A simulated late order moved this forecast ×1.37", (b) "2. A simulated planner
+  override cost 15 units". The (b) verb follows the FVA sign (`fva_verbs` in [viewer.shots]:
+  negative "cost", positive "added"); an FVA that is missing or rounds to 0 units raises ShotError.
+- Graph aligned to the top of its pane (no blank band above it); forecast labels never wrap.
+- Overrides table: planner "Christmas booster (simulated)" (derived from the id + simulated flag),
+  "applies to" "W38 forecast (other cycle)", FVA + verdict on one line in its own row.
+- One rounding rule, half away from zero, floor(|x|·10^d + 0.5)/10^d with the sign of x, in app.js
+  (`roundHalfAway`, used by every formatted number) and viewer_shots (`round_half_away`, page check
+  and captions; Python's round() is half to even). Tested on .x5 values in pytest and in node
+  (JS equals Python, incl. 15.15, 1.005, 2.675).
+- GIF regenerated: 6 frames, 1280x1001. make check 591 passed / 74 skipped; -m browser 4 passed;
+  FT_STORE read-only file by file: test_viewer_effect 17 passed, test_export 34 passed.

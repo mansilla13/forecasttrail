@@ -281,6 +281,7 @@ class ViewerShotsCfg(BaseModel):
     out_dir: Path  # relative to the repo root
     name: str  # file stem: <name>.gif, <name>_a.png, <name>_b.png
     caption_height: int = Field(ge=10)  # px of the caption bar on top of each frame
+    fva_verbs: dict[str, str]  # 'negative' / 'positive' -> verb of the shot (b) caption
     captions: dict[str, str]  # frame label -> caption template (fields from the viewer JSON)
 
 

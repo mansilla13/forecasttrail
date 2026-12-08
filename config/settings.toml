@@ -246,15 +246,17 @@ gif_colors = 128                          # GIF palette size
 out_dir = "docs/img"
 name = "viewer_22139"
 caption_height = 34                       # px of the one-line caption bar on top of each frame
+fva_verbs = { negative = "cost", positive = "added" }  # shot (b) caption by FVA sign; 0 = refused
 
 [viewer.shots.captions]
 # One caption per GIF frame (key = frame label), rendered into the image by `make viewer-gif`,
 # not part of the viewer UI. Fields come from the viewer JSON: {ratio} = MOVED effect formatted as
-# on screen (x1.37), {cost} = -round(FVA) of the override, {fva} = rounded FVA, plus {sku},
-# {description}, {week}, {cycle_from}, {cycle_to}, {override_cycle}, {planner}.
+# on screen (x1.37); {fva_verb} {fva_units} = fva_verbs by FVA sign and |FVA| in whole units
+# (rounded half away from zero, as the viewer); plus {sku}, {description}, {week}, {cycle_from},
+# {cycle_to}, {override_cycle}, {planner} (id), {planner_name} (readable).
 path = "Why the {week} forecast of {sku} changed from {cycle_from} to {cycle_to}"
-change = "1. A late order moved this forecast {ratio}"
+change = "1. A simulated late order moved this forecast {ratio}"
 moved = "The MOVED edge stores that effect: {ratio} on the {cycle_to} forecast"
-override = "2. A simulated planner override cost {cost} units"
-planner = "2. Simulated planner {planner} made it, on the {override_cycle} forecast"
+override = "2. A simulated planner override {fva_verb} {fva_units} units"
+planner = "2. {planner_name} (simulated planner) made it, on the {override_cycle} forecast"
 all = "Show all drivers and cycles: the full graph, the explanation path still highlighted"
