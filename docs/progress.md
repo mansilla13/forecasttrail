@@ -574,11 +574,16 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   stored effect ((value - value_cf) / value) is not returned (0.27 would read as +27%; it is
   x1.37); the demo formats from the ratio; tested on meaning, glossary and docstrings;
   `drivers` keeps driver, factor, source, overrides (the per-driver change fields are gone, no
-  repetition). `reads_changed_weeks` reuses explain/change_lineage (ADR-0022, with
-  `explain.lineage_epsilon`): true iff v2 names the change on that driver; null on base_value (a
-  model change has no weeks). Pure grouping in `explain.group_changes`. No query or golden changed.
+  repetition). Pure grouping in `explain.group_changes`. v1/v2 queries and goldens unchanged.
 - Same grouping in `make demo` / `ft explain` ("Logged changes (simulated)" with "reached via:"),
   the MCP and agent docstrings, the planner glossary, `meaning`, and the viewer's evidence table
   (`evidence[].drivers`); viewer JSON re-exported (identical from stores/planning and the .rl).
+- Review fix (second commit): `reads_changed_weeks` was "v2 names it", which also needs
+  |delta| > eps, so a reader below eps read as "does not read". Now it is the week test alone: the
+  change's ALTERS weeks (new `explain/change_alters`, EXPLAIN test + golden) inside the driver's
+  read window (`explain/driver_reads`, `DriverReads.contains` from `sim.last_known_week`, the
+  helper E3a's lineage analysis uses). Readers are listed first in `reached_via`; false reads
+  "does not read the changed weeks". Fixture test: rolling_4 reads an altered week with |delta|
+  below a raised eps: flag true, v2 silent.
 - Demo on the committed store: the 22139 revision (W36 -> W37) is listed once, x1.37, reached via
-  sku_age (does not read them), rolling_4 (reads the changed weeks).
+  rolling_4 (reads the changed weeks), sku_age (does not read the changed weeks).

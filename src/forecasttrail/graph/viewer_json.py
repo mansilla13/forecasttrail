@@ -1,7 +1,8 @@
 """WP8: compact, deterministic JSON subgraphs for the static viewer (viewer/, Cytoscape.js).
 
 Every value comes from the store through named queries (queries/export/*, plus existing queries
-used by name: explain/change, explain/change_lineage, fva/by_planner, sim/planners,
+used by name: explain/change, explain/change_alters, explain/driver_reads, fva/by_planner,
+sim/planners,
 agent/product, agent/cold_start).
 No embeddings are exported. Nodes and edges carry `simulated: true` when the graph marks them
 SIMULATED (Change.injected, Override.simulated, Planner.simulated).
@@ -12,8 +13,8 @@ Files (all under settings.paths.viewer_data):
                    (MOVED, ADR-0023: effect = (value - value_cf) / value, ratio = value /
                    value_cf), drawn as a MOVED edge to the forecast of the change's cycle, and
                    `drivers` = the explain/change rows naming it ({driver, factor,
-                   reads_changed_weeks}, ADR-0022 lineage as explain/change_lineage, null for
-                   base_value), as the explain_change tool groups them
+                   reads_changed_weeks}: the change ALTERS a week the driver reads, ADR-0022;
+                   null for base_value; readers first), as the explain_change tool groups them
 - fva.json         fva/by_planner rows as stored (+ planner persona), no hand-typed numbers
 - cold_start.json  cold-start launch curves with their BASED_ON analogs and actual sales
 """
@@ -32,9 +33,9 @@ from forecasttrail.config import ProjectConfig
 from forecasttrail.explain import (
     GroupedChange,
     change_descriptions,
+    change_week_readers,
     effect_ratio,
     group_changes,
-    lineage_rows,
 )
 from forecasttrail.graph.queries import run_query
 
@@ -115,7 +116,7 @@ def _actuals(conn: relate.Connection, sku: str, weeks: list[str], digits: int) -
 
 
 def explained_path(
-    conn: relate.Connection, sku: str, week: str, c1: str, c2: str, *, digits: int, eps: float
+    conn: relate.Connection, sku: str, week: str, c1: str, c2: str, *, digits: int
 ) -> dict[str, Any]:
     """One forecast's revision chain with drivers, sources, changes and overrides."""
     g = _Graph(digits)
@@ -157,8 +158,8 @@ def explained_path(
             g.edge("COMPUTED_FROM", d_id, g.node("Source", src, src))
     params = {"sku": sku, "week": week, "c1": c1, "c2": c2}
     explanation = _explanation(conn, params, digits)
-    lineage = lineage_rows(conn, {**params, "eps": eps})
-    named = {g.item.description: g for g in group_changes(explanation, lineage)}
+    readers = change_week_readers(conn, params)
+    named = {g.item.description: g for g in group_changes(explanation, readers)}
     revisions: set[str] = set()  # descriptions of the logged data revisions in (c1, c2]
     evidence = []
     for ch in run_query(conn, "export/path_changes", {"sku": sku, "c1": c1, "c2": c2}):
@@ -270,7 +271,7 @@ def _explanation(
 def _evidence(ch: dict[str, Any], grouped: GroupedChange, c2: str) -> dict[str, Any]:
     """A named change, once, with its counterfactual effect (ratio = value / value_cf, None =
     none) on the forecast of `effect_cycle` (the explained forecast only when that is c2) and the
-    drivers that name it (largest |log factor| first; reads_changed_weeks as explain_change)."""
+    drivers that name it (readers of the changed weeks first, then by |log factor|)."""
     item = grouped.item
     effect = item.effect
     return {
@@ -352,7 +353,6 @@ def build_viewer_data(
     """File name -> JSON document. `skus` / `cold_skus` override the automatic picks."""
     v = cfg.viewer
     digits = v.float_digits
-    eps = cfg.explain.lineage_epsilon  # reads_changed_weeks as explain_change (ADR-0022)
     candidates = run_query(conn, "export/demo_candidates", {"limit": 50 * v.demo_paths})
     picks: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -368,8 +368,7 @@ def build_viewer_data(
     if not picks:
         raise ViewerExportError("no forecast with an override and a logged change on its path")
     paths = [
-        explained_path(conn, c["sku"], c["week"], c["c1"], c["c2"], digits=digits, eps=eps)
-        for c in picks
+        explained_path(conn, c["sku"], c["week"], c["c1"], c["c2"], digits=digits) for c in picks
     ]
     # paths whose explain/change rows name a source (the logged change is among the top drivers)
     # first: they read best in the demo; the stable sort keeps the candidate order otherwise

@@ -64,7 +64,7 @@ return a row with driver "base_value" (source "model"): the change in the model'
 between the two cycles. That row explains model bumps (a new model version moves every
 forecast); it is not a data driver. explain_change lists each logged change once under
 changes; reached_via names the drivers that carry it, and reads_changed_weeks says whether that
-driver reads a week the change altered (false: it only shares the data source). Each change
+driver reads a week the change altered (false: it does not read the changed weeks). Each change
 has effect_ratio = value / value without the change: x1.37 means the forecast is 37% higher
 than without the change (vs_without_change says it in words). Planner
 personas, injected changes and overrides are simulated; say so when you cite them."""

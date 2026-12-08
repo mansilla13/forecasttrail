@@ -1,0 +1,21 @@
+{
+  "params": {
+    "c1": "2011-W30",
+    "c2": "2011-W31",
+    "sku": "15056BL",
+    "week": "2011-W32"
+  },
+  "query": "explain/change_alters",
+  "rows": [
+    {
+      "description": "Simulated: late-booked wholesale order revises 15056BL sales in 2011-W28..2011-W30 (last 3 known weeks) by +55%",
+      "horizon": 1,
+      "weeks": [
+        "2011-W28",
+        "2011-W29",
+        "2011-W30"
+      ]
+    }
+  ],
+  "total": 1
+}

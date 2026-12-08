@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
@@ -22,7 +23,7 @@ import pytest
 import relate
 
 from forecasttrail.config import get_config
-from forecasttrail.explain import explain_pair, explain_pair_lineage, lineage_rows
+from forecasttrail.explain import change_items, explain_pair, explain_pair_lineage, lineage_rows
 from forecasttrail.forecast.calendar import iso_week, planning_cycles, week_monday
 from forecasttrail.forecast.cycles import driver_rows, split_weekly
 from forecasttrail.forecast.features import (
@@ -268,7 +269,9 @@ def test_explain_change_groups_by_change_with_the_reads_flag(
 ) -> None:
     """Presentation (v1 unchanged): the 22423 revision is named by lag_1 and rolling_4 rows
     but listed once; with an ALTERS edge on 2011-W29 (inside rolling_4's window L-3..L, outside
-    lag_1's L, L = 2011-W30 for target W32) only rolling_4 reads the changed weeks."""
+    lag_1's L, L = 2011-W30 for target W32) only rolling_4 reads the changed weeks, and it is
+    listed first. The flag is the week test alone: with eps above rolling_4's |delta| (0.030)
+    v2 no longer names the revision there, and the flag stays true."""
     from forecasttrail.agent.tools import explain_change  # noqa: PLC0415
 
     conn = lineage_fixture
@@ -282,7 +285,15 @@ def test_explain_change_groups_by_change_with_the_reads_flag(
 
     assert via() == [("lag_1", False), ("rolling_4", False)]  # no ALTERS yet
     _alters(conn, "chg-2011-W31-rev-22423", ["2011-W29"])
-    assert via() == [("lag_1", False), ("rolling_4", True)]
+    assert via() == [("rolling_4", True), ("lag_1", False)]
+    rows = {r["driver"]: r for r in lineage_rows(conn, _params(sku="22423"))}
+    assert abs(math.log(rows["rolling_4"]["factor"])) > EPS  # v2 at the configured eps names it
+    assert [i.description for i in change_items(rows["rolling_4"])] == [rev]
+    high = 0.04
+    assert abs(math.log(rows["rolling_4"]["factor"])) <= high
+    above = lineage_rows(conn, {**_params(sku="22423"), "eps": high})
+    assert not any(change_items(r) for r in above)  # v2 silent: |delta| <= eps
+    assert via() == [("rolling_4", True), ("lag_1", False)]  # still reads the changed weeks
 
 
 def test_alters_after_c2_last_known_week_changes_nothing(

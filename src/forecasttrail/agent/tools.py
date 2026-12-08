@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 from forecasttrail.agent.cypher_guard import check_read_only
 from forecasttrail.agent.errors import ToolError
 from forecasttrail.config import ProjectConfig, get_config, get_themes
-from forecasttrail.explain import GroupedChange, effect_ratio, group_changes, lineage_rows
+from forecasttrail.explain import GroupedChange, change_week_readers, effect_ratio, group_changes
 from forecasttrail.forecast.calendar import week_monday
 from forecasttrail.graph import RetryStats, run_query, transaction, with_retry
 from forecasttrail.graph.build import theme_matches
@@ -126,9 +126,9 @@ class ChangeReach(BaseModel):
     driver: str = Field(description="A driver row (or base_value) that names the change")
     factor: float = Field(description="That driver's factor (as in drivers)")
     reads_changed_weeks: bool | None = Field(
-        description="true: the change alters a week this driver reads for the later forecast "
-        "(ADR-0022 lineage, the v2 test incl. explain.lineage_epsilon); false: it reaches the "
-        "driver only through its data source; null: base_value, a model change has no weeks"
+        description="true: the change altered a week this driver reads for the later forecast "
+        "(ADR-0022 read window); false: it does not read the changed weeks (it shares only the "
+        "change's data source); null: base_value, a model change has no weeks"
     )
 
 
@@ -153,7 +153,8 @@ class NamedChange(BaseModel):
         "their joint counterfactual"
     )
     reached_via: list[ChangeReach] = Field(
-        description="The drivers that name this change, largest |log factor| first"
+        description="The drivers that name this change: those that read the changed weeks "
+        "first, then the rest, each group largest |log factor| first"
     )
 
 
@@ -540,10 +541,7 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
         )
     params = {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to}
     rows = run_query(conn, query, {**params, **EXPLAIN_PARAMS[v](get_config())})
-    # reads_changed_weeks: the v2 lineage rows of the same pair (ADR-0022, same drivers)
-    lineage = (
-        rows if v == "v2" else lineage_rows(conn, {**params, **EXPLAIN_PARAMS["v2"](get_config())})
-    )
+    readers = change_week_readers(conn, params)  # reads_changed_weeks (ADR-0022 windows)
     return ChangeExplanation(
         sku=sku,
         for_target_week=target_week,
@@ -557,11 +555,11 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
             "the forecast is 37.1% higher than without the change), measured on the forecast of "
             "effect_cycle, and reached_via, the drivers that name it, each marked "
             "reads_changed_weeks (true: the driver reads a week the change altered; false: it "
-            "only shares the data source; null: model change)."
+            "does not read the changed weeks; null: model change), readers listed first."
         ),
         version=v,
         drivers=[_driver_change(r) for r in rows],
-        changes=[_named_change(g) for g in group_changes(rows, lineage)],
+        changes=[_named_change(g) for g in group_changes(rows, readers)],
     )
 
 

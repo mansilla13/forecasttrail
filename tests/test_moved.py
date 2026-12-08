@@ -79,7 +79,7 @@ def test_effect_ratio_and_text() -> None:
     assert text.startswith("Simulated: revision")
     assert f"this change moved this forecast {TIMES}1.18" in text
     assert text.endswith(
-        "reached via: rolling_12 (reads the changed weeks), sku_age (does not read them)"
+        "reached via: rolling_12 (reads the changed weeks), sku_age (does not read the changed weeks)"
     )
     other = c.model_copy(update={"effect_ratio": None, "effect_cycle": "2011-W31"})
     assert "on the 2011-W31 forecast (where the change entered): none measurable" in (

@@ -92,7 +92,7 @@ function showPath(sku) {
     ? `<table><tr><th>logged change</th><th>reached via</th><th>counterfactual effect</th></tr>${p.evidence
         .map((e) => `<tr><td>${esc(e.kind)} (${esc(e.cycle)})${e.simulated ? ' <span class="tag-sim">SIMULATED</span>' : ""}</td>
           <td>${(e.drivers || []).map((d) => `${esc(d.driver)} (${d.reads_changed_weeks == null
-            ? "n/a: model change" : d.reads_changed_weeks ? "reads the changed weeks" : "does not read them"})`).join(", ")}</td>
+            ? "n/a: model change" : d.reads_changed_weeks ? "reads the changed weeks" : "does not read the changed weeks"})`).join(", ")}</td>
           <td>${effectText(e)}</td></tr>`)
         .join("")}</table>`
     : '<p class="hint">explain/change names no logged change.</p>';

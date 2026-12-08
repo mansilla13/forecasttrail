@@ -25,7 +25,10 @@ from typing import Any
 
 import relate
 
+from forecasttrail.forecast.calendar import week_monday
+from forecasttrail.forecast.features import DriverReads
 from forecasttrail.graph import run_query
+from forecasttrail.sim import last_known_week
 
 BASE_VALUE = "base_value"  # the explain/change row carrying Cycle.base_value deltas (model)
 
@@ -95,28 +98,59 @@ class ChangeReach:
 
     driver: str  # Driver name or "base_value"
     factor: float  # that row's multiplicative factor
-    # The change ALTERS a week this driver reads for the later forecast and the driver moved more
-    # than explain.lineage_epsilon: explain/change_lineage (v2, ADR-0022) also names it on this
-    # driver. None on the base_value row: a model change alters no week.
+    # The change ALTERS a week inside this driver's read window for the later forecast (ADR-0022
+    # lineage: features.DriverReads.contains, the week test of explain/change_lineage, without
+    # its |delta| > eps materiality floor). False for drivers with no read window (sku_age,
+    # calendar, theme_momentum, OTHER). None on the base_value row: a model change has no weeks.
     reads_changed_weeks: bool | None
 
 
 @dataclass(frozen=True)
 class GroupedChange:
-    """A named change once, with the drivers that reach it (largest |log factor| first)."""
+    """A named change once, with the drivers that reach it: those that read the changed weeks
+    first, then the rest, each group largest |log factor| first."""
 
     item: ChangeItem
     reached_via: tuple[ChangeReach, ...]
 
 
+def week_readers(
+    alters: Sequence[Mapping[str, Any]], reads: Sequence[Mapping[str, Any]], c2: str
+) -> dict[str, set[str]]:
+    """Change description -> the drivers whose read window (explain/driver_reads rows) holds a
+    week the change ALTERS (explain/change_alters rows: description, horizon, weeks) for the
+    forecast of cycle `c2`. Window maths: features.DriverReads.contains on offsets from c2's last
+    known week (sim.last_known_week), as E3a's lineage analysis does."""
+    windows = {
+        str(r["name"]): DriverReads(str(r["read_anchor"]), int(r["read_from"]), int(r["read_to"]))
+        for r in reads
+        if r.get("read_anchor") is not None
+    }
+    origin = last_known_week(c2)
+    out: dict[str, set[str]] = {}
+    for r in alters:
+        offsets = [(week_monday(str(w)) - origin).days // 7 for w in r.get("weeks") or []]
+        h = int(r["horizon"])
+        out[str(r["description"])] = {
+            d for d, win in windows.items() if any(win.contains(o, h) for o in offsets)
+        }
+    return out
+
+
+def change_week_readers(conn: relate.Connection, params: Mapping[str, Any]) -> dict[str, set[str]]:
+    """week_readers for one pair (params sku, week, c1, c2) from the store."""
+    alters = run_query(
+        conn, "explain/change_alters", {k: params[k] for k in ("sku", "week", "c1", "c2")}
+    )
+    return week_readers(alters, run_query(conn, "explain/driver_reads"), str(params["c2"]))
+
+
 def group_changes(
-    rows: Sequence[Mapping[str, Any]], lineage: Sequence[Mapping[str, Any]]
+    rows: Sequence[Mapping[str, Any]], readers: Mapping[str, set[str]]
 ) -> list[GroupedChange]:
     """Presentation of explain/change(_lineage) `rows` by change instead of by driver: each
     change once (by description, in cause-ranking order, as `rank_causes`), with every row that
-    names it. `lineage` = explain/change_lineage rows of the same pair (same drivers, ADR-0022):
-    a driver reads the changed weeks iff its lineage row names the change too."""
-    read = {str(r["driver"]): {i.description for i in change_items(r)} for r in lineage}
+    names it. `readers` = week_readers of the same pair."""
     ranked = sorted(rows, key=lambda r: (-abs(math.log(float(r["factor"]))), str(r["driver"])))
     items: dict[str, ChangeItem] = {}
     via: dict[str, list[ChangeReach]] = {}
@@ -124,11 +158,15 @@ def group_changes(
         driver = str(r["driver"])
         for i in change_items(r):
             items.setdefault(i.description, i)
-            reads = None if driver == BASE_VALUE else i.description in read.get(driver, set())
-            reach = ChangeReach(driver, float(r["factor"]), reads)
+            reads = None if driver == BASE_VALUE else driver in readers.get(i.description, set())
             if all(x.driver != driver for x in via.setdefault(i.description, [])):
-                via[i.description].append(reach)
-    return [GroupedChange(items[d], tuple(via[d])) for d in items]
+                via[i.description].append(ChangeReach(driver, float(r["factor"]), reads))
+
+    # readers first, then the rest; sorted() is stable, so each group keeps |log factor| order
+    def readers_first(c: ChangeReach) -> bool:
+        return c.reads_changed_weeks is not True
+
+    return [GroupedChange(items[d], tuple(sorted(via[d], key=readers_first))) for d in items]
 
 
 def effect_ratio(effect: float | None) -> float | None:

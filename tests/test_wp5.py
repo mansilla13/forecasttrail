@@ -29,6 +29,7 @@ from forecasttrail.explain import (
     explain_pair,
     group_changes,
     rank_causes,
+    week_readers,
 )
 from forecasttrail.graph import open_store, run_query
 from forecasttrail.steps import EXPERIMENTS
@@ -470,11 +471,38 @@ def test_group_changes_lists_each_change_once() -> None:
         {"driver": "price", "factor": 0.6, "changes": [ch("a", 0.2)]},
         {"driver": BASE_VALUE, "factor": 0.9, "changes": [ch("m", -0.1)]},
     ]
-    lineage = [{"driver": "price", "factor": 0.6, "changes": [ch("a", 0.2)]}]
-    got = group_changes(rows, lineage)
+    got = group_changes(rows, {"a": {"price"}})
     assert [g.item.description for g in got] == ["a", "m", "b"]
     assert [(r.driver, r.reads_changed_weeks) for r in got[0].reached_via] == [
         ("price", True), ("lag_1", False)
     ]  # fmt: skip
     assert got[1].reached_via == (ChangeReach(BASE_VALUE, 0.9, None),)
+    # readers first even below a larger non-reader
+    flipped = group_changes(rows, {"a": {"lag_1"}})
+    assert [(r.driver, r.reads_changed_weeks) for r in flipped[0].reached_via] == [
+        ("lag_1", True), ("price", False)
+    ]  # fmt: skip
     assert got[0].item.effect == 0.2
+
+
+def test_week_readers_use_the_driver_read_windows() -> None:
+    """ADR-0022 windows for c2 = 2011-W31 (L = 2011-W30), target 2011-W32 (horizon 1): rolling_4
+    reads W27..W30, lag_1 reads W30, lag_52 reads target - 52; sku_age has no window."""
+    reads = [
+        {"name": "lag_1", "read_anchor": "origin", "read_from": 0, "read_to": 0},
+        {"name": "rolling_4", "read_anchor": "origin", "read_from": -3, "read_to": 0},
+        {"name": "lag_52", "read_anchor": "target", "read_from": -52, "read_to": -52},
+        {"name": "sku_age", "read_anchor": None, "read_from": None, "read_to": None},
+    ]
+    alters = [
+        {"description": "rev", "horizon": 1, "weeks": ["2011-W29"]},
+        {"description": "late", "horizon": 1, "weeks": ["2011-W30"]},
+        {"description": "seasonal", "horizon": 1, "weeks": ["2010-W32"]},
+        {"description": "bump", "horizon": 1, "weeks": []},
+    ]
+    assert week_readers(alters, reads, "2011-W31") == {
+        "rev": {"rolling_4"},
+        "late": {"rolling_4", "lag_1"},
+        "seasonal": {"lag_52"},
+        "bump": set(),
+    }

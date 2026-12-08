@@ -229,7 +229,7 @@ def test_viewer_renders_effect_labels(
     for text in texts.values():
         assert "SIMULATED" in text
         assert "reached via" in text  # grouped by change: drivers marked by reads flag
-        assert "reads the changed weeks" in text or "does not read them" in text
+        assert "reads the changed weeks" in text or "does not read the changed weeks" in text
 
 
 @pytest.mark.browser

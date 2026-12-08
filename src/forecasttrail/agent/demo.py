@@ -85,7 +85,9 @@ def reach_text(r: ChangeReach) -> str:
     """A driver that names a change, marked by whether it reads the changed weeks (ADR-0022)."""
     if r.reads_changed_weeks is None:
         return f"{r.driver} (n/a: model change)"
-    reads = "reads the changed weeks" if r.reads_changed_weeks else "does not read them"
+    reads = (
+        "reads the changed weeks" if r.reads_changed_weeks else "does not read the changed weeks"
+    )
     return f"{r.driver} ({reads})"
 
 

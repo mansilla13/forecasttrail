@@ -44,6 +44,11 @@ CASES: dict[str, tuple[str, dict[str, Any]]] = {
         {"sku": "20961", "week": "2011-W32", "c1": "2011-W30", "c2": "2011-W31", "eps": EPS},
     ),
     "lineage_driver_reads": ("explain/driver_reads", {}),
+    # explain_change's reads_changed_weeks input: the 15056BL revision's ALTERS weeks, horizon 1
+    "lineage_change_alters_15056BL": (
+        "explain/change_alters",
+        {"sku": "15056BL", "week": "2011-W32", "c1": "2011-W30", "c2": "2011-W31"},
+    ),
     "lineage_change_alters": ("sim/change_alters", {}),
     "lineage_pair_driver_deltas_W30_W31": (
         "eval/pair_driver_deltas",
