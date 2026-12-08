@@ -1,111 +1,210 @@
 # ForecastTrail
 
-A planning graph where every forecast explains itself, built on Relate by Neo4j.
+**A demand-planning graph on Relate by Neo4j where every forecast explains itself: why it moved,
+which planner override helped, and which past products a new one is forecast from.**
 
-> Status: scaffold (WP0). Sections marked _TODO_ are filled as work packages land.
-> Numbers in this README are produced by `make eval` and must never be typed by hand.
+![SKU 22139: why the week-40 forecast changed between planning cycles](docs/img/viewer_22139.gif)
+
+```bash
+make setup    # Python 3.12 + dependencies (uv), checks the environment
+make demo     # three planner questions answered from the committed store: no LLM, no API key
+make viewer   # the same graph in the browser: http://localhost:8000
+```
+
+**30-second tour.** Twelve weekly planning cycles of an online wholesaler (Online Retail II) are
+stored as one Relate graph in which forecasts link to their SHAP drivers, the data sources behind
+them, logged changes and planner overrides. A Cypher-only explainer walks those paths and names
+the simulated data revision behind a material forecast change as the top cause in 0.965 of cases,
+with the change's counterfactual effect printed next to it. Overrides from four simulated
+planners are scored by forecast value added: the Christmas booster's FVA is -5.09 units per
+override, so it hurt. For new products, analogs found by vector search plus a launch-price penalty
+beat vector-only search on day 0, and week-1 analogs beat both baselines on 8-week total error.
+
+All planning events (data revisions, price changes, model bumps, planner overrides) are
+**simulated** by this project and labeled as such; sales, forecasts and drivers are real model
+output on the public dataset.
 
 ## Use case
 
-Demand planners at a B2B distributor re-forecast every week and spend much of the cycle
-explaining why numbers moved. ForecastTrail answers three questions with paths in a graph:
+Demand planners re-forecast every week and spend much of the cycle explaining why numbers moved.
+ForecastTrail answers three questions with paths in one graph:
 
-1. **Why did this forecast change since last week?** Forecast → drivers (SHAP) → data source →
-   logged change (a late wholesale order, a price change, a planner override).
+1. **Why did this forecast change since last cycle?** Forecast → drivers (SHAP) → data source →
+   logged change (a late wholesale order, a price change, a model change), each named change shown
+   once with its measured counterfactual effect and the drivers that carry it.
 2. **Which overrides actually helped?** Forecast value added (FVA) per planner and reason.
-3. **What will this new product sell in its first 8 weeks, and based on which products?**
-   Analogs found by description similarity (vector search) and early-customer overlap (graph).
-   (Relate's cosine `SEARCH` score is `(1 + cos) / 2`, so unrelated products score 0.5; analog
-   weights use the raw cosine `2 * score - 1`, clipped at 0. See ADR-0005.)
+3. **What will this new product sell in its first 8 weeks, and based on which products?** Analogs
+   found by description similarity (vector search) with a launch-price penalty; at week 1 the
+   analog curve is rescaled to the observed first week.
 
 Relationships that matter: `Forecast-[:REVISES]->Forecast` (across cycles),
 `Forecast-[:DRIVEN_BY]->Driver-[:COMPUTED_FROM]->Source<-[:IN_SOURCE]-Change`,
-`Planner-[:MADE]->Override-[:ADJUSTS]->Forecast`, `Customer-[:BOUGHT]->Product`,
+`Change-[:ALTERS]->Week` (week-level lineage, ADR-0022), `Change-[:MOVED {effect}]->Forecast`
+(counterfactual effect, ADR-0023), `Planner-[:MADE]->Override-[:ADJUSTS]->Forecast`,
 `Forecast {kind:'cold_start'}-[:BASED_ON]->Product`.
 
 ## How it uses Relate
 
-- **Mode:** directory while working (`stores/planning/`), single file as the shipped artifact
-  (`stores/forecasttrail.rl`), served (`relate serve`, Bolt + MCP) when several agents write at once.
-- **Why this mode:** the directory store has a write-ahead log, can be followed live and served;
-  a single file is one portable artifact judges can open; a store allows one writer process,
-  so concurrent agents share it through `relate serve`.
-- **What the graph models:** three layers in one graph — business (products, customers, weekly
-  sales), forecast (cycles, forecasts, drivers, revisions) and cause (sources, changes, overrides,
-  analogs). Explanations are paths across the layers.
-
-Relate capabilities used: embedded Python library, directory and `.rl` stores, Cypher with
-quantified path patterns, vector index + `SEARCH` with filters, Arrow export, transactions,
-`relate serve` (Bolt, MCP), WebAssembly viewer. _TODO: confirm each after WP7/WP8._
+- **Mode:** a directory store while building (`stores/planning/`), a single `.rl` file as the
+  shipped artifact (`stores/forecasttrail.rl`, committed), and `relate serve` (Bolt) when two
+  processes write at once (`make writers`).
+- **Why this mode:** the directory store is the fast, rebuildable working copy; the single file is
+  one portable artifact anyone can open read-only; a store allows one writer process, so concurrent
+  writers share it through `relate serve`.
+- **What the graph models:** three layers in one graph: business (products, customers, weekly
+  sales), forecast (cycles, forecasts, drivers, revisions, intervals) and cause (sources, logged
+  changes, overrides, analogs). Explanations are paths across the layers.
+- **Relate features used:** embedded Python library, directory and `.rl` stores, read-only
+  connections, parameterized Cypher (one query per file in `queries/`, never built from strings),
+  vector index + `SEARCH` with property filters, transactions with retry, `relate serve` for
+  concurrent writers.
+- **Agent access:** the MCP server `forecasttrail-mcp` exposes the same typed tools as
+  `make demo` (forecast history, explain change, FVA, planner profile, cold start, list scope and
+  a guarded `run_cypher`). The tools work with **any MCP client**, not only Claude.
+  **Safety:** `run_cypher` is read-only: read-only connection, write clauses rejected, row cap
+  and timeout; tests prove CREATE, MERGE, SET, DELETE and DETACH DELETE are refused.
 
 ## Setup and run
 
-Prerequisites: [uv](https://docs.astral.sh/uv/), `make`, and the Relate CLI
-(`curl -sSfL https://relatedb.ai/install.sh | bash`; only needed for `serve`/`clone`).
+Prerequisites: [uv](https://docs.astral.sh/uv/) and `make`. The Relate CLI is only needed for
+`make serve` / `make writers` (`curl -sSfL https://relatedb.ai/install.sh | bash`).
 
 ```bash
 git clone <this repo> && cd forecasttrail
-make setup     # installs Python 3.12 + dependencies, checks the environment
-make demo      # no LLM, no API key: explained forecast change, FVA, cold start from the committed store
+make setup     # Python 3.12 + dependencies, environment check
+make demo      # no LLM, no API key; reads stores/forecasttrail.rl (committed)
+make viewer    # static viewer on http://localhost:8000 (data exported from the store)
 ```
 
-Full rebuild and evaluation:
+**Use it from an AI agent (MCP).** Claude Code, from the repo root:
 
 ```bash
-make data      # download + clean Online Retail II
-make build     # base graph, 12 planning cycles, analogs -> stores/planning/
-make export    # -> stores/forecasttrail.rl
-make eval      # writes eval/report.md
+claude mcp add forecasttrail -- uv run forecasttrail-mcp
 ```
 
-LLM features (`make agent`, `make eval-llm`) use **Anthropic `claude-sonnet-5-5`** by default.
-Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` (or set `FT_LLM_PROVIDER=openai` and
-`OPENAI_API_KEY`). No keys are committed.
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "forecasttrail": {
+      "command": "uv",
+      "args": ["run", "--directory", "/ABSOLUTE/PATH/TO/forecasttrail", "forecasttrail-mcp"]
+    }
+  }
+}
+```
+
+The server opens the committed store read-only (`--store` or `FT_MCP_STORE` to use another).
+Then ask, for example: *"Why did the forecast for SKU 22139, week 2011-W40, change between
+cycles 2011-W36 and 2011-W37?"*
+
+**Optional local planner agent (no key).** `make agent Q="..."` runs a PydanticAI agent over the
+same tools with a local OpenAI-compatible model: Ollama at `http://localhost:11434/v1`, model
+`qwen3:8b` (fallback `qwen3.5:latest`), thinking disabled. Anthropic or OpenAI can be chosen in
+`.env` instead (see `.env.example`). `make demo`, `make writers`, the viewer and the MCP server
+need no model and no key.
+
+**Full rebuild and evaluation:**
+
+```bash
+make data      # download + clean Online Retail II -> data/processed/
+make build     # base graph, 12 planning cycles, simulation, analogs -> stores/planning/
+make eval      # E1-E4 + FVA -> eval/results/*.csv and eval/report.md
+make export    # lean stores/forecasttrail.rl from a clean build
+```
+
+The committed store is **lean**: six properties no query, tool or viewer reads are dropped
+(`BOUGHT.qty`, `BOUGHT.n_orders`, `SOLD.revenue`, `SOLD.price`, `Customer.country`,
+`Theme.keywords`); `make build` produces the full store.
 
 ## Where the data lives
 
-- Persistent store: `stores/forecasttrail.rl` (single file, committed). _TODO: WP8._
-- Processed data: `data/processed/*.parquet`; injected ground truth: `data/ground_truth/`.
+- Persistent store: `stores/forecasttrail.rl` (single file, committed); working store
+  `stores/planning/` (rebuilt by `make build`, not committed).
+- Processed data: `data/processed/*.parquet`; simulated ground truth: `data/ground_truth/`.
 - Source: Online Retail II, Daqing Chen, UCI Machine Learning Repository, licensed
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `data/LICENSE` for the changes made.
-  Planning events (data revisions, price changes, planner overrides) are **simulated** by this
-  project and labeled as such.
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See `data/LICENSE` for the changes
+  made.
 - Simulated planners (`Planner.persona`, `data/ground_truth/overrides.csv`): a Christmas booster,
-  a stockout fixer, a random tweaker and an **informed planner**. The informed planner is
-  simulated, informed by future outcomes; positive FVA by construction: it only adjusts forecasts
-  that the realized sales beat by a wide margin, and moves them part of the way toward the
-  actual. It shows what FVA looks like for a planner with real private information; the other
-  three use only data known at the cycle (see ADR-0008 and ADR-0011).
-
----
+  a stockout fixer, a random tweaker and an **informed planner**, which reads realized sales
+  before it overrides, so its FVA is positive by construction (ADR-0008, ADR-0011). It shows what
+  FVA looks like for a planner with real private information; the other three use only data known
+  at the cycle.
 
 ## Results
 
-_TODO: tables from `eval/report.md` (E1 model accuracy, E2 graph-feature ablation,
-E3 explanation accuracy, E4 cold-start accuracy, FVA)._
+Every number below comes from [`eval/report.md`](eval/report.md) (written by `make eval`; a test
+checks that each one appears there). Brackets are 95% bootstrap CIs. Negative results are kept.
 
-## Project layout
+| Question | Result | Verdict |
+| --- | --- | --- |
+| E1: is the model sound? (rolling-origin backtest, 12 cycles × 300 SKUs) | LightGBM WAPE 0.650 [0.613, 0.695] vs seasonal naive 0.966; Croston 0.618 [0.575, 0.669] is more accurate (dWAPE vs LightGBM -0.032 [-0.048, -0.015]) | sound, **not** better than simple baselines |
+| E2: does a graph feature improve accuracy? (`theme_momentum` ablation) | dWAPE -0.0026 [-0.0145, 0.0069] | no |
+| E3a: are explanations right? data revisions, material changes | top-1 0.965 [0.912, 1.000] | yes |
+| E3a: price changes, material changes | top-1 0.422 [0.200, 0.644] | weak |
+| E3a: model changes | top-1 0.990; detection is by construction (the `base_value` row) | by construction |
+| E3a: false attribution on no-op decoy revisions | 0.890 [0.803, 0.960] | known limit of source-level matching |
+| E3a, week-level lineage (pre-registered, ADR-0022) | decoy false attribution 0.890 → 0.000 (by construction), but material data-revision top-1 0.965 → 0.781, a drop of 0.184 > the 0.10 limit | **failed**; source-level explainer stays the default |
+| FVA: do simulated overrides help? | Christmas booster -5.09 [-11.83, 0.91], stockout fixer -4.35 [-9.24, 0.86], random tweaker -1.49 [-6.97, 2.62]; informed planner 66.19 (by construction) | no persona that uses only known data helped |
+| E4 day 0: analogs vs vector-only search | WAPE minus analog 0.070 [0.017, 0.147] | price penalty helps |
+| E4 day 0: analogs vs theme average | WAPE minus analog -0.014 [-0.065, 0.028] | tie |
+| E4 week 1: analogs vs both baselines, 8-week total error | theme average 0.077 [0.040, 0.125], vector-only 0.043 [0.017, 0.073] | analogs better |
+| E4 week 1: weekly-curve WAPE | minus analog 0.025 [-0.004, 0.052] and 0.007 [-0.015, 0.028] | tie |
 
-See `CLAUDE.md` for conventions and the work-package map. Decisions are recorded in `docs/adr/`.
+**Notes on the results.**
 
-## Tools and AI use (rules §3, §4)
-## How this was built (AI use, per rules §3–4)
+- **Graph and accuracy.** We tested three graph-derived accuracy signals: theme momentum (E2),
+  shared themes for analogs, early-customer overlap. None improved accuracy on this data (the
+  theme bonus and the customer-graph weight both got zero weight in validation tuning). The
+  graph's role here is explanation, lineage and override evaluation (E3, FVA), and leakage-safe
+  retrieval.
+- **Day-0 sensitivity** (pre-committed in ADR-0005): forcing the theme (graph) bonus on at the
+  smallest nonzero grid weight changes nothing measurable against the tuned method (WAPE
+  difference 0.011 [-0.014, 0.034]) and still beats vector-only search (-0.059 [-0.130, -0.009])
+  because the price penalty stays; the method is unchanged.
+- **Cold start is hard.** Weeks 2-8 WAPE improves from 0.894 at day 0 to 0.803 at week 1, but
+  absolute errors stay high, and the baselines are no better.
+- **Intervals.** p10-p90 is a nominal 80% prediction interval for actual sales. Cold-start bands
+  are conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
+- **Explanations are only as reliable as the change log.** Week-level lineage removes decoys that
+  claim weeks no feature reads, but 50 decoys that claim a week a moving driver reads were still
+  named top-1 in 0.583 of pairs: lineage can check that a logged change touches what the model
+  reads, not that the data really changed.
+
+## Development notes
+
+- `make check` runs lint, types and the fast tests (what CI runs); `make check-full` adds the slow
+  tests (a full eval on a built store, then a check that the build fingerprint is unchanged).
+- `make viewer-gif` (README images) needs a headless Chromium once:
+  `uv run playwright install chromium` (`make browser` installs the smaller headless shell).
+  playwright is a dev dependency; `make demo`, the viewer and the MCP server don't need it.
+- Decisions are recorded in [`docs/adr/`](docs/adr/); the design is in
+  [`docs/design.md`](docs/design.md).
+
+## How this was built (AI use, rules §3-4)
 
 I own the problem framing, dataset choice, design decisions and evaluation protocol. I used
-Claude (Anthropic) as a design partner for brainstorming and drafting the technical design, and Claude Code as an AI coding agent to implement it, one work package at a time.
+Claude (Anthropic) as a design partner for brainstorming and drafting the technical design, and
+Claude Code as an AI coding agent to implement it, one work package at a time.
 
 My role: defining scope and acceptance criteria, making the modeling and data decisions
-(recorded in `docs/adr/`), and gating every package through automated tests and an independent
-review step before merging. Several issues caught in review changed the design: forecast-set
-leakage, a date-type mismatch that silently broke vector search, week-2 information leaking into
-week-1 forecasts, and a validation/test overlap fixed with a purge gap.
+(recorded in `docs/adr/`), pre-registering the evaluation criteria before results, and gating
+every package through automated tests and an independent review step before merging. Several
+issues caught in review changed the design: forecast-set leakage, a date-type mismatch that
+silently broke vector search, week-2 information leaking into week-1 forecasts, and a
+validation/test overlap fixed with a purge gap.
+
+**LLM use at runtime (rules §4):** none is required. `make demo`, the viewer and the MCP tools
+run named Cypher queries only. The optional planner agent defaults to a local model (Ollama,
+`qwen3:8b`); judges with keys can choose Anthropic or OpenAI in `.env`. The primary AI-agent path
+is `forecasttrail-mcp` with any MCP client (Claude Code or Claude Desktop shown above).
 
 AI tools: Claude (design), Claude Code (implementation, tests, reviews).
 Third-party: pandas, pyarrow, LightGBM, mlforecast, statsforecast, SHAP, fastembed
-(BAAI/bge-small-en-v1.5), PydanticAI, MCP SDK, neo4j Python driver.
+(BAAI/bge-small-en-v1.5), PydanticAI, MCP SDK, neo4j Python driver, Rich, Typer.
 Vendored: Cytoscape.js 3.30.2 (MIT, `viewer/vendor/cytoscape.min.js`, license in
 `viewer/vendor/cytoscape.LICENSE`), used by the static viewer.
-
 
 ## License
 
