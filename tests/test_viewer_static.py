@@ -35,6 +35,8 @@ def test_favicon_is_served_from_the_viewer_folder() -> None:
     assert '<link rel="icon" href="favicon.svg" type="image/svg+xml">' in html
     svg = (VIEWER / "favicon.svg").read_text(encoding="utf-8")
     assert "<script" not in svg.lower() and "href=" not in svg
+    brand = VIEWER.parent / "docs" / "img" / "brand" / "icon.svg"
+    assert (VIEWER / "favicon.svg").read_bytes() == brand.read_bytes()
 
 
 def test_brand_images_referenced_by_the_readme_exist() -> None:
