@@ -53,6 +53,9 @@ parameterized Cypher file each; the MCP tools are read-only.
   (share of cycle, SKU and target week with p10 <= actual <= p90; bootstrap over SKUs).
   Calibration data: each cycle's own last 8 known target weeks, all before its as_of, while
   every scored forecast targets a later week, so no scored forecast is in its calibration set.
+  The calibration model is fitted without those weeks (out-of-sample residuals); the forecasting
+  model is then refit on all known weeks, so the 80% is approximate and the measured coverage is
+  the evidence.
   Cold-start bands
   are not conformal: they are empirical percentile multipliers from validation launches
   (ADR-0010).
