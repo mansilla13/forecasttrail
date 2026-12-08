@@ -76,6 +76,9 @@ make demo      # no LLM, no API key; reads stores/forecasttrail.rl (committed)
 make viewer    # static viewer on http://localhost:8000 (data exported from the store)
 ```
 
+`make setup` ends with an environment table; "Raw dataset: todo" is expected until you run
+`make data` (only needed for a full rebuild, not for the demo, the viewer or MCP).
+
 **Use it from an AI agent (MCP).** Claude Code, from the repo root:
 
 ```bash
