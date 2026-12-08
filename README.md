@@ -279,9 +279,9 @@ measured it.
 - **Cold start is hard.** Weeks 2-8 WAPE improves from 0.894 at day 0 to 0.803 at week 1, but
   absolute errors stay high, and the baselines are no better.
 - **Intervals.** Cycle forecasts carry split-conformal 80% intervals (measured coverage 0.804
-  [0.786, 0.821] on the E1 backtest; horizons 1-4: 0.814 to 0.797), p10-p90 (ADR-0007): a
-  nominal 80% prediction interval for actual sales (not a confidence interval). Cold-start bands are empirical percentile multipliers from validation launches
-  (ADR-0010), not conformal, and conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
+  [0.786, 0.821] on the E1 backtest; per horizon 0.797 to 0.814), p10-p90 (ADR-0007): a
+  nominal 80% prediction interval for actual sales (not a confidence interval). Cold-start bands
+  are empirical percentile multipliers from validation launches (ADR-0010), not conformal, and conservative: test coverage 0.94 (day 0) and 0.95 (week 1).
 - **Explanations are only as reliable as the change log.** Week-level lineage removes decoys that
   claim weeks no feature reads, but 50 decoys that claim a week a moving driver reads were still
   named top-1 in 0.583 of pairs: lineage can check that a logged change touches what the model
