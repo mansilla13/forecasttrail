@@ -4,10 +4,14 @@ eval/report.md (README numbers come only from `make eval`, never typed by hand).
 from __future__ import annotations
 
 import re
-import subprocess
-import sys
+from pathlib import Path
 
+import pytest
+
+from forecasttrail.check_test_badge import badge_floor, check, main, passed_count
 from forecasttrail.config import ROOT
+
+BADGE_MD = "![tests passing: {n}+](https://img.shields.io/badge/tests%20passing-{m}%2B-brightgreen)"
 
 NUMBER = re.compile(r"(?<![\w.])-?\d+\.\d+(?![\w.])")
 # an estimate with its CI, e.g. "0.965 [0.912, 1.000]": must appear verbatim in the report, so a
@@ -56,7 +60,6 @@ def test_readme_estimates_with_ci_match_the_report_verbatim() -> None:
 
 
 BADGE_ADRS = re.compile(r"!\[ADRs: (\d+)\]\(https://img\.shields\.io/badge/ADRs-(\d+)-")
-BADGE_TESTS = re.compile(r"!\[tests: (\d+)\+\]\(https://img\.shields\.io/badge/tests-(\d+)%2B-")
 
 
 def _badge(pattern: re.Pattern[str]) -> int:
@@ -69,19 +72,40 @@ def test_readme_adr_badge_counts_the_adrs() -> None:
     assert _badge(BADGE_ADRS) == len(list((ROOT / "docs" / "adr").glob("0*.md")))
 
 
-def test_readme_test_badge_is_a_floor_of_the_collected_tests() -> None:
-    """`pytest --collect-only -q` (subprocess, ~2 s) collects at least the badge's floor."""
-    out = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=True,
-    ).stdout
-    m = re.search(r"^(\d+) tests? collected", out, re.M)
-    assert m, out[-500:]
-    assert int(m.group(1)) >= _badge(BADGE_TESTS)
+def _junit(tests: int, failures: int = 0, errors: int = 0, skipped: int = 0) -> str:
+    return (
+        '<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" '
+        f'errors="{errors}" failures="{failures}" skipped="{skipped}" tests="{tests}" '
+        'time="1.0"></testsuite></testsuites>'
+    )
+
+
+def test_test_badge_is_parsed_from_the_readme() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert badge_floor(readme) > 0
+    assert badge_floor(BADGE_MD.format(n=575, m=575)) == 575
+    with pytest.raises(ValueError, match="disagree"):
+        badge_floor(BADGE_MD.format(n=575, m=580))
+    with pytest.raises(ValueError, match="no 'tests passing"):
+        badge_floor("![tests: 650+](https://img.shields.io/badge/tests-650%2B-brightgreen)")
+
+
+def test_passed_count_excludes_failures_errors_and_skips() -> None:
+    assert passed_count(_junit(700, failures=2, errors=1, skipped=90)) == 607
+    single = '<testsuite tests="3" failures="0" errors="0" skipped="1"></testsuite>'
+    assert passed_count(single) == 2
+
+
+def test_badge_check_passes_above_and_fails_below_the_floor(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(BADGE_MD.format(n=575, m=575), encoding="utf-8")
+    above, below = tmp_path / "above.xml", tmp_path / "below.xml"
+    above.write_text(_junit(700, failures=0, skipped=120), encoding="utf-8")  # 580 passed
+    below.write_text(_junit(700, failures=10, skipped=120), encoding="utf-8")  # 570 passed
+    assert check(above.read_text(), readme.read_text())[0]
+    assert check(_junit(575), readme.read_text())[0]  # equal to the floor passes
+    assert main([str(above), "--readme", str(readme)]) == 0
+    assert main([str(below), "--readme", str(readme)]) == 1
 
 
 def test_readme_badges_and_report_links_are_at_the_top() -> None:

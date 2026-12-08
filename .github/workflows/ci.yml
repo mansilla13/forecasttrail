@@ -19,4 +19,6 @@ jobs:
       - name: Types
         run: uv run pyright
       - name: Tests (no API key, no Relate CLI)
-        run: uv run pytest -m "not llm and not cli and not browser"
+        run: uv run pytest -m "not llm and not cli and not browser" --junitxml=test-results.xml
+      - name: Test badge (README "tests passing" floor <= passed tests)
+        run: uv run python -m forecasttrail.check_test_badge test-results.xml

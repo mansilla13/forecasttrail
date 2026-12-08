@@ -5,7 +5,7 @@ itself: why it moved, which planner override helped, and which past products a n
 forecast from.**
 
 [![CI](https://github.com/mansilla13/forecasttrail/actions/workflows/ci.yml/badge.svg)](https://github.com/mansilla13/forecasttrail/actions/workflows/ci.yml)
-![tests: 650+](https://img.shields.io/badge/tests-650%2B-brightgreen)
+![tests passing: 575+](https://img.shields.io/badge/tests%20passing-575%2B-brightgreen)
 ![ADRs: 18](https://img.shields.io/badge/ADRs-18-blue)
 ![46 s to first result](https://img.shields.io/badge/first%20result-46%20s-blue)
 ![no API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)
@@ -233,6 +233,8 @@ measured it.
 
 - `make check` runs lint, types and the fast tests (what CI runs); `make check-full` adds the slow
   tests (a full eval on a built store, then a check that the build fingerprint is unchanged).
+- The "tests passing: N+" badge is a floor of the tests `make check` reports as passed; CI fails
+  if its passed count drops below it (`python -m forecasttrail.check_test_badge`).
 - `make viewer-gif` (README images) needs a headless Chromium once:
   `uv run playwright install chromium` (`make browser` installs the smaller headless shell).
   playwright is a dev dependency; `make demo`, the viewer and the MCP server don't need it.
