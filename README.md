@@ -11,6 +11,9 @@ make demo     # three planner questions answered from the committed store: no LL
 make viewer   # the same graph in the browser: http://localhost:8000
 ```
 
+First result in under a minute: 46 s from `git clone` to `make demo` output, measured on a
+clean clone (empty uv cache) following only this README.
+
 **30-second tour.** Twelve weekly planning cycles of an online wholesaler (Online Retail II) are
 stored as one Relate graph in which forecasts link to their SHAP drivers, the data sources behind
 them, logged changes and planner overrides. A Cypher-only explainer walks those paths and names
