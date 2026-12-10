@@ -124,7 +124,9 @@ make viewer    # static viewer on http://localhost:8000 (data exported from the 
 `make setup` ends with an environment table; "Raw dataset: todo" is expected until you run
 `make data` (only needed for a full rebuild, not for the demo, the viewer or MCP).
 
-**Use it from an AI agent (MCP).** Claude Code, from the repo root:
+****Any AI agent in one step:** `bash scripts/connect-ai.sh` connects Claude Code, OpenAI Codex, Grok Build and Gemini CLI (`--disconnect` to undo). Guide: [docs/mcp/agents.md](docs/mcp/agents.md). Roadmap: [docs/roadmap.md](docs/roadmap.md).
+
+Use it from an AI agent (MCP).** Claude Code, from the repo root:
 
 ```bash
 claude mcp add --scope user forecasttrail -- uv run --directory "$PWD" forecasttrail-mcp
