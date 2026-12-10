@@ -60,7 +60,7 @@ Highlights: simulated late-data changes that moved a forecast are named as the c
 
 ## Why Relate
 
-**Why a graph, not a table?** One question, *why did this forecast change?*, crosses forecasts, the drivers behind them, the data each driver reads, the logged changes to that data, the planners' edits, and the measured effect of each change. In Relate that is one path you can read and show: the same path the viewer draws, Neo4j Browser displays, and AI agents query through MCP. Cold-start analogs come from a vector search in the same store. A worked example compares the same agent with no data, with flat tables, and with the graph: [docs/agent-comparison.md](docs/agent-comparison.md). A worked example compares the same agent with no data, with flat tables, and with the graph: [docs/agent-comparison.md](docs/agent-comparison.md).
+**Why a graph, not a table?** One question, *why did this forecast change?*, crosses forecasts, the drivers behind them, the data each driver reads, the logged changes to that data, the planners' edits, and the measured effect of each change. In Relate that is one path you can read and show: the same path the viewer draws, Neo4j Browser displays, and AI agents query through MCP. Cold-start analogs come from a vector search in the same store. A worked example compares the same agent with no data, with flat tables, and with the graph: [docs/agent-comparison.md](docs/agent-comparison.md).
 
 - **One embedded `.rl` file:** the whole graph ships as a single committed file
   (`stores/forecasttrail.rl`) that opens read-only from the embedded Python library, no server.
