@@ -38,3 +38,7 @@ eval/results/tmp/
 *:Zone.Identifier
 # Leftovers of an interrupted `ft export` (never commit)
 stores/*.partial*
+
+# Viewer shots (a), (b): written by `make viewer-gif` next to the GIF; only the GIF is used
+docs/img/viewer_22139_a.png
+docs/img/viewer_22139_b.png
