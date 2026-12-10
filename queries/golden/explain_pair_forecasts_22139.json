@@ -1,0 +1,36 @@
+{
+  "params": {
+    "c1": "2011-W36",
+    "c2": "2011-W37",
+    "sku": "22139",
+    "week": "2011-W40"
+  },
+  "query": "explain/pair_forecasts",
+  "rows": [
+    {
+      "cycle": "2011-W36",
+      "drivers": [
+        "OTHER",
+        "christmas_season",
+        "lag_52",
+        "rolling_12",
+        "sku_age",
+        "week_of_year"
+      ],
+      "value": 82.737193
+    },
+    {
+      "cycle": "2011-W37",
+      "drivers": [
+        "OTHER",
+        "christmas_season",
+        "lag_52",
+        "rolling_12",
+        "rolling_4",
+        "week_of_year"
+      ],
+      "value": 160.167048
+    }
+  ],
+  "total": 2
+}

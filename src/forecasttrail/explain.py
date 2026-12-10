@@ -210,3 +210,68 @@ def explain_pair_lineage(  # noqa: PLR0917
 def lineage_rows(conn: relate.Connection, params: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Raw explain/change_lineage rows (driver, factor, source, changes, overrides)."""
     return [dict(r) for r in run_query(conn, "explain/change_lineage", dict(params))]
+
+
+# ------------------------------------------------------------------ completeness (ADR-0016 note)
+# explain/change returns the top 3 drivers by |delta| (horizon excluded) and base_value. The
+# stored decomposition is exact: log(Forecast.value) = Cycle.base_value + sum of the forecast's
+# stored DRIVEN_BY.shap (OTHER = the SHAP of the features outside its stored top drivers). So the
+# drivers explain/change leaves out account for the rest of the move, and one row combining them
+# makes the returned factors multiply to value(c2) / value(c1). Presentation only: E3a and the
+# query are unchanged (the row has no source and no changes, so it never ranks a cause).
+# The row's driver label names the drivers it combines (owner's wording, 10 Dec), so it can never
+# be confused with OTHER: "remaining stored drivers: lag_52, rolling_12 (combined)".
+REMAINING = "remaining stored drivers"  # label prefix; is_remaining() tests a row's driver
+
+
+def remaining_label(names: Sequence[str]) -> str:
+    """The remaining row's driver label for the drivers it combines (sorted by the caller)."""
+    return f"{REMAINING}: {', '.join(names) or 'none'} (combined)"
+
+
+def is_remaining(driver: str) -> bool:
+    """True for the remaining row's driver label (no Driver name contains a colon)."""
+    return driver.startswith(f"{REMAINING}: ")
+
+
+def remaining_row(
+    rows: Sequence[Mapping[str, Any]], v1: float, v2: float, stored: Sequence[str]
+) -> dict[str, Any]:
+    """The row completing explain/change `rows` to the forecast ratio v2 / v1, labeled
+    remaining_label(combines): factor =
+    (v2 / v1) / product of the rows' factors; `combines` = the stored drivers of either forecast
+    (`stored`, explain/pair_forecasts) that no row names, horizon included, sorted. Source None,
+    no changes; overrides as on the other rows (the overrides of the later forecast)."""
+    shown = {str(r["driver"]) for r in rows}
+    log_rest = math.log(v2) - math.log(v1) - sum(math.log(float(r["factor"])) for r in rows)
+    overrides = list(rows[0].get("overrides") or []) if rows else []
+    combines = sorted({str(d) for d in stored} - shown)
+    return {
+        "driver": remaining_label(combines),
+        "factor": math.exp(log_rest),
+        "source": None,
+        "changes": [],
+        "overrides": overrides,
+        "combines": combines,
+    }
+
+
+def complete_rows(
+    conn: relate.Connection, rows: Sequence[Mapping[str, Any]], params: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """explain/change(_lineage) `rows` for one pair (params sku, week, c1, c2) plus the
+    `remaining_row` from explain/pair_forecasts, so the factors multiply to value(c2) / value(c1).
+    Rows unchanged (and no row added) when there are none, or when either forecast is missing
+    or not positive."""
+    out = [dict(r) for r in rows]
+    if not out:
+        return out
+    pair = run_query(
+        conn, "explain/pair_forecasts", {k: params[k] for k in ("sku", "week", "c1", "c2")}
+    )
+    value = {str(r["cycle"]): r["value"] for r in pair}
+    v1, v2 = value.get(str(params["c1"])), value.get(str(params["c2"]))
+    if v1 is None or v2 is None or v1 <= 0 or v2 <= 0:
+        return out
+    stored = [d for r in pair for d in r["drivers"] or [] if d is not None]
+    return [*out, remaining_row(out, float(v1), float(v2), stored)]

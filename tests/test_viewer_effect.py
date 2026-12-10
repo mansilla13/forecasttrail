@@ -546,21 +546,25 @@ def test_viewer_legible_and_moved_routed(chromium: None) -> None:
 
 @pytest.mark.skipif(not HAS_NODE, reason="node not on PATH")
 def test_app_js_why_order_and_reads_marks() -> None:
-    """byImpact: |log factor| descending (x0.5 outranks x1.33), base_value last; readsMark keeps
-    the true statements (short text, full wording in the title)."""
+    """byImpact: |log factor| descending (x0.5 outranks x1.33), base_value, then the remaining
+    stored drivers row, last; readsMark keeps the true statements (short text, full wording in
+    the title)."""
     js = APP_JS.read_text(encoding="utf-8")
     parts = [
         m.group(0)
-        for pat in (r"^function byImpact\(.*?^\}", r"^const READS = .*?;$",
-                    r"^const READS_TITLE = .*?;$", r"^function readsMark\(.*?^\}")
+        for pat in (r"^const isRemaining = .*?;$", r"^function byImpact\(.*?^\}",
+                    r"^const READS = .*?;$", r"^const READS_TITLE = .*?;$",
+                    r"^function readsMark\(.*?^\}")
         if (m := re.search(pat, js, re.S | re.M))
     ]  # fmt: skip
-    assert len(parts) == 4
+    assert len(parts) == 5
+    rest = "remaining stored drivers: lag_52, rolling_12 (combined)"
     rows = [{"driver": d, "factor": f} for d, f in
-            [("base_value", 3.0), ("rolling_4", 1.1393), ("price", 0.5), ("sku_age", 1.3325)]]  # fmt: skip
+            [(rest, 4.0), ("base_value", 3.0), ("rolling_4", 1.1393), ("price", 0.5),
+             ("sku_age", 1.3325)]]  # fmt: skip
     got = _node(parts, f"[byImpact({json.dumps(rows)}).map((r) => r.driver), "
                        "readsMark(true), readsMark(false), readsMark(null)]")  # fmt: skip
-    assert got[0] == ["price", "sku_age", "rolling_4", "base_value"]
+    assert got[0] == ["price", "sku_age", "rolling_4", "base_value", rest]
     assert "\u2713 reads changed weeks" in got[1] and 'title="reads the changed weeks"' in got[1]
     assert "\u2717 doesn't" in got[2] and 'title="does not read the changed weeks"' in got[2]
     assert "n/a: model change" in got[3]

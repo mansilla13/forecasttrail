@@ -43,6 +43,15 @@ CASES: dict[str, tuple[str, dict[str, Any]]] = {
         "explain/change",
         {"sku": "20961", "week": "2011-W32", "c1": "2011-W30", "c2": "2011-W31"},
     ),
+    # explain completeness: the owner's live MCP pairs (10 Dec), values + stored driver names
+    "explain_pair_forecasts_21913": (
+        "explain/pair_forecasts",
+        {"sku": "21913", "week": "2011-W35", "c1": "2011-W33", "c2": "2011-W34"},
+    ),
+    "explain_pair_forecasts_22139": (
+        "explain/pair_forecasts",
+        {"sku": "22139", "week": "2011-W40", "c1": "2011-W36", "c2": "2011-W37"},
+    ),
     "fva_by_planner": ("fva/by_planner", {}),
     # per-override errors behind the FVA CIs (fva_report), override id order
     "fva_override_errors": ("fva/override_errors", {}),

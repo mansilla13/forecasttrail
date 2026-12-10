@@ -29,6 +29,7 @@ from forecasttrail.agent.tools import (
 )
 from forecasttrail.agent.worker import GraphWorker
 from forecasttrail.config import DemoCfg, get_config
+from forecasttrail.explain import is_remaining
 from forecasttrail.fmt import fixed
 
 console = Console()
@@ -74,6 +75,8 @@ def driver_sentence(d: DriverChange) -> str:
         )
     elif d.driver == "OTHER":
         text = f"all other features together {pct(d.factor)}"
+    elif is_remaining(d.driver):
+        text = f"{d.driver} {pct(d.factor)}"
     else:
         text = f"{d.driver} {pct(d.factor)}"
         if d.source:
@@ -144,7 +147,11 @@ def explain_text(h: ForecastHistory, e: ChangeExplanation) -> str:
     if not e.drivers:
         return head + "\n  No driver moved enough to explain (no rows from explain_change)."
     lines = [f"  {i}. {driver_sentence(d)}" for i, d in enumerate(e.drivers, 1)]
-    out = [head, "  Top drivers (multiplicative effect on the forecast):", *lines]
+    out = [
+        head,
+        "  Drivers (multiplicative effects; together they give the forecast ratio):",
+        *lines,
+    ]
     if e.changes:
         out.append("  Logged changes (simulated):")
         out += [f"  - {change_sentence(c, e.to_cycle)}" for c in e.changes]

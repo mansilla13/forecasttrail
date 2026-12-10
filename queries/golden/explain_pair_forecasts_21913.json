@@ -1,0 +1,36 @@
+{
+  "params": {
+    "c1": "2011-W33",
+    "c2": "2011-W34",
+    "sku": "21913",
+    "week": "2011-W35"
+  },
+  "query": "explain/pair_forecasts",
+  "rows": [
+    {
+      "cycle": "2011-W33",
+      "drivers": [
+        "OTHER",
+        "lag_52",
+        "price",
+        "rolling_12",
+        "rolling_4",
+        "week_of_year"
+      ],
+      "value": 9.504137
+    },
+    {
+      "cycle": "2011-W34",
+      "drivers": [
+        "OTHER",
+        "lag_2",
+        "lag_52",
+        "rolling_12",
+        "rolling_4",
+        "week_of_year"
+      ],
+      "value": 15.796527
+    }
+  ],
+  "total": 2
+}

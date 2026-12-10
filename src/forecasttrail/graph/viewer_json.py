@@ -15,6 +15,9 @@ Files (all under settings.paths.viewer_data):
                    `drivers` = the explain/change rows naming it ({driver, factor,
                    reads_changed_weeks}: the change ALTERS a week the driver reads, ADR-0022;
                    null for base_value; readers first), as the explain_change tool groups them
+                   `explanation` = the explain/change rows plus one "remaining stored drivers:
+                   <names> (combined)" row ({..., combines}: the stored drivers no other row
+                   lists), so the factors multiply to value(c2) / value(c1) (Forecast nodes)
 - fva.json         fva/by_planner rows as stored (+ planner persona), no hand-typed numbers
 - cold_start.json  cold-start launch curves with their BASED_ON analogs and actual sales
 """
@@ -35,6 +38,7 @@ from forecasttrail.explain import (
     GroupedChange,
     change_descriptions,
     change_week_readers,
+    complete_rows,
     effect_ratio,
     group_changes,
 )
@@ -258,9 +262,10 @@ def explained_path(
 def _explanation(
     conn: relate.Connection, params: dict[str, Any], digits: int
 ) -> list[dict[str, Any]]:
-    """explain/change rows in a byte-stable order."""
+    """explain/change rows plus the "remaining stored drivers: ... (combined)" row (complete_rows:
+    the factors multiply to value(c2) / value(c1)), in a byte-stable order."""
     explanation = []
-    for row in run_query(conn, "explain/change", params):
+    for row in complete_rows(conn, run_query(conn, "explain/change", params), params):
         # collect(DISTINCT ...) order is not defined: sort list columns
         explanation.append(
             {k: sorted(v, key=str) if isinstance(v, list) else v for k, v in row.items()}

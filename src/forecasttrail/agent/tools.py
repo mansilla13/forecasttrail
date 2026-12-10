@@ -34,7 +34,14 @@ from forecasttrail.agent.cypher_guard import check_read_only
 from forecasttrail.agent.errors import ToolError
 from forecasttrail.config import EvalCfg, ProjectConfig, get_config, get_themes
 from forecasttrail.experiments.stats import mean_ci, resample_counts
-from forecasttrail.explain import GroupedChange, change_week_readers, effect_ratio, group_changes
+from forecasttrail.explain import (
+    REMAINING,
+    GroupedChange,
+    change_week_readers,
+    complete_rows,
+    effect_ratio,
+    group_changes,
+)
 from forecasttrail.forecast.calendar import week_monday
 from forecasttrail.graph import RetryStats, run_query, transaction, with_retry
 from forecasttrail.graph.build import theme_matches
@@ -119,9 +126,19 @@ class ForecastHistory(BaseModel):
 
 class DriverChange(BaseModel):
     driver: str
-    factor: float = Field(description="Multiplicative effect on the forecast, exp(delta SHAP)")
+    factor: float = Field(
+        description="Multiplicative effect on the forecast, exp(delta SHAP); on the "
+        f"'{REMAINING}: ... (combined)' row, (later value / earlier value) / product of the "
+        "other factors"
+    )
     source: str | None
     overrides: list[str]
+    combines: list[str] = Field(
+        default_factory=list,
+        description=f"Only on the '{REMAINING}: ... (combined)' row: the stored drivers it "
+        "combines, as named in its label (those no other row lists, horizon included when "
+        "stored); empty on every other row",
+    )
 
 
 class ChangeReach(BaseModel):
@@ -167,7 +184,10 @@ class ChangeExplanation(BaseModel):
     to_cycle: str = Field(description="Cycle that made the later forecast")
     meaning: str = Field(description="How to read drivers and changes")
     version: str = Field(description="Explainer version: v1 source-level, v2 week-level lineage")
-    drivers: list[DriverChange] = Field(description="Top drivers by |log factor|, then base_value")
+    drivers: list[DriverChange] = Field(
+        description="Top drivers by |log factor| with base_value, then the remaining stored "
+        "drivers combined; the factors multiply to the forecast ratio"
+    )
     changes: list[NamedChange] = Field(
         default_factory=list,
         description="Each logged change named by a driver, once, in cause-ranking order",
@@ -538,7 +558,9 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
     """Top drivers of the change between two cycles, with sources, logged changes, overrides.
 
     Rows (explain/change, ADR-0016): up to 3 drivers by |log factor| (`horizon` excluded) and a
-    `base_value` row (Cycle.base_value change, source `model`), largest |log factor| first.
+    `base_value` row (Cycle.base_value change, source `model`), largest |log factor| first, then
+    one "remaining stored drivers (combined)" row (explain.complete_rows) so that the factors
+    multiply to value(cycle_to) / value(cycle_from).
     Both cycles must forecast the SKU for the week (else ScopeError naming those that do).
     `version` selects the explainer (v1 explain/change, v2 explain/change_lineage when this
     build has it); default settings [agent] explain_default_version."""
@@ -557,7 +579,9 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
             f"the cycles that forecast it are {', '.join(have)}",
         )
     params = {"sku": sku, "week": target_week, "c1": cycle_from, "c2": cycle_to}
-    rows = run_query(conn, query, {**params, **EXPLAIN_PARAMS[v](get_config())})
+    rows = complete_rows(
+        conn, run_query(conn, query, {**params, **EXPLAIN_PARAMS[v](get_config())}), params
+    )
     readers = change_week_readers(conn, params)  # reads_changed_weeks (ADR-0022 windows)
     return ChangeExplanation(
         sku=sku,
@@ -567,7 +591,14 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
         meaning=(
             f"Why the forecast for target week {target_week} moved between the forecast made in "
             f"cycle {cycle_from} and the one made in cycle {cycle_to}: each driver's factor is its "
-            "multiplicative effect on that move (1.14 = +14%). changes lists each logged change "
+            "multiplicative effect on that move (1.14 = +14%), and all factors multiply to "
+            f"value({cycle_to}) / value({cycle_from}). OTHER is the model's unlisted SHAP "
+            "residual: the features outside each forecast's stored top drivers. The last row, "
+            f"'{REMAINING}: <names> (combined)', is not OTHER: it combines the stored drivers "
+            "that no other row lists, named in its label and in combines (horizon is among them "
+            "when stored, since forecasts made in different cycles differ in horizon by "
+            "construction); it has no source and names no change. changes lists each logged "
+            "change "
             "once, with effect_ratio = value \u00f7 value without the change (\u00d71.37 means "
             "the forecast is 37.1% higher than without the change), measured on the forecast of "
             "effect_cycle, and reached_via, the drivers that name it, each marked "
@@ -587,6 +618,7 @@ def _driver_change(r: Mapping[str, Any]) -> DriverChange:
         factor=r["factor"],
         source=r["source"],
         overrides=[o for o in r["overrides"] or [] if o is not None],
+        combines=list(r.get("combines") or []),
     )
 
 

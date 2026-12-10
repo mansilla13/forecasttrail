@@ -65,8 +65,17 @@ def test_explain_change_top_driver_is_the_price_change(ro_fixture: relate.Connec
     )
     assert "target week 2011-W32" in out.meaning and "cycle 2011-W30" in out.meaning
     assert not {"target_week", "cycle_from", "cycle_to"} & set(out.model_dump())
-    # top 3 drivers (horizon excluded) + the base_value row (model; ADR-0016)
-    assert [d.driver for d in out.drivers] == ["price", "lag_1", "rolling_4", "base_value"]
+    # top 3 drivers (horizon excluded) + the base_value row (model; ADR-0016), then the
+    # remaining stored drivers combined: together the factors give the forecast ratio
+    rest = "remaining stored drivers: OTHER, theme_momentum, week_of_year (combined)"
+    assert [d.driver for d in out.drivers] == ["price", "lag_1", "rolling_4", "base_value", rest]
+    assert out.drivers[4].combines == ["OTHER", "theme_momentum", "week_of_year"]
+    assert out.drivers[4].source is None
+    assert all(not d.combines for d in out.drivers[:4])
+    values = {p.made_in_cycle: p.value
+              for p in tools.forecast_history(ro_fixture, "85123A", "2011-W32").points}  # fmt: skip
+    ratio = values["2011-W31"] / values["2011-W30"]
+    assert math.prod(d.factor for d in out.drivers) == pytest.approx(ratio, rel=1e-9)
     assert out.drivers[3].source == "model"
     price = out.drivers[0]
     assert price.factor == pytest.approx(math.exp(-0.45))

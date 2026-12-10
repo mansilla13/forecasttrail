@@ -13,6 +13,10 @@ const PATH_COLOR = "#e0681a"; // edges of the explanation path
 const FVA_VERDICT = { helped: "override helped", hurt: "override hurt", none: "override had no effect" };
 const MINUS = "−";
 const PLAIN_DRIVER = { OTHER: "other drivers (combined)" };
+// The export's last "Why it changed" row, "remaining stored drivers: lag_52, rolling_12
+// (combined)": the stored drivers no other row lists, so the factors multiply to the forecast
+// ratio (forecasttrail.explain.remaining_label). Not OTHER, the model's unlisted SHAP residual.
+const isRemaining = (driver) => String(driver).startsWith("remaining stored drivers: ");
 
 // One rounding rule for every number on screen, the same as forecasttrail.viewer_shots
 // round_half_away (the page check): half away from zero, floor(|x| * 10^d + 0.5) / 10^d.
@@ -362,10 +366,10 @@ function effectText(e) {
 }
 
 // "Why it changed" rows: largest |log factor| first (×0.5 and ×2 weigh the same); base_value,
-// the model's starting point rather than a driver, always last.
+// the model's starting point rather than a driver, then the remaining stored drivers row, last.
 function byImpact(rows) {
   const impact = (f) => (Number.isFinite(f) && f > 0 ? Math.abs(Math.log(f)) : 0);
-  const key = (r) => (r.driver === "base_value" ? -1 : impact(Number(r.factor)));
+  const key = (r) => (isRemaining(r.driver) ? -2 : r.driver === "base_value" ? -1 : impact(Number(r.factor)));
   return [...rows].sort((a, b) => key(b) - key(a));
 }
 
