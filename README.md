@@ -44,6 +44,19 @@ All planning events (data revisions, price changes, model bumps, planner overrid
 **simulated** by this project and labeled as such; sales, forecasts and drivers are real model
 output on the public dataset.
 
+## Why Relate
+
+- **One embedded `.rl` file:** the whole graph ships as a single committed file
+  (`stores/forecasttrail.rl`) that opens read-only from the embedded Python library, no server.
+- **One graph for forecasts and their causes:** SHAP drivers, logged changes with their measured
+  counterfactual effect (`MOVED`), planner overrides scored by FVA, and cold-start analogs found
+  by vector search (`SEARCH`).
+- **Parameterized Cypher:** one query per file in `queries/`, never built from strings.
+- **Read-only `relate serve`:** the same file opens in Neo4j Browser over Bolt
+  ([below](#explore-the-full-graph-in-neo4j-browser)).
+- **Read-only MCP tools:** `forecasttrail-mcp` serves the same typed tools as `make demo`, with a
+  guarded read-only `run_cypher`, to any MCP client.
+
 ## Use case
 
 Demand planners re-forecast every week and spend much of the cycle explaining why numbers moved.
