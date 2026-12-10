@@ -1,8 +1,3 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/brand/logo-dark.svg">
-  <img alt="ForecastTrail: auditable forecasting" src="docs/img/brand/logo-light.svg" width="460">
-</picture>
-
 # ForecastTrail
 
 **Auditable forecasting on Relate by Neo4j: a demand-planning graph where every forecast explains
@@ -354,8 +349,6 @@ Third-party: pandas, pyarrow, LightGBM, mlforecast, statsforecast, SHAP, fastemb
 (BAAI/bge-small-en-v1.5), PydanticAI, MCP SDK, neo4j Python driver, Rich, Typer.
 Vendored: Cytoscape.js 3.30.2 (MIT, `viewer/vendor/cytoscape.min.js`, license in
 `viewer/vendor/cytoscape.LICENSE`), used by the static viewer.
-Logo lettering outlined from Space Grotesk (© The Space Grotesk Project Authors) and Inter
-(© The Inter Project Authors), SIL Open Font License 1.1. No font files are shipped.
 
 ## License
 
