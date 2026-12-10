@@ -24,6 +24,14 @@ def test_in_process_server_lists_and_calls(fixture_store_path: Path) -> None:
                 result = await client.call_tool("list_cycles", {})
                 assert not result.is_error
                 assert result.structured_content["latest"] == "2011-W31"  # type: ignore[index]
+                fva = await client.call_tool("fva_report", {"group_by": "planner"})
+                assert not fva.is_error
+                report = fva.structured_content
+                assert report is not None and "verdict" in report["meaning"]
+                for row in report["rows"]:  # each row carries its CI and the verdict from it
+                    assert {"fva", "fva_lo", "fva_hi", "verdict"} <= set(row)
+                    assert row["fva_lo"] <= row["fva_hi"]
+                    assert row["verdict"] in {"helped", "hurt", "did not help (CI includes 0)"}
                 bad = await client.call_tool("run_cypher", {"query": "MATCH (n) DELETE n"})
                 assert bad.is_error and "write clause DELETE" in bad.content[0].text  # type: ignore[union-attr]
 

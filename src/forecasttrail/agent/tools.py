@@ -8,7 +8,8 @@ analog tools add a key lookup (`agent/product`) for the launch date. The agent f
 Column contracts (docs/plan.md §3) are the only thing the tools rely on:
 explain/history -> cycle, value, p10, p90 (returned as made_in_cycle, horizon_weeks, ...);
 explain/change -> driver, factor, source, changes,
-overrides; fva/by_planner -> planner, reason, n, mae_model, mae_final, fva; analog/day0 -> sku,
+overrides; fva/by_planner -> planner, reason, n, mae_model, mae_final, fva; fva/override_errors
+-> id, planner, reason, err_model, err_final (one row per override, id order); analog/day0 -> sku,
 description, sim, shared_themes, score; analog/week1 -> sku, shared_customers, overlap, cosine
 (score = cosine). Queries under queries/agent/ are listed in docs/plan.md §3.
 
@@ -31,7 +32,8 @@ from pydantic import BaseModel, Field
 
 from forecasttrail.agent.cypher_guard import check_read_only
 from forecasttrail.agent.errors import ToolError
-from forecasttrail.config import ProjectConfig, get_config, get_themes
+from forecasttrail.config import EvalCfg, ProjectConfig, get_config, get_themes
+from forecasttrail.experiments.stats import mean_ci, resample_counts
 from forecasttrail.explain import GroupedChange, change_week_readers, effect_ratio, group_changes
 from forecasttrail.forecast.calendar import week_monday
 from forecasttrail.graph import RetryStats, run_query, transaction, with_retry
@@ -172,16 +174,31 @@ class ChangeExplanation(BaseModel):
     )
 
 
+FvaVerdict = Literal["helped", "hurt", "did not help (CI includes 0)"]
+
+
 class FvaRow(BaseModel):
     group: str
     n: int
     mae_model: float
     mae_final: float
     fva: float = Field(description="mae_model - mae_final; positive = the override helped")
+    fva_lo: float | None = Field(
+        default=None, description="Lower end of the 95% bootstrap CI of fva (over overrides)"
+    )
+    fva_hi: float | None = Field(
+        default=None, description="Upper end of the 95% bootstrap CI of fva (over overrides)"
+    )
+    verdict: FvaVerdict | None = Field(
+        default=None,
+        description="From the CI: helped (fva_lo > 0), hurt (fva_hi < 0), otherwise "
+        "'did not help (CI includes 0)'. Use these words.",
+    )
 
 
 class FvaReport(BaseModel):
     group_by: GroupBy
+    meaning: str = Field(default="", description="How to read the rows")
     rows: list[FvaRow]
 
 
@@ -605,14 +622,62 @@ def regroup_fva(rows: Sequence[Mapping[str, Any]], group_by: GroupBy) -> list[Fv
     return sorted(out, key=lambda r: (r.fva, r.group))
 
 
+def fva_verdict(lo: float, hi: float) -> FvaVerdict:
+    """Plain verdict from the FVA CI: helped if lo > 0, hurt if hi < 0, else it did not help."""
+    if lo > 0:
+        return "helped"
+    if hi < 0:
+        return "hurt"
+    return "did not help (CI includes 0)"
+
+
+def with_fva_cis(
+    rows: Sequence[FvaRow], errors: pd.DataFrame, group_by: GroupBy, ev: EvalCfg
+) -> list[FvaRow]:
+    """`rows` (regroup_fva output, worst first) with a bootstrap CI on fva and its verdict.
+
+    The FVA protocol of `ft eval fva` (and of eval/report.md): seeded percentile bootstrap over
+    the overrides of each group, paired (an override's model and final error stay together),
+    `ev.bootstrap_resamples` resamples with seed `ev.bootstrap_seed + position of the row`.
+    errors: one row per override in override id order (the resampling order) with the group_by
+    column, err_model and err_final; they must reproduce each row's n and fva.
+    """
+    out = []
+    for i, row in enumerate(rows):
+        e = errors.loc[errors[group_by] == row.group]
+        diff = (e["err_model"] - e["err_final"]).to_numpy(dtype=float)
+        if len(diff) != row.n or not math.isclose(float(diff.mean()), row.fva, abs_tol=1e-9):
+            raise RuntimeError(f"per-override errors do not reproduce fva/by_planner: {row}")
+        counts = resample_counts(len(diff), ev.bootstrap_resamples, ev.bootstrap_seed + i)
+        ci = mean_ci(diff, counts, ev.ci_level)
+        verdict = fva_verdict(ci.lo, ci.hi)
+        out.append(row.model_copy(update={"fva_lo": ci.lo, "fva_hi": ci.hi, "verdict": verdict}))
+    return out
+
+
 def fva_report(conn: relate.Connection, group_by: GroupBy = "planner") -> FvaReport:
-    """Forecast value added of planner overrides, per planner or per reason."""
+    """Forecast value added of planner overrides, per planner or per reason, each row with its
+    95% bootstrap CI (fva_lo, fva_hi) and a verdict from the CI (same protocol as eval/report.md:
+    a negative fva whose CI includes 0 did not help; it is not shown to hurt)."""
     if group_by not in ("planner", "reason"):
         raise ToolError(f"group_by must be 'planner' or 'reason', got {group_by!r}")
     rows = run_query(conn, "fva/by_planner")
     if not rows:
         raise ScopeError("no planner overrides in this store, so there is no FVA to report")
-    return FvaReport(group_by=group_by, rows=regroup_fva(rows, group_by))
+    ev = get_config().eval
+    errors = pd.DataFrame(run_query(conn, "fva/override_errors"))
+    level = f"{ev.ci_level:.0%}"
+    return FvaReport(
+        group_by=group_by,
+        meaning=(
+            "fva = MAE of the model minus MAE after the override (units; positive = the "
+            f"override helped). fva_lo-fva_hi is its {level} bootstrap confidence interval over "
+            "the overrides. Say it with verdict: 'helped' (fva_lo > 0), 'hurt' (fva_hi < 0), "
+            "otherwise 'did not help (CI includes 0)'; a negative fva whose CI includes 0 did "
+            "not help, it is not shown to hurt. Planners are simulated personas."
+        ),
+        rows=with_fva_cis(regroup_fva(rows, group_by), errors, group_by, ev),
+    )
 
 
 def iso_week(day: date) -> str:

@@ -57,7 +57,9 @@ Use list_scope to find valid SKUs, cycles, weeks, launch products and planners; 
 that names the valid scope means the input was outside it. Use list_cycles to find cycle ids,
 forecast_history for a forecast's revisions (every row is a forecast for the asked target
 week, made in a different cycle),
-explain_change for why it moved between two cycles, fva_report for whether overrides helped,
+explain_change for why it moved between two cycles, fva_report for whether overrides helped
+(say each row's verdict, read from its CI fva_lo-fva_hi: a negative fva whose CI includes 0
+'did not help'; say 'hurt' only when the verdict is hurt),
 find_analogs and cold_start_forecast for new products. Use run_cypher (read-only) only when no
 other tool fits. SHAP factors are multiplicative (factor 0.64 = -36%). explain_change may
 return a row with driver "base_value" (source "model"): the change in the model's base value
@@ -165,7 +167,9 @@ async def explain_change(  # noqa: PLR0917 - tool arguments
 
 
 async def fva_report(ctx: RunContext[GraphWorker], group_by: GroupBy = "planner") -> FvaReport:
-    """Forecast value added of overrides per planner or per reason (positive fva = helped)."""
+    """Forecast value added of overrides per planner or per reason (positive fva = helped),
+    each with its 95% CI (fva_lo, fva_hi) and verdict: helped, hurt or did not help (CI
+    includes 0). Use the verdict wording."""
     return _typed(
         await _call(ctx.deps, "fva_report", {"group_by": group_by}, PLANNER_TOOLS), FvaReport
     )

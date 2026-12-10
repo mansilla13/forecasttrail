@@ -3,9 +3,11 @@
 Point estimates come from `fva/by_planner` on the store (owner rule: a target week without SOLD
 counts as 0 units, so all overrides are scored), regrouped per planner or per reason exactly as
 the agent's `fva_report` tool does. CIs: seeded percentile bootstrap over the overrides of each
-group (paired: model and final error of the same override stay together). The per-override errors
+group (paired: model and final error of the same override stay together), computed by
+`agent.tools.with_fva_cis`, the function the `fva_report` tool uses. The per-override errors
 come from `sim/overrides` + `sim/statistical_forecasts` (same missing-SOLD rule) and must
-reproduce the query's numbers (checked at run time).
+reproduce the query's numbers (checked at run time); the tool reads them from
+`fva/override_errors` in the same override id order, so both give the same CIs.
 
 Every planner is a SIMULATED persona (ADR-0008); informed_planner reads realized actuals, so its
 FVA is positive by construction (ADR-0011).
@@ -13,16 +15,14 @@ FVA is positive by construction (ADR-0011).
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from forecasttrail.agent.tools import regroup_fva
+from forecasttrail.agent.tools import regroup_fva, with_fva_cis
 from forecasttrail.config import EvalCfg
-from forecasttrail.experiments.stats import mean_ci, resample_counts
 from forecasttrail.graph import run_query
 from forecasttrail.steps import EvalContext, experiment
 
@@ -66,15 +66,9 @@ def fva_table(
     """Per planner and per reason: the query's n / MAE / FVA plus a bootstrap CI on FVA."""
     out = []
     for group_by in ("planner", "reason"):
-        for i, row in enumerate(regroup_fva(query_rows, group_by)):
+        for row in with_fva_cis(regroup_fva(query_rows, group_by), errors, group_by, ev):
             e = errors.loc[errors[group_by] == row.group]
-            if len(e) != row.n or not math.isclose(
-                float((e["err_model"] - e["err_final"]).mean()), row.fva, abs_tol=1e-9
-            ):
-                raise RuntimeError(f"per-override errors do not reproduce fva/by_planner: {row}")
-            counts = resample_counts(len(e), ev.bootstrap_resamples, ev.bootstrap_seed + i)
             diff = (e["err_model"] - e["err_final"]).to_numpy(dtype=float)
-            ci = mean_ci(diff, counts, ev.ci_level)
             planners = sorted(set(e["planner"]))
             out.append(
                 {
@@ -86,8 +80,8 @@ def fva_table(
                     "mae_model": row.mae_model,
                     "mae_final": row.mae_final,
                     "fva": row.fva,
-                    "fva_lo": ci.lo,
-                    "fva_hi": ci.hi,
+                    "fva_lo": row.fva_lo,
+                    "fva_hi": row.fva_hi,
                     "share_helped": float(np.mean(diff > 0)),
                     "simulated": True,
                     "note": BY_CONSTRUCTION if INFORMED in planners else "",

@@ -707,3 +707,23 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   of main (32 cores, embedding model already cached, no raw-data download: the build reads the
   committed data/processed/): build 615 s, e3a 125 s, total 740 s. eval/results/e3a*.csv and
   eval/report.md reproduce the committed numbers; only the run-time fields differ.
+
+## 10 Dec: fva_report returns the bootstrap CIs and a verdict (branch fva-ci)
+
+- Problem: fva_report had no uncertainty, so the MCP agent said the three heuristic planners
+  "made accuracy worse"; their CIs include 0, so the fair wording is "did not help".
+- fva_report rows now carry fva_lo, fva_hi (95% bootstrap CI) and verdict: "helped" (lo > 0),
+  "hurt" (hi < 0), otherwise "did not help (CI includes 0)"; the report has a `meaning` line.
+  Computed at call time from the store: new query fva/override_errors (one row per override, id
+  order; no parameters, like fva/by_planner, it scores every override) plus
+  agent.tools.with_fva_cis, which `ft eval fva` now calls too (same resamples, seed and order).
+  The tool reads no eval/results file. Cost: 192 overrides x 2000 resamples, about 0.1 s.
+- By planner on the store: christmas_booster -5.09 [-11.83, 0.91], stockout_fixer -4.35
+  [-9.24, 0.86], random_tweaker -1.49 [-6.97, 2.62] (all "did not help (CI includes 0)");
+  informed_planner 66.19 [41.66, 96.09] "helped" (by construction). Same as eval/report.md.
+- MCP tool docstring and PLANNER_INSTRUCTIONS tell the agent to use the verdict wording.
+- Tests: verdict rule (unit), CI check, MCP output fields (fixture), tests/test_fva_ci.py (store:
+  CIs equal eval/results/fva.csv and eval/report.md; override_errors equals the eval inputs),
+  new golden queries/golden/fva_override_errors.json. `ft eval fva` reproduces fva.csv exactly.
+- Not changed (scope frozen): the viewer FVA tab (viewer/data/fva.json not re-exported) and the
+  `make demo` / `ft fva` table; adding CI and verdict columns overflowed the table at 100 columns.

@@ -44,6 +44,8 @@ CASES: dict[str, tuple[str, dict[str, Any]]] = {
         {"sku": "20961", "week": "2011-W32", "c1": "2011-W30", "c2": "2011-W31"},
     ),
     "fva_by_planner": ("fva/by_planner", {}),
+    # per-override errors behind the FVA CIs (fva_report), override id order
+    "fva_override_errors": ("fva/override_errors", {}),
 }
 
 

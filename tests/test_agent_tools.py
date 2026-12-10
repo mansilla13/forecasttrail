@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import date
 
 import numpy as np
+import pandas as pd
 import pytest
 import relate
 
@@ -121,6 +122,47 @@ def test_fva_report_groups(ro_fixture: relate.Connection, group_by: str, groups:
     for r in out.rows:
         assert r.fva == pytest.approx(r.mae_model - r.mae_final)
     assert [r.fva for r in out.rows] == sorted(r.fva for r in out.rows)
+    for r in out.rows:  # every row carries its bootstrap CI and the verdict read from it
+        assert r.fva_lo is not None and r.fva_hi is not None
+        assert r.fva_lo <= r.fva + 1e-9 and r.fva - 1e-9 <= r.fva_hi
+        assert r.verdict == tools.fva_verdict(r.fva_lo, r.fva_hi)
+    assert "did not help (CI includes 0)" in out.meaning
+
+
+@pytest.mark.parametrize(
+    ("lo", "hi", "verdict"),
+    [
+        (0.5, 3.0, "helped"),
+        (-3.0, -0.5, "hurt"),
+        (-11.83, 0.91, "did not help (CI includes 0)"),
+        (-1.0, 2.0, "did not help (CI includes 0)"),
+        (0.0, 2.0, "did not help (CI includes 0)"),  # lo must be > 0 to say helped
+        (-2.0, 0.0, "did not help (CI includes 0)"),  # hi must be < 0 to say hurt
+    ],
+)
+def test_fva_verdict_rule(lo: float, hi: float, verdict: str) -> None:
+    assert tools.fva_verdict(lo, hi) == verdict
+
+
+def test_with_fva_cis_checks_the_per_override_errors() -> None:
+    rows = tools.regroup_fva(
+        [{"planner": "A", "reason": "x", "n": 2, "mae_model": 3.0, "mae_final": 1.0, "fva": 2.0}],
+        "planner",
+    )
+    ev = tools.get_config().eval
+    ok = pd.DataFrame(
+        {
+            "planner": ["A", "A"],
+            "reason": ["x", "x"],
+            "err_model": [2.0, 4.0],
+            "err_final": [1.0, 1.0],
+        }
+    )
+    (row,) = tools.with_fva_cis(rows, ok, "planner", ev)
+    assert row.fva_lo is not None and row.fva_hi is not None
+    assert 1.0 <= row.fva_lo <= row.fva_hi <= 3.0 and row.verdict == "helped"
+    with pytest.raises(RuntimeError, match="do not reproduce"):
+        tools.with_fva_cis(rows, ok.iloc[:1], "planner", ev)
 
 
 def test_regroup_fva_is_n_weighted() -> None:

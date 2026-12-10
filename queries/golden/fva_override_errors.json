@@ -1,0 +1,1351 @@
+{
+  "params": {},
+  "query": "fva/override_errors",
+  "rows": [
+    {
+      "err_final": 16.614192,
+      "err_model": 13.678493,
+      "id": "ovr:christmas_booster:20829:2011-W31:2011-W35",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 27.555531,
+      "err_model": 22.962943,
+      "id": "ovr:christmas_booster:20961:2011-W34:2011-W35",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 37.893703,
+      "err_model": 29.078086,
+      "id": "ovr:christmas_booster:20963:2011-W37:2011-W40",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 6.833425,
+      "err_model": 12.861188,
+      "id": "ovr:christmas_booster:20963:2011-W40:2011-W41",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 1.51965,
+      "err_model": 7.599708,
+      "id": "ovr:christmas_booster:20978:2011-W31:2011-W34",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 31.881059,
+      "err_model": 37.56755,
+      "id": "ovr:christmas_booster:20978:2011-W36:2011-W39",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 91.600622,
+      "err_model": 73.167185,
+      "id": "ovr:christmas_booster:20983:2011-W38:2011-W40",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 1.771087,
+      "err_model": 7.642572,
+      "id": "ovr:christmas_booster:21034:2011-W37:2011-W40",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 38.941799,
+      "err_model": 20.451499,
+      "id": "ovr:christmas_booster:21136:2011-W30:2011-W31",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 126.238429,
+      "err_model": 82.365358,
+      "id": "ovr:christmas_booster:21136:2011-W41:2011-W45",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 172.819502,
+      "err_model": 140.682919,
+      "id": "ovr:christmas_booster:21137:2011-W30:2011-W34",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 0.506775,
+      "err_model": 16.911021,
+      "id": "ovr:christmas_booster:21137:2011-W33:2011-W36",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 7.082189,
+      "err_model": 6.764842,
+      "id": "ovr:christmas_booster:21156:2011-W39:2011-W41",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 34.252269,
+      "err_model": 26.043557,
+      "id": "ovr:christmas_booster:21328:2011-W40:2011-W44",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 1.256523,
+      "err_model": 5.547102,
+      "id": "ovr:christmas_booster:21380:2011-W39:2011-W43",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 11.357061,
+      "err_model": 16.964217,
+      "id": "ovr:christmas_booster:21485:2011-W32:2011-W34",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 6.162066,
+      "err_model": 11.468388,
+      "id": "ovr:christmas_booster:21485:2011-W32:2011-W35",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 44.772596,
+      "err_model": 29.14383,
+      "id": "ovr:christmas_booster:21733:2011-W36:2011-W39",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 140.752113,
+      "err_model": 87.793427,
+      "id": "ovr:christmas_booster:21790:2011-W31:2011-W33",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 686.593563,
+      "err_model": 733.494635,
+      "id": "ovr:christmas_booster:21790:2011-W34:2011-W36",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 150.021449,
+      "err_model": 111.851207,
+      "id": "ovr:christmas_booster:21791:2011-W37:2011-W39",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 49.968677,
+      "err_model": 78.973897,
+      "id": "ovr:christmas_booster:21791:2011-W38:2011-W40",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 19.000821,
+      "err_model": 14.834018,
+      "id": "ovr:christmas_booster:21890:2011-W32:2011-W33",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 10.711773,
+      "err_model": 6.426478,
+      "id": "ovr:christmas_booster:21890:2011-W32:2011-W36",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 20.815942,
+      "err_model": 16.179952,
+      "id": "ovr:christmas_booster:21890:2011-W33:2011-W35",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 10.807908,
+      "err_model": 13.173257,
+      "id": "ovr:christmas_booster:21890:2011-W35:2011-W39",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 17.717856,
+      "err_model": 1.901786,
+      "id": "ovr:christmas_booster:21892:2011-W36:2011-W40",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 1.478263,
+      "err_model": 8.898553,
+      "id": "ovr:christmas_booster:21902:2011-W33:2011-W36",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 21.523303,
+      "err_model": 15.76942,
+      "id": "ovr:christmas_booster:21902:2011-W34:2011-W38",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 33.915246,
+      "err_model": 23.929372,
+      "id": "ovr:christmas_booster:21912:2011-W41:2011-W44",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 68.847338,
+      "err_model": 51.706115,
+      "id": "ovr:christmas_booster:21916:2011-W34:2011-W38",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 2.871218,
+      "err_model": 18.273985,
+      "id": "ovr:christmas_booster:21916:2011-W38:2011-W40",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 24.759186,
+      "err_model": 9.299322,
+      "id": "ovr:christmas_booster:21992:2011-W41:2011-W44",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 4.297088,
+      "err_model": 12.247574,
+      "id": "ovr:christmas_booster:22112:2011-W30:2011-W31",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 118.536509,
+      "err_model": 126.613758,
+      "id": "ovr:christmas_booster:22112:2011-W33:2011-W37",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 99.813331,
+      "err_model": 122.344442,
+      "id": "ovr:christmas_booster:22112:2011-W39:2011-W43",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 17.796346,
+      "err_model": 2.669711,
+      "id": "ovr:christmas_booster:22139:2011-W38:2011-W40",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 35.691029,
+      "err_model": 15.075858,
+      "id": "ovr:christmas_booster:22139:2011-W41:2011-W43",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 18.556279,
+      "err_model": 6.963566,
+      "id": "ovr:christmas_booster:22156:2011-W40:2011-W43",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 39.447545,
+      "err_model": 29.872954,
+      "id": "ovr:christmas_booster:22156:2011-W40:2011-W44",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 226.512517,
+      "err_model": 150.427097,
+      "id": "ovr:christmas_booster:22178:2011-W35:2011-W36",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 41.870188,
+      "err_model": 49.55849,
+      "id": "ovr:christmas_booster:22271:2011-W35:2011-W39",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 21.761115,
+      "err_model": 23.634263,
+      "id": "ovr:christmas_booster:84029G:2011-W31:2011-W32",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 16.84162,
+      "err_model": 10.034683,
+      "id": "ovr:christmas_booster:84832:2011-W30:2011-W32",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 7.038566,
+      "err_model": 4.134528,
+      "id": "ovr:christmas_booster:84832:2011-W37:2011-W39",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 98.385168,
+      "err_model": 49.845693,
+      "id": "ovr:christmas_booster:84879:2011-W35:2011-W39",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 43.739181,
+      "err_model": 93.217349,
+      "id": "ovr:christmas_booster:84879:2011-W39:2011-W43",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 12.406658,
+      "err_model": 27.005548,
+      "id": "ovr:christmas_booster:85049E:2011-W36:2011-W37",
+      "planner": "christmas_booster",
+      "reason": "Simulated: Christmas uplift +20%"
+    },
+    {
+      "err_final": 19.892783,
+      "err_model": 50.276613,
+      "id": "ovr:informed_planner:15056BL:2011-W34:2011-W36",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 24.558749,
+      "err_model": 53.356662,
+      "id": "ovr:informed_planner:15056N:2011-W32:2011-W36",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 20.82271,
+      "err_model": 44.675372,
+      "id": "ovr:informed_planner:15056N:2011-W33:2011-W37",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 11.143503,
+      "err_model": 35.616086,
+      "id": "ovr:informed_planner:20675:2011-W39:2011-W40",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 14.467135,
+      "err_model": 29.397662,
+      "id": "ovr:informed_planner:20711:2011-W33:2011-W34",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 25.171039,
+      "err_model": 48.213688,
+      "id": "ovr:informed_planner:20750:2011-W34:2011-W38",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 4.881663,
+      "err_model": 10.509958,
+      "id": "ovr:informed_planner:20751:2011-W30:2011-W33",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 11.560706,
+      "err_model": 24.754689,
+      "id": "ovr:informed_planner:20828:2011-W39:2011-W43",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 120.164884,
+      "err_model": 315.535993,
+      "id": "ovr:informed_planner:20969:2011-W39:2011-W40",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 86.320197,
+      "err_model": 156.440553,
+      "id": "ovr:informed_planner:20978:2011-W36:2011-W40",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 46.222415,
+      "err_model": 98.807322,
+      "id": "ovr:informed_planner:21080:2011-W30:2011-W34",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 6.563823,
+      "err_model": 18.733606,
+      "id": "ovr:informed_planner:21116:2011-W33:2011-W34",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 28.520978,
+      "err_model": 49.273892,
+      "id": "ovr:informed_planner:21218:2011-W30:2011-W34",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 26.80442,
+      "err_model": 50.338155,
+      "id": "ovr:informed_planner:21218:2011-W31:2011-W34",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 243.795264,
+      "err_model": 440.83102,
+      "id": "ovr:informed_planner:21326:2011-W35:2011-W36",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 10.774822,
+      "err_model": 51.966239,
+      "id": "ovr:informed_planner:21328:2011-W35:2011-W38",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 6.524433,
+      "err_model": 15.44746,
+      "id": "ovr:informed_planner:21411:2011-W37:2011-W38",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 83.332399,
+      "err_model": 150.079376,
+      "id": "ovr:informed_planner:21495:2011-W40:2011-W44",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 10.024089,
+      "err_model": 13.051018,
+      "id": "ovr:informed_planner:21531:2011-W38:2011-W42",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 18.395463,
+      "err_model": 31.132017,
+      "id": "ovr:informed_planner:21700:2011-W31:2011-W32",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 6.467594,
+      "err_model": 19.761579,
+      "id": "ovr:informed_planner:21745:2011-W32:2011-W33",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 6.017849,
+      "err_model": 9.897644,
+      "id": "ovr:informed_planner:21745:2011-W34:2011-W35",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 18.982425,
+      "err_model": 46.242288,
+      "id": "ovr:informed_planner:21745:2011-W38:2011-W39",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 14.22006,
+      "err_model": 23.54659,
+      "id": "ovr:informed_planner:21755:2011-W32:2011-W36",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 30.554286,
+      "err_model": 56.854729,
+      "id": "ovr:informed_planner:21877:2011-W41:2011-W44",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 17.386322,
+      "err_model": 39.590635,
+      "id": "ovr:informed_planner:21888:2011-W35:2011-W36",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 68.607164,
+      "err_model": 117.901285,
+      "id": "ovr:informed_planner:21889:2011-W37:2011-W41",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 36.105452,
+      "err_model": 82.528631,
+      "id": "ovr:informed_planner:21935:2011-W41:2011-W45",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 265.96091,
+      "err_model": 512.972103,
+      "id": "ovr:informed_planner:21975:2011-W30:2011-W33",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 43.604372,
+      "err_model": 75.371095,
+      "id": "ovr:informed_planner:22109:2011-W36:2011-W39",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 8.78151,
+      "err_model": 31.125562,
+      "id": "ovr:informed_planner:22115:2011-W38:2011-W40",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 1.858462,
+      "err_model": 7.126482,
+      "id": "ovr:informed_planner:22180:2011-W36:2011-W40",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 326.504897,
+      "err_model": 640.798678,
+      "id": "ovr:informed_planner:22197:2011-W35:2011-W39",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 12.875482,
+      "err_model": 44.790519,
+      "id": "ovr:informed_planner:22271:2011-W38:2011-W41",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 378.18413,
+      "err_model": 822.204978,
+      "id": "ovr:informed_planner:22273:2011-W40:2011-W41",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 29.04328,
+      "err_model": 57.637811,
+      "id": "ovr:informed_planner:22331:2011-W32:2011-W33",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 7.01141,
+      "err_model": 16.161085,
+      "id": "ovr:informed_planner:22332:2011-W41:2011-W44",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 104.154436,
+      "err_model": 271.028794,
+      "id": "ovr:informed_planner:35961:2011-W31:2011-W34",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 7.939855,
+      "err_model": 16.796905,
+      "id": "ovr:informed_planner:72351A:2011-W36:2011-W37",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 103.235283,
+      "err_model": 166.051398,
+      "id": "ovr:informed_planner:82580:2011-W34:2011-W36",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 44.045443,
+      "err_model": 98.871382,
+      "id": "ovr:informed_planner:84029G:2011-W41:2011-W45",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 47.426902,
+      "err_model": 69.097791,
+      "id": "ovr:informed_planner:84832:2011-W37:2011-W38",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 111.759966,
+      "err_model": 294.00805,
+      "id": "ovr:informed_planner:84947:2011-W31:2011-W35",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 18.846799,
+      "err_model": 61.875937,
+      "id": "ovr:informed_planner:84988:2011-W40:2011-W42",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 35.96218,
+      "err_model": 81.903259,
+      "id": "ovr:informed_planner:84997C:2011-W37:2011-W40",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 14.3506,
+      "err_model": 35.868839,
+      "id": "ovr:informed_planner:85014A:2011-W40:2011-W44",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 71.032117,
+      "err_model": 148.621305,
+      "id": "ovr:informed_planner:85099C:2011-W33:2011-W36",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 423.699261,
+      "err_model": 714.435649,
+      "id": "ovr:informed_planner:85099F:2011-W39:2011-W40",
+      "planner": "informed_planner",
+      "reason": "Simulated: informed by future outcomes (positive FVA by construction)"
+    },
+    {
+      "err_final": 104.698327,
+      "err_model": 96.220364,
+      "id": "ovr:random_tweaker:20676:2011-W30:2011-W34",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 37.756531,
+      "err_model": 59.951701,
+      "id": "ovr:random_tweaker:20728:2011-W41:2011-W45",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 15.588287,
+      "err_model": 17.443898,
+      "id": "ovr:random_tweaker:20749:2011-W33:2011-W34",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 1.698561,
+      "err_model": 2.442846,
+      "id": "ovr:random_tweaker:20751:2011-W38:2011-W39",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 17.729472,
+      "err_model": 14.935883,
+      "id": "ovr:random_tweaker:20754:2011-W34:2011-W35",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 20.759504,
+      "err_model": 26.510561,
+      "id": "ovr:random_tweaker:20983:2011-W33:2011-W37",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 55.132133,
+      "err_model": 48.756485,
+      "id": "ovr:random_tweaker:21035:2011-W31:2011-W35",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 31.88986,
+      "err_model": 10.445327,
+      "id": "ovr:random_tweaker:21080:2011-W33:2011-W37",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 18.971948,
+      "err_model": 38.338135,
+      "id": "ovr:random_tweaker:21080:2011-W39:2011-W43",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 241.670325,
+      "err_model": 243.518477,
+      "id": "ovr:random_tweaker:21108:2011-W40:2011-W42",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 77.463454,
+      "err_model": 86.62606,
+      "id": "ovr:random_tweaker:21165:2011-W32:2011-W35",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 14.585464,
+      "err_model": 13.259513,
+      "id": "ovr:random_tweaker:21257:2011-W33:2011-W35",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 47.543069,
+      "err_model": 40.311881,
+      "id": "ovr:random_tweaker:21314:2011-W37:2011-W41",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 17.0838,
+      "err_model": 14.894363,
+      "id": "ovr:random_tweaker:21381:2011-W36:2011-W39",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 41.348949,
+      "err_model": 48.943277,
+      "id": "ovr:random_tweaker:21481:2011-W36:2011-W40",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 110.66177,
+      "err_model": 84.692518,
+      "id": "ovr:random_tweaker:21498:2011-W30:2011-W32",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 400.744277,
+      "err_model": 387.715863,
+      "id": "ovr:random_tweaker:21506:2011-W39:2011-W40",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 2.917345,
+      "err_model": 10.019272,
+      "id": "ovr:random_tweaker:21509:2011-W36:2011-W40",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 51.719168,
+      "err_model": 46.199244,
+      "id": "ovr:random_tweaker:21533:2011-W32:2011-W36",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 8.779694,
+      "err_model": 8.532994,
+      "id": "ovr:random_tweaker:21534:2011-W38:2011-W39",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 5.601792,
+      "err_model": 4.637993,
+      "id": "ovr:random_tweaker:21534:2011-W41:2011-W44",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 1.227827,
+      "err_model": 0.75257,
+      "id": "ovr:random_tweaker:21622:2011-W41:2011-W44",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 17.739165,
+      "err_model": 24.853787,
+      "id": "ovr:random_tweaker:21670:2011-W30:2011-W32",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 88.59861,
+      "err_model": 81.998456,
+      "id": "ovr:random_tweaker:21672:2011-W32:2011-W34",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 6.851005,
+      "err_model": 8.83445,
+      "id": "ovr:random_tweaker:21715:2011-W34:2011-W36",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 41.180945,
+      "err_model": 49.756606,
+      "id": "ovr:random_tweaker:21733:2011-W34:2011-W36",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 22.089831,
+      "err_model": 25.210923,
+      "id": "ovr:random_tweaker:21875:2011-W35:2011-W36",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 48.715793,
+      "err_model": 46.128659,
+      "id": "ovr:random_tweaker:21876:2011-W35:2011-W39",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 5.221433,
+      "err_model": 5.801592,
+      "id": "ovr:random_tweaker:21896:2011-W40:2011-W42",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 95.142025,
+      "err_model": 100.674568,
+      "id": "ovr:random_tweaker:21908:2011-W31:2011-W33",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 36.880628,
+      "err_model": 31.982389,
+      "id": "ovr:random_tweaker:21988:2011-W32:2011-W36",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 168.768122,
+      "err_model": 180.152838,
+      "id": "ovr:random_tweaker:22029:2011-W34:2011-W38",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 111.559773,
+      "err_model": 132.288637,
+      "id": "ovr:random_tweaker:22045:2011-W39:2011-W41",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 54.158564,
+      "err_model": 45.398405,
+      "id": "ovr:random_tweaker:22083:2011-W36:2011-W38",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 27.056862,
+      "err_model": 22.597147,
+      "id": "ovr:random_tweaker:22131:2011-W41:2011-W43",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 91.38842,
+      "err_model": 103.320466,
+      "id": "ovr:random_tweaker:22147:2011-W39:2011-W43",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 40.750252,
+      "err_model": 45.611391,
+      "id": "ovr:random_tweaker:22156:2011-W30:2011-W34",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 13.233969,
+      "err_model": 7.815521,
+      "id": "ovr:random_tweaker:22196:2011-W37:2011-W41",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 25.29722,
+      "err_model": 21.724746,
+      "id": "ovr:random_tweaker:22212:2011-W37:2011-W41",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 59.337932,
+      "err_model": 70.486591,
+      "id": "ovr:random_tweaker:22219:2011-W35:2011-W39",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 0.169138,
+      "err_model": 5.118965,
+      "id": "ovr:random_tweaker:22219:2011-W40:2011-W42",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 9.228418,
+      "err_model": 8.809353,
+      "id": "ovr:random_tweaker:22318:2011-W37:2011-W38",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 64.638917,
+      "err_model": 69.308106,
+      "id": "ovr:random_tweaker:22333:2011-W31:2011-W32",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 8.189354,
+      "err_model": 9.321505,
+      "id": "ovr:random_tweaker:48129:2011-W35:2011-W38",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 23.23734,
+      "err_model": 25.819267,
+      "id": "ovr:random_tweaker:79000:2011-W40:2011-W41",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 680.948581,
+      "err_model": 580.862346,
+      "id": "ovr:random_tweaker:84879:2011-W38:2011-W41",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 36.413074,
+      "err_model": 30.375522,
+      "id": "ovr:random_tweaker:84971S:2011-W31:2011-W32",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 170.615994,
+      "err_model": 162.128882,
+      "id": "ovr:random_tweaker:85049E:2011-W38:2011-W40",
+      "planner": "random_tweaker",
+      "reason": "Simulated: random +-10% tweak"
+    },
+    {
+      "err_final": 84.323775,
+      "err_model": 53.267308,
+      "id": "ovr:stockout_fixer:15056N:2011-W31:2011-W35",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 6.558392,
+      "err_model": 2.993046,
+      "id": "ovr:stockout_fixer:15056P:2011-W34:2011-W36",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 19.359598,
+      "err_model": 32.343731,
+      "id": "ovr:stockout_fixer:20969:2011-W37:2011-W38",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 90.785683,
+      "err_model": 54.308251,
+      "id": "ovr:stockout_fixer:20974:2011-W34:2011-W37",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 42.551404,
+      "err_model": 29.477939,
+      "id": "ovr:stockout_fixer:21033:2011-W37:2011-W38",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 25.470979,
+      "err_model": 16.980653,
+      "id": "ovr:stockout_fixer:21033:2011-W38:2011-W41",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 28.800939,
+      "err_model": 20.603004,
+      "id": "ovr:stockout_fixer:21033:2011-W39:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 136.516776,
+      "err_model": 186.406816,
+      "id": "ovr:stockout_fixer:21094:2011-W34:2011-W36",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 45.039208,
+      "err_model": 36.446988,
+      "id": "ovr:stockout_fixer:21121:2011-W41:2011-W44",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 54.498613,
+      "err_model": 42.876227,
+      "id": "ovr:stockout_fixer:21238:2011-W31:2011-W34",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 122.032651,
+      "err_model": 129.688434,
+      "id": "ovr:stockout_fixer:21243:2011-W38:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 16.438261,
+      "err_model": 15.875776,
+      "id": "ovr:stockout_fixer:21260:2011-W41:2011-W42",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 32.265142,
+      "err_model": 22.156562,
+      "id": "ovr:stockout_fixer:21328:2011-W32:2011-W34",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 19.155069,
+      "err_model": 8.558951,
+      "id": "ovr:stockout_fixer:21380:2011-W40:2011-W42",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 108.381787,
+      "err_model": 118.759748,
+      "id": "ovr:stockout_fixer:21481:2011-W36:2011-W38",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 15.745105,
+      "err_model": 6.024057,
+      "id": "ovr:stockout_fixer:21498:2011-W36:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 25.10066,
+      "err_model": 0.932894,
+      "id": "ovr:stockout_fixer:21523:2011-W32:2011-W33",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 201.769415,
+      "err_model": 213.17961,
+      "id": "ovr:stockout_fixer:21523:2011-W35:2011-W37",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 36.461945,
+      "err_model": 16.307964,
+      "id": "ovr:stockout_fixer:21523:2011-W35:2011-W38",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 0.367458,
+      "err_model": 6.421695,
+      "id": "ovr:stockout_fixer:21531:2011-W38:2011-W41",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 16.603709,
+      "err_model": 15.581134,
+      "id": "ovr:stockout_fixer:21539:2011-W33:2011-W37",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 13.928092,
+      "err_model": 7.606072,
+      "id": "ovr:stockout_fixer:21577:2011-W33:2011-W35",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 25.132227,
+      "err_model": 22.638782,
+      "id": "ovr:stockout_fixer:21578:2011-W33:2011-W36",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 13.567969,
+      "err_model": 9.045313,
+      "id": "ovr:stockout_fixer:21578:2011-W37:2011-W38",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 10.887076,
+      "err_model": 12.258051,
+      "id": "ovr:stockout_fixer:21700:2011-W41:2011-W43",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 28.329645,
+      "err_model": 26.659039,
+      "id": "ovr:stockout_fixer:21903:2011-W30:2011-W32",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 9.054466,
+      "err_model": 7.110633,
+      "id": "ovr:stockout_fixer:21903:2011-W30:2011-W34",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 14.303942,
+      "err_model": 4.481055,
+      "id": "ovr:stockout_fixer:21934:2011-W35:2011-W39",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 6.235712,
+      "err_model": 0.157142,
+      "id": "ovr:stockout_fixer:21936:2011-W40:2011-W42",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 198.212194,
+      "err_model": 220.167144,
+      "id": "ovr:stockout_fixer:21976:2011-W30:2011-W34",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 91.997729,
+      "err_model": 90.12325,
+      "id": "ovr:stockout_fixer:21976:2011-W36:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 57.826229,
+      "err_model": 77.906338,
+      "id": "ovr:stockout_fixer:21976:2011-W41:2011-W44",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 140.680379,
+      "err_model": 98.85488,
+      "id": "ovr:stockout_fixer:22030:2011-W34:2011-W38",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 85.748559,
+      "err_model": 68.371607,
+      "id": "ovr:stockout_fixer:22045:2011-W31:2011-W32",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 10.652456,
+      "err_model": 4.430181,
+      "id": "ovr:stockout_fixer:22115:2011-W33:2011-W36",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 26.545038,
+      "err_model": 24.212497,
+      "id": "ovr:stockout_fixer:22156:2011-W35:2011-W38",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 32.017387,
+      "err_model": 22.160345,
+      "id": "ovr:stockout_fixer:22171:2011-W39:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 48.052542,
+      "err_model": 53.104858,
+      "id": "ovr:stockout_fixer:22331:2011-W38:2011-W39",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 36.643785,
+      "err_model": 33.79172,
+      "id": "ovr:stockout_fixer:22335:2011-W37:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 54.031252,
+      "err_model": 53.058205,
+      "id": "ovr:stockout_fixer:22335:2011-W39:2011-W41",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 30.79354,
+      "err_model": 27.463708,
+      "id": "ovr:stockout_fixer:48185:2011-W31:2011-W32",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 39.812691,
+      "err_model": 23.208461,
+      "id": "ovr:stockout_fixer:48185:2011-W32:2011-W35",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 83.616916,
+      "err_model": 49.360008,
+      "id": "ovr:stockout_fixer:48188:2011-W30:2011-W32",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 46.712101,
+      "err_model": 21.1414,
+      "id": "ovr:stockout_fixer:48194:2011-W32:2011-W34",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 53.678619,
+      "err_model": 32.119079,
+      "id": "ovr:stockout_fixer:48194:2011-W39:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 80.227093,
+      "err_model": 142.848605,
+      "id": "ovr:stockout_fixer:84879:2011-W36:2011-W40",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 48.67939,
+      "err_model": 50.47476,
+      "id": "ovr:stockout_fixer:84970L:2011-W40:2011-W44",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    },
+    {
+      "err_final": 7.933868,
+      "err_model": 2.867405,
+      "id": "ovr:stockout_fixer:85062:2011-W40:2011-W43",
+      "planner": "stockout_fixer",
+      "reason": "Simulated: correct a stockout-like drop"
+    }
+  ],
+  "total": 192
+}

@@ -118,7 +118,10 @@ def build_server(worker: GraphWorker) -> MCPServer:
     async def fva_report(group_by: GroupBy = "planner") -> FvaReport:
         """Did planner overrides make forecasts better? Forecast value added per planner or per
         override reason: MAE of the model minus MAE after the override (positive = helped).
-        The planners are simulated personas."""
+        Each row has its 95% bootstrap CI over the overrides (fva_lo, fva_hi) and a verdict
+        from it: 'helped' (fva_lo > 0), 'hurt' (fva_hi < 0), otherwise 'did not help (CI
+        includes 0)'. Use the verdict's words: a negative fva whose CI includes 0 did not
+        help; it is not shown to hurt. The planners are simulated personas."""
         return await call("fva_report", {"group_by": group_by})
 
     @server.tool(title="Find analog products", annotations=READ_ONLY)
