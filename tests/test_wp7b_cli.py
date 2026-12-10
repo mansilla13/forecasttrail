@@ -263,10 +263,19 @@ def test_documented_snippets_start_the_server(fixture_store_path: Path) -> None:
         command=server["command"], args=[*args, "--store", str(fixture_store_path)], cwd="/"
     )
     assert _list_tools(params) == set(PLANNER_TOOLS)
-    command = "claude mcp add forecasttrail -- uv run forecasttrail-mcp"
+    command = (
+        'claude mcp add --scope user forecasttrail -- uv run --directory "$PWD" forecasttrail-mcp'
+    )
     assert command in (docs / "README.md").read_text()
+    assert command in (ROOT / "README.md").read_text()
+    # The user-scope server, run as `claude` would from another folder ("$PWD" = the clone).
+    code_cmd, *code_args = command.split(" -- ")[1].replace('"$PWD"', str(ROOT)).split()
+    params = StdioServerParameters(
+        command=code_cmd, args=[*code_args, "--store", str(fixture_store_path)], cwd="/"
+    )
+    assert _list_tools(params) == set(PLANNER_TOOLS)
     project = json.loads((docs / "mcp.json").read_text())["mcpServers"]["forecasttrail"]
-    assert [project["command"], *project["args"]] == command.split(" -- ")[1].split()
+    assert [project["command"], *project["args"]] == ["uv", "run", "forecasttrail-mcp"]
     params = StdioServerParameters(
         command=project["command"],
         args=[*project["args"], "--store", str(fixture_store_path)],

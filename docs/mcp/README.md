@@ -11,8 +11,11 @@ works; these snippets are for Claude Code and Claude Desktop. Tested in
 `tests/test_wp7b_cli.py` (the server starts from each snippet and lists its tools); a live
 Claude Desktop session is not tested.
 
-- Claude Code, from the repo root: `claude mcp add forecasttrail -- uv run forecasttrail-mcp`
-  (or copy `mcp.json` to `.mcp.json` in the repo root for a project-scoped server).
+- Claude Code, from the repo root:
+  `claude mcp add --scope user forecasttrail -- uv run --directory "$PWD" forecasttrail-mcp`.
+  Then start `claude` from any other folder and ask, e.g., why SKU 22139's week-40 forecast
+  changed between cycles 2011-W36 and 2011-W37; answers come from the read-only tools.
+  (Or copy `mcp.json` to `.mcp.json` in the repo root for a project-scoped server.)
 - Claude Desktop: merge `claude_desktop_config.json` into the app's config file and replace
   `/ABSOLUTE/PATH/TO/forecasttrail` with the clone's path.
 
