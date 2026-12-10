@@ -185,6 +185,19 @@ def test_regroup_fva_is_n_weighted() -> None:
     assert a.fva == pytest.approx(-0.5)
 
 
+def test_explain_change_rejects_reversed_cycles(ro_fixture: relate.Connection) -> None:
+    with pytest.raises(ToolError, match=r"cycle_from \(2011-W31\) must be earlier than cycle_to"):
+        tools.explain_change(ro_fixture, "85123A", "2011-W32", "2011-W31", "2011-W30")
+
+
+def test_find_analogs_rejects_a_malformed_launch_date(ro_fixture: relate.Connection) -> None:
+    env = ToolEnv(conn=ro_fixture, read_only=True)
+    with pytest.raises(
+        ToolError, match=r"launch must be a date in YYYY-MM-DD format, got '11/2011'"
+    ):
+        call_tool(env, "find_analogs", {"description": "tea set", "launch": "11/2011"})
+
+
 def test_fva_report_rejects_bad_group(ro_fixture: relate.Connection) -> None:
     with pytest.raises(ToolError):
         tools.fva_report(ro_fixture, "customer")  # type: ignore[arg-type]

@@ -569,6 +569,8 @@ def explain_change(  # noqa: PLR0917 - signature from the design doc + version
     check_cycle_id(conn, cycle_to, "cycle_to")
     if cycle_from == cycle_to:
         raise ToolError(f"cycle_from and cycle_to are both {cycle_from}; give two cycles")
+    if cycle_from > cycle_to:  # ISO week ids (YYYY-Www) sort chronologically as strings
+        raise ToolError(f"cycle_from ({cycle_from}) must be earlier than cycle_to ({cycle_to})")
     history = forecast_history(conn, sku, target_week)
     have = sorted(p.made_in_cycle for p in history.points)
     missing = [c for c in (cycle_from, cycle_to) if c not in have]
@@ -1058,7 +1060,12 @@ def call_tool(
     if name == "find_analogs":
         kwargs["embed"] = env.embed
         if isinstance(kwargs.get("launch"), str):
-            kwargs["launch"] = date.fromisoformat(kwargs["launch"])
+            try:
+                kwargs["launch"] = date.fromisoformat(kwargs["launch"])
+            except ValueError as err:
+                raise ToolError(
+                    f"launch must be a date in YYYY-MM-DD format, got {kwargs['launch']!r}"
+                ) from err
     if name == "record_override":
         kwargs["stats"] = env.retry_stats
     if name == "run_cypher":
