@@ -41,6 +41,4 @@ With flat tables, a capable agent can often find the *likely* cause. What it can
 These are exactly the parts of an explanation that make it auditable, and they come from the
 connections, not from the raw numbers.
 
-*Reproduce:* export the flat tables read-only from `stores/forecasttrail.rl`, ask with and without
-the tables using `claude -p`, and ask with the tools connected (`docs/mcp/agents.md`). Answers vary
-from run to run.
+*Reproduce:* the unedited answers, the flat tables and the exact commands are in [docs/agent-comparison/](agent-comparison/README.md). Answers vary from run to run.

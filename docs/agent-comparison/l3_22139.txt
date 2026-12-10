@@ -1,0 +1,33 @@
+The 2011-W40 forecast for SKU 22139 roughly doubled between the two cycles. The main logged cause is a simulated late-booked wholesale order that raised recent sales history.
+
+**The forecast**
+
+| Cycle | Horizon | Forecast | p10–p90 (80% prediction interval for actual sales) |
+|---|---|---|---|
+| 2011-W36 | 4 wks | 82.7 | 7.9 – 190.2 |
+| 2011-W37 | 3 wks | 160.2 | 25.7 – 444.6 |
+
+That is a ratio of about 1.94, or +94%.
+
+**Drivers of the move** (these are multiplied together, not added; their product is about 1.94)
+
+| Driver | Factor | Source |
+|---|---|---|
+| sku_age | 1.332 (+33%) | sales_history |
+| OTHER (the model's unlisted residual) | 1.165 (+17%) | — |
+| rolling_4 | 1.139 (+14%) | sales_history |
+| christmas_season, lag_52, rolling_12, week_of_year (combined) | 1.090 (+9%) | — |
+| base_value (change in the model itself) | 1.004 (+0.4%) | model |
+
+No planner overrides were applied to any driver. The base_value factor is only 1.004, so this was not a model version bump.
+
+**The logged change (simulated)**
+
+A late-booked wholesale order revised 22139's sales for 2011-W34 to 2011-W36, the last three known weeks, up by 52%. This entered in cycle 2011-W37. The W37 forecast is **×1.37 (+37.1%)** compared with what it would have been without this change.
+
+- **rolling_4 (×1.139)** reads those revised weeks, so this is the direct path from the order revision into the forecast.
+- **sku_age (×1.332)** is also linked to the change, but it does **not** read the changed weeks. Its +33%, the largest single factor, should not be attributed to the wholesale order.
+
+**Summary:** of the ~94% rise, about +37% comes from the wholesale-order revision of recent sales. The rest comes from drivers that don't read the revised weeks: mainly sku_age, the OTHER residual, and the seasonal/lag features. The model itself barely changed.
+
+The forecast stayed volatile afterwards. It was 102.3 in cycle W38 and 174.7 in W39.

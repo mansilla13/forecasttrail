@@ -7,6 +7,9 @@ Numbers come from `eval/report.md` or `viewer/data/*.json` (checked by
 
 Auditable forecasting: a demand-planning graph on Relate where every forecast explains itself.
 
+
+**Agent with vs. without the graph** (one worked example, same agent, not a measurement): with flat tables the agent found the likely cause but blamed it for the whole rise, and counted a +52% sales revision twice because nothing in a table says the stored weeks were already revised. With the graph it reported the change's measured effect (×1.37) and which drivers actually read the revised weeks. Details: https://github.com/mansilla13/forecasttrail/blob/main/docs/agent-comparison.md
+
 ## Links
 
 - ▶ Watch the 2-minute demo: https://youtu.be/DMrKH8nCiLk

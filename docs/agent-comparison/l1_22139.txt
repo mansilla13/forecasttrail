@@ -1,0 +1,3 @@
+I can't answer this yet because I haven't found any forecast data I'm allowed to read. I haven't made up any numbers.
+
+[Rest of the answer removed by the author: it listed the data connectors configured on my own machine (private, unrelated to ForecastTrail). The agent did not guess any numbers.]

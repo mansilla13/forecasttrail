@@ -50,7 +50,7 @@ output on the public dataset.
 
 | Criterion | Where to look |
 | --- | --- |
-| Relate and connected context | "Why Relate" and "How it uses Relate" below; "Explore the full graph in Neo4j Browser"; one Cypher query per file in `queries/` |
+| Relate and connected context | "Why Relate" and "How it uses Relate" below; "Explore the full graph in Neo4j Browser"; one Cypher query per file in `queries/`; same agent with no data, flat tables, and the graph: [docs/agent-comparison.md](docs/agent-comparison.md) |
 | Functionality | `make setup && make demo` (first answer in about 46 s, no API key); the live viewer; MCP tools for any agent (`docs/mcp/agents.md`); CI tests |
 | Usefulness | "Use case" (forecast value added, a standard planning practice) and the 30-second tour: SKU 22139's forecast 82.7 → 160.2, traced to one change with a measured effect of ×1.37 |
 | Docs and reproducibility | "Setup and run", "What's in this repository", the technical report, `eval/report.md`, the ADRs in `docs/adr/` |

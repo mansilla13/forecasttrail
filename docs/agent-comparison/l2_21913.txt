@@ -1,0 +1,35 @@
+# Why the SKU 21913 forecast for 2011-W35 changed between cycles W33 and W34
+
+The most likely cause is the simulated price cut logged for cycle 2011-W34. It is the only logged change that applies to the W34 cycle, and recent sales don't explain the jump.
+
+## How the forecast moved
+
+| Cycle | Forecast | p10 | p90 |
+|---|---|---|---|
+| 2011-W33 | 9.50 | 0.71 | 21.83 |
+| 2011-W34 | **15.80** | 2.20 | 41.50 |
+| Change | **+6.29 (+66%)** | +1.49 | +19.66 (about 1.9×) |
+
+Both the point forecast and the whole range moved up. The upper bound (p90) nearly doubled.
+
+## What drove it
+
+**1. The price change (the likely driver).**
+- `changes_21913.csv` has `chg:2011-W34:price_change:21913`: the list price was cut by **15% from 2011-W34 on**.
+- It is tied to cycle **2011-W34**, and its affected weeks include **2011-W35**.
+- So the W34 forecast is the first one that would see the lower price. A lower price would be expected to raise demand, which matches the upward move.
+- The change is marked `simulated=True`. It's a what-if scenario, not a real repricing.
+- Its affected weeks start at 2011-W33, but the description says "from 2011-W34 on". The tables don't explain that mismatch.
+
+**2. Recent sales don't explain the rise.**
+- The newest sale the W34 cycle could have seen is 2011-W33, with **4 units**. That's the same as W32 (4).
+- Sales had been low and flat: 1, 1, 4, 4 over W30–W33.
+- New demand data would not push the forecast up by 66%. If anything, the downward trend from earlier cycles (14.10 → 9.63 → 9.50) would have continued.
+
+**3. The model upgrade is not the cause.**
+- `chg:2011-W35:model_bump` applies from cycle **2011-W35**, so it comes after both cycles being compared.
+
+## How the forecasts compare with actual sales
+Actual sales in 2011-W35 were **3 units**. Both forecasts were too high, and the W34 forecast (15.80) was further off than the W33 one (9.50). Actual sales in W34 (3) and W35 (3) don't show the rise the price cut implied, although 3 units is still inside the W34 range (p10 = 2.20).
+
+**Caveat:** these tables show the price change and the jump happening together; they can't prove one caused the other. Confirming it would need the model's feature inputs or attributions for the two cycles.

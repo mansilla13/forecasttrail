@@ -1,0 +1,30 @@
+The forecast for SKU 21913, target week 2011-W35, rose **66%**, from **9.50 units** (cycle 2011-W33, 2 weeks ahead) to **15.80 units** (cycle 2011-W34, 1 week ahead). The main cause is a simulated 15% cut in the list price starting in 2011-W34. Stronger recent sales and an unexplained model residual also pushed it up.
+
+**The forecasts**
+
+| Cycle | Weeks ahead | Forecast | p10–p90 (80% range for actual sales) |
+|---|---|---|---|
+| 2011-W33 | 2 | 9.50 | 0.71 – 21.83 |
+| 2011-W34 | 1 | 15.80 | 2.20 – 41.50 |
+
+**What drove the change.** Each factor multiplies the forecast, and together they give the overall ×1.66.
+
+| Driver | Data source | Factor |
+|---|---|---|
+| OTHER (model residual from features not in the stored top drivers) | — | ×1.224 (+22.4%) |
+| price | price_list | ×1.195 (+19.5%) |
+| rolling_4 (average sales over the last 4 weeks) | sales_history | ×1.169 (+16.9%) |
+| base_value (change in the model itself) | model | ×1.006 (+0.6%) |
+| lag_2, lag_52, rolling_12, week_of_year (combined) | — | ×0.965 (−3.5%) |
+
+**The logged change:** *"list price of 21913 changed by −15% from 2011-W34 on"*. This change is simulated in the demo data.
+- It makes the 2011-W34 forecast **33.9% higher than it would be without it** (×1.339).
+- It reaches the forecast through the `price` driver, which reads the weeks the price change affected.
+
+**What this means:**
+- **The price cut** explains about +20% directly through the price driver. Its full measured effect is +34%, so some of it shows up in other drivers, most likely in OTHER.
+- **Recent sales** went up, which accounts for about +17% through the 4-week average.
+- **The model** barely changed (+0.6%), so this is not a model-version bump.
+- **No planner overrides** were applied to either forecast.
+- **The 80% range is much wider** in the new forecast (upper end 41.5 vs 21.8), so the higher number also comes with more uncertainty.
+- **Earlier cycles bounced around too.** Cycle 2011-W31 forecast 14.10 and cycle 2011-W32 forecast 9.63, before the 9.50 in 2011-W33.

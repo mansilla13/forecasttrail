@@ -1,0 +1,35 @@
+The forecast for week 40 roughly doubled between the two cycles. The main cause is the simulated data revision recorded at cycle 2011-W37, which raised the three most recent sales weeks by 52%.
+
+**What changed in the forecast (target 2011-W40)**
+
+| Cycle | Point forecast | p10 | p90 | p90 − p10 |
+|---|---|---|---|---|
+| 2011-W36 | 82.74 | 7.89 | 190.16 | 182.27 |
+| 2011-W37 | 160.17 | 25.72 | 444.55 | 418.84 |
+| Change | **+77.43 (+93.6%)** | +17.82 | +254.39 | about 2.3× wider |
+
+**Why it changed**
+
+1. **Data revision (`chg:2011-W37:data_revision:22139`).** At cycle W37, a late-booked wholesale order raised sales for W34 to W36 by 52%. The change record calls these the "last 3 known weeks", so cycle W37 could see sales up to W36.
+
+   | Week | Original | Revised (×1.52) |
+   |---|---|---|
+   | W34 | 94 | 142.88 |
+   | W35 | 38 | 57.76 |
+   | W36 | 71 | 107.92 |
+   | Sum | 203 | 308.56 (+105.56) |
+
+   - Average of the last 3 known weeks at cycle W36 (W33 to W35: 97, 94, 38): **76.33**.
+   - The same average at cycle W37 without the revision (94, 38, 71): **67.67**. The model would probably have forecast lower, not higher.
+   - The same average at cycle W37 with the revision: **102.85**, which is 52% above the unrevised figure.
+
+   So the only new real data point was W36 = 71, and on its own it would have pulled the forecast down. The revision raised the recent level and spread out the history, which explains both the higher forecast and the wider interval.
+
+2. **The model upgrade (`chg:2011-W35:model_bump`) is not the cause.** It started at W35, so cycles W36 and W37 both used model version 2. It is the same in both cycles.
+
+**How it turned out:** actual W40 sales were **105**. The W36 forecast was 22.3 too low (82.74). The W37 forecast was 55.2 too high (160.17). The revision made this forecast less accurate, though 105 was still inside both p10 to p90 ranges.
+
+**Caveats:**
+- The tables don't show how the model works inside. I attributed the change to the revision because it's the only recorded difference between the two cycles that affects this SKU.
+- The sales table shows the original W34 to W36 values (94, 38, 71), not the revised ones.
+- Both change events are marked as simulated.
