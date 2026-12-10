@@ -376,6 +376,22 @@ measured it.
 - FVA counts a week without sales as 0 units sold, which is right for history but would score
   overrides on future weeks against zero.
 
+## Agent with and without the graph (one worked example)
+
+Same agent (Claude Code), same question, three levels of context. **A single example, not a
+measurement**; all changes involved are simulated. Full answers and method:
+[docs/agent-comparison.md](docs/agent-comparison.md).
+
+| Context | SKU 22139: why did the week-40 forecast nearly double? | SKU 21913: why did the week-35 forecast rise? |
+| --- | --- | --- |
+| No data | Declined: no data, no guess | Declined: no data, no guess |
+| Flat tables (sales, forecasts, change log) | Blamed the late order for the whole rise, and misread the sales table (counted the revision twice) | Named the price cut as "most likely", couldn't measure it, and wrongly said recent sales played no part |
+| The graph (read-only MCP tools) | Measured effect of the order: ×1.37 of the ×1.94 rise; `sku_age` doesn't read the revised weeks, so its part isn't blamed on the order | Measured effect of the price cut: ×1.34; recent sales also added ×1.17; the factors multiply to the total |
+
+With flat tables an agent can find the *likely* cause. The graph adds what makes it auditable: the
+measured effect of each change, which drivers actually read the changed data, and what the data
+already contains.
+
 ## Development notes
 
 - `make check` runs lint, types and the fast tests (what CI runs); `make check-full` adds the slow
