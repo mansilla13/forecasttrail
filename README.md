@@ -166,6 +166,48 @@ The committed store is **lean**: six properties no query, tool or viewer reads a
 (`BOUGHT.qty`, `BOUGHT.n_orders`, `SOLD.revenue`, `SOLD.price`, `Customer.country`,
 `Theme.keywords`); `make build` produces the full store.
 
+## What's in this repository
+
+Start here:
+
+1. This README.
+2. `make setup && make demo`: three planner questions answered from the saved graph.
+3. The viewer: `make viewer`, or the [live viewer](https://mansilla13.github.io/forecasttrail/).
+
+Then: [docs/technical-report.md](docs/technical-report.md) for method and results,
+[docs/design.md](docs/design.md) for how it is built inside.
+
+| Path | What it is | When you'd open it |
+| --- | --- | --- |
+| [stores/forecasttrail.rl](stores/forecasttrail.rl) | The saved graph: one Relate file, committed | Rarely by hand: `make demo` and the MCP server read it |
+| [viewer/](viewer/) | Browser viewer: JSON exported from the graph, nothing to install | To explore the forecasts in a browser |
+| [src/forecasttrail/](src/forecasttrail/) | The Python package: the `ft` command and the MCP server | To read or change the code |
+| [src/forecasttrail/ingest/](src/forecasttrail/ingest/) | Downloads and cleans Online Retail II into weekly tables | To plug in your own sales data |
+| [src/forecasttrail/forecast/](src/forecasttrail/forecast/) | Weekly planning cycles: LightGBM forecasts, p10-p90 ranges, SHAP drivers | To change the model |
+| [src/forecasttrail/sim/](src/forecasttrail/sim/) | **Simulated** planning events: data revisions, price changes, model bumps, planner overrides | To see how the simulated events are made |
+| [src/forecasttrail/analog/](src/forecasttrail/analog/) | Forecasts for new products from similar past products | For cold-start questions |
+| [src/forecasttrail/agent/](src/forecasttrail/agent/) | Planner tools shared by `make demo`, the MCP server and the optional LLM agent | To add or change a tool |
+| [src/forecasttrail/graph/](src/forecasttrail/graph/) | Everything that talks to Relate: connection, schema, base graph load, export | To change how the graph is written or read |
+| [src/forecasttrail/experiments/](src/forecasttrail/experiments/) | The evaluation experiments that `make eval` runs | To check how a result is computed |
+| [queries/](queries/) | Every Cypher query, one per file, plus expected outputs | To see how a question is asked of the graph |
+| [config/settings.toml](config/settings.toml) | Paths, seeds and model settings in one file | To change a setting without touching code |
+| [eval/report.md](eval/report.md) | The evaluation results; per-experiment tables in `eval/results/` | To check a number in this README |
+| [docs/technical-report.md](docs/technical-report.md) ([PDF](docs/forecasttrail-technical-report.pdf)) | Method, results and limitations | To judge the results |
+| [docs/design.md](docs/design.md) | The design document: graph schema, data rules, build plan | To understand the internals |
+| [docs/adapting.md](docs/adapting.md) | How to swap in your own data, change log, overrides, model or LLM | To reuse ForecastTrail |
+| [docs/adr/](docs/adr/) | Short decision records: what was chosen and why | When you wonder why something works this way |
+| [docs/mcp/](docs/mcp/) | Config snippets for Claude Code and Claude Desktop | To use the tools from an AI agent |
+| [docs/video-script.md](docs/video-script.md) | Script of the 2-minute demo video | To follow the video beat by beat |
+| [docs/img/](docs/img/) | Images used by this README: screenshots, viewer GIF, logo | Rarely |
+| [data/processed/](data/processed/) | The cleaned dataset (parquet), committed | To rebuild the graph or inspect the inputs |
+| [data/ground_truth/](data/ground_truth/) | **Simulated** changes and planner overrides (seeded) | To see what was injected |
+| [data/raw/](data/raw/) | The original download; not committed (`make data` fetches it) | Only for a full rebuild |
+| [tests/](tests/) | Automated tests; `make test` needs no API key | Before you change code |
+| [Makefile](Makefile) | Every command; `make help` lists them | To find how to run something |
+| [pyproject.toml](pyproject.toml) | Package metadata, dependencies, tool settings | To add a dependency |
+| [.github/workflows/](.github/workflows/) | CI (lint, types, tests) and the manual viewer publish | When CI fails |
+| [runs/](runs/) | Place for agent run outputs worth keeping; only a README today | Rarely: `make demo` does not use it |
+
 ## Where the data lives
 
 - Persistent store: `stores/forecasttrail.rl` (single file, committed); working store

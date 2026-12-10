@@ -1,4 +1,8 @@
-"""Everything that touches Relate goes through this package."""
+"""Everything that touches Relate goes through this package.
+
+It opens stores, runs the named queries in queries/, loads the base graph and exports the
+committed store and the viewer JSON. Open `connection.py` and `queries.py` first.
+"""
 
 from forecasttrail.graph.connection import (
     RetryGaveUpError,

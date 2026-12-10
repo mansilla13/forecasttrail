@@ -1,5 +1,9 @@
 # viewer/
 
+The browser viewer: open it to click through a forecast's trail, the FVA-by-planner table and
+cold-start launches without installing anything. It reads JSON exported from the graph into
+`data/`. Run `make viewer` and open http://localhost:8000; the details are below.
+
 Static, zero-install browser viewer (WP8, ADR-0019). relate-wasm 1.5.0 cannot open a `.rl` file,
 so the viewer uses the design doc's fallback: JSON subgraphs exported from the store and drawn with
 Cytoscape.js 3.30.2, vendored in `vendor/` (MIT, `vendor/cytoscape.LICENSE`): no network, no build step.

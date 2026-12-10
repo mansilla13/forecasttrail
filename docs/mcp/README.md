@@ -1,5 +1,9 @@
 # forecasttrail-mcp: config snippets
 
+Ready-to-copy config that lets an AI assistant ask the ForecastTrail graph questions, with no
+API key. Open `mcp.json` for Claude Code or `claude_desktop_config.json` for Claude Desktop; any
+other MCP client can start the same server.
+
 `forecasttrail-mcp` is a stdio MCP server with the read-only planner tools (list_scope,
 list_cycles, forecast_history, explain_change, fva_report, find_analogs, cold_start_forecast,
 run_cypher). It needs no API key: the MCP client's own model does the talking. Any MCP client

@@ -1,4 +1,8 @@
-"""WP4 - Synthetic planning events: injected changes and planner personas (pure functions).
+"""SIMULATED planning events: data revisions, price changes, model bumps and planner overrides.
+
+Their answers are known, so explanations and FVA can be checked. `step.py` writes them.
+
+WP4 - Synthetic planning events: injected changes and planner personas (pure functions).
 
 Everything here is SIMULATED and labeled as such in the graph (Change.injected = true,
 Override.simulated = true, Planner.persona starting "simulated:"), in data/ground_truth/ and in

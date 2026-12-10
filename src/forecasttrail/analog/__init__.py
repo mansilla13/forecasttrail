@@ -1,4 +1,8 @@
-"""WP6 - Cold-start forecasts from analog products (hybrid vector + graph).
+"""Forecasts for new products with no sales history, from similar past products (analogs).
+
+Open `method.py` first; `step.py` writes the cold-start forecasts into the graph.
+
+WP6 - Cold-start forecasts from analog products (hybrid vector + graph).
 
 Rules: tune weights on validation launches only; report on test launches only.
 Leakage rules (docs/plan.md): L-b, an analog is eligible only if its whole 8-week curve was known

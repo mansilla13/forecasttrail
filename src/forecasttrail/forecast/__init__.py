@@ -1,4 +1,8 @@
-"""WP3 - Planning cycles: features, LightGBM, quantiles, SHAP, graph writes.
+"""The weekly forecasts: each planning cycle's model, its p10-p90 ranges and SHAP drivers.
+
+Open `cycles.py` first (one planning cycle end to end); `model.py` holds the model itself.
+
+WP3 - Planning cycles: features, LightGBM, quantiles, SHAP, graph writes.
 
 Invariants (each has a test in tests/test_forecast.py):
 - No feature uses data after the cycle's as_of date (leakage test).

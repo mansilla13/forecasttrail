@@ -11,11 +11,12 @@ on screen in every beat where it appears.
 Setup before recording: `make viewer` running (http://localhost:8000, Explained change, SKU
 22139, default view); a terminal in the repo with Claude Code and the MCP server added
 (`claude mcp add forecasttrail -- uv run forecasttrail-mcp`); a second terminal at an empty
-folder for the last beat. Title card: `docs/img/title-card.png` (**owner to add**).
+folder for the last beat. The title card is a text-only slide (first beat), not an image file
+in the repo.
 
 | Time | On screen | Narration |
 | --- | --- | --- |
-| 0:00-0:11 | Title card (docs/img/title-card.png, **owner to add**): "RETROSPOT TEA SET · SKU 22139 · Forecast for week 40 · 82.7 (last week's run) → 160.2 (this week's run) · Why did it nearly double?" Footnote: data source, cycles 2011-W36 → 2011-W37, "the change behind this jump is simulated for the demo". Cut to the viewer on "Here, it's a trail." | "Monday, 9 a.m. This forecast nearly doubled in a week. Sales wants to know why. Usually, the answer is a shrug. Here, it's a trail." |
+| 0:00-0:11 | Title slide, text only: "RETROSPOT TEA SET · SKU 22139 · Forecast for week 40 · 82.7 (last week's run) → 160.2 (this week's run) · Why did it nearly double?" Footnote: data source, cycles 2011-W36 → 2011-W37, "the change behind this jump is simulated for the demo". Cut to the viewer on "Here, it's a trail." | "Monday, 9 a.m. This forecast nearly doubled in a week. Sales wants to know why. Usually, the answer is a shrug. Here, it's a trail." |
 | 0:11-0:22 | Terminal: `ls -lh stores/forecasttrail.rl` → [`docs/img/browser_schema.png`](img/browser_schema.png) → [`docs/img/browser_22139.png`](img/browser_22139.png) (Neo4j Browser on `relate serve --read-only`). | "ForecastTrail records every step: forecasts, the signals behind them, data changes and manual edits, all connected in one Relate graph. One file, open even in Neo4j Browser." |
 | 0:22-0:45 | Viewer, shot (a): SKU 22139, target week 2011-W40, cycles 2011-W36 → 2011-W37. Click along the path in step with each sentence: forecast → drivers → sales_history → the SIMULATED data_revision change. End on the dashed "measured effect ×1.37" edge. | "The forecast leads to the signals that shifted. The signals lead to the data they read. And the data leads to the culprit: a late wholesale order, simulated for this demo. Replay the forecast without it, and you see its weight: times 1.37, on its own. Evidence, not a guess." |
 | 0:45-1:02 | Shot (b): click the dimmed override branch, "override from cycle 2011-W38: +20% SIMULATED", "FVA −15.1 units: override hurt". Then the "FVA by planner" tab. | "Forecasts aren't only changed by data. People change them too, and that's recorded. This simulated Christmas boost made the forecast 15 units worse, and over 48 tries it didn't help. Now managers know which edits to keep." |

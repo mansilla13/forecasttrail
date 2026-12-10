@@ -1,5 +1,9 @@
 # queries/
 
+Every question ForecastTrail asks the graph, as plain Cypher files. The Python code loads them
+by name and never builds Cypher from strings, so this is where to read the graph logic. Start with
+`explain/change.cypher` (why a forecast moved) and `fva/by_planner.cypher` (did overrides help).
+
 One Cypher query per `.cypher` file, always parameterized (`$name`). Loaded by name with
 `forecasttrail.graph.run_query(conn, "explain/change", params)`.
 

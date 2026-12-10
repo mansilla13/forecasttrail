@@ -1,5 +1,8 @@
 # eval/
 
+The evaluation results. `make eval` writes [`report.md`](report.md), the source of every number
+in the project README, and one CSV per experiment in `results/`. Open `report.md` first.
+
 | Experiment | Question | Module (`src/forecasttrail/experiments/`) | Needs key |
 | --- | --- | --- | --- |
 | E1 | Is the model sound? (vs seasonal naive, ETS/Croston) | `e1.py` | no |

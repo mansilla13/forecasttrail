@@ -1,4 +1,8 @@
-"""WP1 - Download, clean and aggregate Online Retail II (UCI id 502, CC BY 4.0).
+"""The sales data: download Online Retail II and turn it into the weekly tables in data/processed/.
+
+Open `clean.py` first (the cleaning rules below); `pipeline.py` is what `make data` runs.
+
+WP1 - Download, clean and aggregate Online Retail II (UCI id 502, CC BY 4.0).
 
 Cleaning rules (each has its own unit test, see design doc "Data"; code in `clean.py`).
 Rule 7 runs first, on the rows as published, so later counts are net of duplicates:

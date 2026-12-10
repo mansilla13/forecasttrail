@@ -1,5 +1,9 @@
 # data/
 
+The sales data the graph is built from. `processed/` holds the cleaned Online Retail II tables;
+`ground_truth/` holds the **simulated** changes and planner overrides; `raw/` is the original
+download (not committed). Open `processed/` first; the table and sections below give the details.
+
 | Folder | Committed | Contents |
 | --- | --- | --- |
 | `raw/` | no | `online_retail_II.xlsx` as downloaded (`make data`) |

@@ -1,4 +1,8 @@
-"""WP7 - Planner tools, MCP server, optional LLM agents, demo and the two-writer demo.
+"""The planner tools: the questions a demand planner can ask the graph, and every way to ask them.
+
+Open `tools.py` first. `make demo`, the MCP server and the optional LLM agent all call it.
+
+WP7 - Planner tools, MCP server, optional LLM agents, demo and the two-writer demo.
 
 Design: the reasoning lives in Cypher; tools are plain typed functions in agent/tools.py, so
 every front end (MCP server, `ft` commands, `make demo`, the optional PydanticAI planner and
