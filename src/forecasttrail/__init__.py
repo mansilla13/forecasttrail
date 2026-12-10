@@ -1,6 +1,6 @@
 """ForecastTrail: a planning graph where every forecast explains itself.
 
-Package map (one work package each, see CLAUDE.md):
+Package map (one work package each, see docs/plan.md):
     graph/     Relate connection, schema, query runner, exporter       (WP0, WP2, WP8)
     ingest/    download, clean, aggregate Online Retail II              (WP1)
     forecast/  features, planning cycles, SHAP                          (WP3)

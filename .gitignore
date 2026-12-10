@@ -42,3 +42,7 @@ stores/*.partial*
 # Viewer shots (a), (b): written by `make viewer-gif` next to the GIF; only the GIF is used
 docs/img/viewer_22139_a.png
 docs/img/viewer_22139_b.png
+
+# Claude Code instructions and agent settings (kept locally, not part of the submission)
+CLAUDE.md
+.claude/

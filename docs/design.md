@@ -320,7 +320,6 @@ Python 3.12 with `uv`, every dependency pinned in `uv.lock`; Relate pinned to th
 ```text
 forecasttrail/
 ├── README.md                 # exact hackathon template first, then details
-├── CLAUDE.md                 # conventions for Claude Code (see plan section)
 ├── Makefile
 ├── pyproject.toml / uv.lock
 ├── .env.example
@@ -432,13 +431,13 @@ The core features the design depends on already work on Relate 1.5.0 (`pip insta
 
 ## Build plan and Claude Code work packages
 
-Ten work packages over seven days, must-haves done by Tue 8 Dec, so Wed–Thu go to evidence, docs and the video; give Claude Code one package per session, with this doc and `CLAUDE.md` as context.
+Ten work packages over seven days, must-haves done by Tue 8 Dec, so Wed–Thu go to evidence, docs and the video; give Claude Code one package per session, with this doc as context.
 
 **Work packages**
 
 | WP | Day | Scope | Done when (acceptance criteria) |
 | --- | --- | --- | --- |
-| WP0 | Thu 3 | Repo skeleton, `uv`, ruff/pyright/pytest, Makefile stubs, CI, `CLAUDE.md`; install Relate CLI; run the day-1 risk checks | `make check` green in CI; risk table updated with results |
+| WP0 | Thu 3 | Repo skeleton, `uv`, ruff/pyright/pytest, Makefile stubs, CI; install Relate CLI; run the day-1 risk checks | `make check` green in CI; risk table updated with results |
 | WP1 | Fri 4 | Ingest: download, clean, weekly aggregation, scopes | Cleaning rules each have a unit test; processed parquet committed; row counts logged in `data/README.md` |
 | WP2 | Fri 4 | Base graph: schema DDL, products, themes, customers, weeks, `SOLD`, `BOUGHT`; embeddings + vector index | Store builds from scratch in < 10 min; node/rel counts match the parquet; `SEARCH` returns sensible analogs for 5 hand-picked SKUs |
 | WP3 | Sat 5 | Cycle runner: features (incl. `theme_momentum` via Cypher), LightGBM, quantiles, SHAP top-5 + `OTHER`, `REVISES` | 12 cycles written; for every forecast, base + Σ SHAP equals the prediction within 1e-6 (test); leakage test passes |
@@ -451,7 +450,7 @@ Ten work packages over seven days, must-haves done by Tue 8 Dec, so Wed–Thu go
 
 **Must-have vs stretch.** Must-have: WP0–WP7 and the README. Stretch, dropped in this order if late: E3(c) log baseline, WASM viewer (keep JSON fallback), quantile models (keep point forecasts), the live-follow terminal in the video.
 
-**What to put in `CLAUDE.md`**
+**Project conventions for Claude Code sessions**
 
 - Project purpose in three lines, and a link to this design doc.
 - Commands: `make setup`, `make check`, `make build`, `make demo`.
@@ -460,7 +459,7 @@ Ten work packages over seven days, must-haves done by Tue 8 Dec, so Wed–Thu go
 - Never commit `data/raw/`, `.env` or `stores/planning/`; always commit `stores/forecasttrail.rl` after `make export`.
 - Definition of done for any task: tests added, `make check` green, README or ADR updated if behavior changed.
 
-**Per-session prompt pattern for Claude Code:** "Implement WP\<n> from the design doc. Read CLAUDE.md first. Stop when the acceptance criteria pass, show me the test output, and list anything you had to decide that the doc didn't cover."
+**Per-session prompt pattern for Claude Code:** "Implement WP\<n> from the design doc. Stop when the acceptance criteria pass, show me the test output, and list anything you had to decide that the doc didn't cover."
 
 ## Submission checklist
 
