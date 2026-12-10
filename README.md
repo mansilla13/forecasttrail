@@ -115,7 +115,7 @@ Prerequisites: [uv](https://docs.astral.sh/uv/) and `make`. The Relate CLI is on
 `make serve` / `make writers` (`curl -sSfL https://relatedb.ai/install.sh | bash`).
 
 ```bash
-git clone <this repo> && cd forecasttrail
+git clone https://github.com/mansilla13/forecasttrail.git && cd forecasttrail
 make setup     # Python 3.12 + dependencies, environment check
 make demo      # no LLM, no API key; reads stores/forecasttrail.rl (committed)
 make viewer    # static viewer on http://localhost:8000 (data exported from the store)
@@ -127,8 +127,11 @@ make viewer    # static viewer on http://localhost:8000 (data exported from the 
 **Use it from an AI agent (MCP).** Claude Code, from the repo root:
 
 ```bash
-claude mcp add forecasttrail -- uv run forecasttrail-mcp
+claude mcp add --scope user forecasttrail -- uv run --directory "$PWD" forecasttrail-mcp
 ```
+
+Then start `claude` from any other folder and ask, e.g., why SKU 22139's week-40 forecast changed
+between cycles 2011-W36 and 2011-W37; answers come from the read-only tools.
 
 Claude Desktop (`claude_desktop_config.json`):
 
