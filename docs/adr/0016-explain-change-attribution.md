@@ -73,5 +73,5 @@ so the drivers left out account for the rest.
 - OTHER keeps its meaning (the model's SHAP residual outside a forecast's stored top drivers) and
   its viewer label; the new row names its drivers, so the two cannot be confused.
 - The agent tool, MCP, `ft explain` / `ft demo` and the viewer's "Why it changed" show the row
-  (the viewer lists it last). Every REVISES pair of the store (9,900) multiplies to the ratio
+  (the viewer lists it last). All 9,900 consecutive-cycle pairs E3a scores (eval/pair_driver_deltas) multiply to the ratio
   within relative 1e-9 (max observed 4.4e-16).

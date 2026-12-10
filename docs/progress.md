@@ -744,7 +744,7 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   lag_52, rolling_12, week_of_year) ×0.9654; product = ratio 1.66207. 22139: sku_age ×1.3325,
   OTHER ×1.1653, rolling_4 ×1.1393, base_value ×1.0039, remaining (christmas_season, lag_52,
   rolling_12, week_of_year) ×1.0901; product = ratio 1.93585.
-- All 9,900 REVISES pairs of the store multiply to the ratio (relative 1e-9; max 4.4e-16); the
+- All 9,900 consecutive-cycle pairs E3a scores (eval/pair_driver_deltas) multiply to the ratio (relative 1e-9; max 4.4e-16); the
   6 viewer paths within display rounding. E3a rerun read-only: every e3a*.csv identical except
   the run-time fields. viewer/data/paths.json re-exported (only the new rows); viewer shots and
   GIF regenerated (panel gained the row; captions unchanged and still true).

@@ -136,7 +136,8 @@ def test_owner_pairs_multiply_to_the_ratio(  # noqa: PLR0917
 
 @pytest.mark.slow
 def test_every_store_pair_multiplies_to_the_ratio(built_store: relate.Connection) -> None:
-    """Every REVISES pair of the store (consecutive cycles; 9,900 on the full build, ~90 s)."""
+    """Every consecutive-cycle pair returned by eval/pair_driver_deltas (9,900 on the full build,
+    ~90 s): the pairs where a stored driver has a read window, i.e. the pairs E3a scores."""
     cycles = [r["cycle"] for r in run_query(built_store, "agent/list_cycles")]
     if len(cycles) < 2:
         pytest.skip("the built store has fewer than two cycles")
