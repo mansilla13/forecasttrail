@@ -37,7 +37,9 @@ Explained change view (`explainSubgraph` / `pathElements` in app.js, from the JS
 - The explanation path (Change -IN_SOURCE-> Source <- Driver <- compared forecast, MOVED, REVISES
   between the compared pair) is thick orange; everything else is dimmed. Edge labels show on
   hover or selection only.
-- Side panel: "Why it changed" factors as ×1.33, OTHER as "other drivers (combined)", FVA to one
+- Side panel: "Why it changed" factors as ×1.33, OTHER as "other drivers (combined)", and last a
+  "remaining stored drivers: <names> (combined)" row so the factors multiply to the forecast
+  ratio (ADR-0016 note), FVA to one
   decimal with a verdict by sign (positive: override helped, negative: hurt, 0: no effect;
   `FVA_VERDICT`), forecasts in words ("forecast made in W37 for W40"); helpers `fmtFactor`,
   `fmtFva`, `plainForecast`, `plainDriver`.

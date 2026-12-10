@@ -727,3 +727,24 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   new golden queries/golden/fva_override_errors.json. `ft eval fva` reproduces fva.csv exactly.
 - Not changed (scope frozen): the viewer FVA tab (viewer/data/fva.json not re-exported) and the
   `make demo` / `ft fva` table; adding CI and verdict columns overflowed the table at 100 columns.
+
+## 10 Dec: explain completeness (branch explain-complete)
+
+- Owner's live MCP test: explain_change factors did not multiply to the forecast ratio (21913
+  W35, W33 -> W34: 1.72 vs 1.66; 22139 W40, W36 -> W37: 1.78 vs 1.94). Cause verified on the
+  store: explain/change keeps the top 3 drivers (horizon excluded) + base_value; the stored
+  decomposition is exact (log value = Cycle.base_value + sum of stored DRIVEN_BY.shap, ~1e-14;
+  Forecast.value is the raw model output).
+- Fix (ADR-0016 note): explain/change and E3a unchanged; `explain.complete_rows` appends
+  "remaining stored drivers: <sorted names> (combined)" (owner's label), factor = (v2 / v1) /
+  product of the other factors, source null, no changes, `combines` = the names. New query
+  explain/pair_forecasts (params module, two goldens). Tool/MCP meaning text, `ft demo` and the
+  viewer panel (row last) show it; OTHER keeps its label.
+- 21913: OTHER ×1.2244, price ×1.1954, rolling_4 ×1.1692, base_value ×1.0060, remaining (lag_2,
+  lag_52, rolling_12, week_of_year) ×0.9654; product = ratio 1.66207. 22139: sku_age ×1.3325,
+  OTHER ×1.1653, rolling_4 ×1.1393, base_value ×1.0039, remaining (christmas_season, lag_52,
+  rolling_12, week_of_year) ×1.0901; product = ratio 1.93585.
+- All 9,900 REVISES pairs of the store multiply to the ratio (relative 1e-9; max 4.4e-16); the
+  6 viewer paths within display rounding. E3a rerun read-only: every e3a*.csv identical except
+  the run-time fields. viewer/data/paths.json re-exported (only the new rows); viewer shots and
+  GIF regenerated (panel gained the row; captions unchanged and still true).

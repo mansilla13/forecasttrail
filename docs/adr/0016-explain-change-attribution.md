@@ -54,3 +54,24 @@ Option 3, columns unchanged (plan §3 is not changed; the row set is extended):
   or mark target-aligned drivers on the Driver node (build change, not done in WP5).
 - `theme_momentum` lists `sales_history` too, although a revision of the SKU never reaches its
   own theme_momentum (siblings only, ADR-0008): same coarseness, same caveat.
+
+## Note (10 Dec): explained factors multiply to the forecast ratio
+
+The owner's live MCP test found that the returned factors did not multiply to the forecast ratio
+(21913 W35, W33 -> W34: product 1.72 vs 15.80 / 9.50 = 1.66; 22139 W40, W36 -> W37: 1.78 vs
+160.2 / 82.7 = 1.94): the query keeps only the top 3 drivers by |delta| and excludes `horizon`.
+The stored decomposition is exact (checked on the store: log(Forecast.value) = Cycle.base_value +
+sum of the forecast's stored DRIVEN_BY.shap to ~1e-14; Forecast.value is the raw model output),
+so the drivers left out account for the rest.
+
+- `explain/change` (and E3a, which reads it) is unchanged.
+- `forecasttrail.explain.complete_rows` appends one row, labeled with the names it combines:
+  "remaining stored drivers: lag_52, rolling_12 (combined)" (names sorted; horizon and OTHER
+  among them when stored and not already listed). factor = (value(c2) / value(c1)) / product of
+  the other factors; source null, no changes; `combines` lists the names. The values and stored
+  driver names come from `explain/pair_forecasts`.
+- OTHER keeps its meaning (the model's SHAP residual outside a forecast's stored top drivers) and
+  its viewer label; the new row names its drivers, so the two cannot be confused.
+- The agent tool, MCP, `ft explain` / `ft demo` and the viewer's "Why it changed" show the row
+  (the viewer lists it last). Every REVISES pair of the store (9,900) multiplies to the ratio
+  within relative 1e-9 (max observed 4.4e-16).
