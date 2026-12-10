@@ -16,4 +16,5 @@ Each module registers `@experiment("<name>")` (see `forecasttrail.steps`). `make
 
 `make eval` runs the experiments that need no key: E1, E2, E3(a), FVA and E4. `make eval-llm`
 (`ft eval --llm`) runs the LLM slots E3(b) and E3(c), which `forecasttrail.steps` declares in a
-module `experiments/e3_llm.py` that does not exist yet, so today it runs no experiment.
+module `experiments/e3_llm.py` that was never written ((c) was dropped, (b) not implemented), so
+today it runs no experiment and only rewrites `report.md` from the existing results.
