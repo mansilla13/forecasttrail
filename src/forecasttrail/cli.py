@@ -235,7 +235,9 @@ def eval_(
             f"{', '.join(EXPERIMENTS.names)})."
         ),
     ] = None,
-    llm: bool = typer.Option(False, "--llm", help="Run the experiments that need an LLM key."),
+    llm: bool = typer.Option(
+        False, "--llm", help="Planned, not implemented in this submission (runs no experiment)."
+    ),
     store: Annotated[
         Path | None,
         typer.Option(

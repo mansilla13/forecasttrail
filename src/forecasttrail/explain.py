@@ -6,7 +6,8 @@ with the injected Changes reachable through its source that AFFECT the SKU with
 c1 < Change.cycle <= c2. The explainer walks those rows in order and lists each change once, at
 the first (largest) row that carries it: that order is the cause ranking. No change on any row
 means the explainer stays silent (an organic revision). OTHER has no lineage, so it never carries
-a change. No LLM is involved (E3b/E3c compare LLM explainers against this one).
+a change. No LLM is involved (an LLM comparison, E3b, is planned, not implemented in this
+submission).
 
 Each `changes` item is a map {description, effect, effect_cycle, joint_with} (ADR-0023): `effect`
 is the change's stored counterfactual effect, (value - value_cf) / value as in ADR-0020, on the
