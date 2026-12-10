@@ -717,7 +717,7 @@ caption on the `ft demo` history and cold-start tables, and the viewer cold-star
   Computed at call time from the store: new query fva/override_errors (one row per override, id
   order; no parameters, like fva/by_planner, it scores every override) plus
   agent.tools.with_fva_cis, which `ft eval fva` now calls too (same resamples, seed and order).
-  The tool reads no eval/results file. Cost: 192 overrides x 2000 resamples, about 0.1 s.
+  The tool reads no eval/results file. Cost: 192 overrides x 2000 resamples; a warm fva_report call took 0.02 s.
 - By planner on the store: christmas_booster -5.09 [-11.83, 0.91], stockout_fixer -4.35
   [-9.24, 0.86], random_tweaker -1.49 [-6.97, 2.62] (all "did not help (CI includes 0)");
   informed_planner 66.19 [41.66, 96.09] "helped" (by construction). Same as eval/report.md.
