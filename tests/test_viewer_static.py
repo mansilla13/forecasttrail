@@ -35,12 +35,12 @@ def test_favicon_is_served_from_the_viewer_folder() -> None:
     assert '<link rel="icon" href="favicon.svg" type="image/svg+xml">' in html
     svg = (VIEWER / "favicon.svg").read_text(encoding="utf-8")
     assert "<script" not in svg.lower() and "href=" not in svg
+    brand = VIEWER.parent / "docs" / "img" / "brand" / "icon.svg"
+    assert (VIEWER / "favicon.svg").read_bytes() == brand.read_bytes()
 
 
-def test_no_references_to_the_removed_brand_folder() -> None:
-    root = VIEWER.parent
-    assert not (root / "docs" / "img" / "brand").exists()
-    for doc in [root / "README.md", *sorted((root / "docs").glob("*.md"))]:
-        if doc.name.startswith(("design", "plan", "progress")):
-            continue  # dated logs
-        assert "img/brand" not in doc.read_text(encoding="utf-8"), doc
+def test_brand_images_referenced_by_the_readme_exist() -> None:
+    readme = (VIEWER.parent / "README.md").read_text(encoding="utf-8")
+    for path in ("docs/img/brand/logo-light.svg", "docs/img/brand/logo-dark.svg"):
+        assert path in readme
+        assert (VIEWER.parent / path).is_file()
