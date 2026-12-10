@@ -9,6 +9,7 @@ Auditable forecasting: a demand-planning graph on Relate where every forecast ex
 
 ## Links
 
+- ▶ Watch the 2-minute demo: https://youtu.be/DMrKH8nCiLk
 - Live viewer: https://mansilla13.github.io/forecasttrail/
 - Code: https://github.com/mansilla13/forecasttrail
 - Technical report (PDF): https://github.com/mansilla13/forecasttrail/blob/main/docs/forecasttrail-technical-report.pdf

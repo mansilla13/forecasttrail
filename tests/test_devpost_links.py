@@ -31,3 +31,13 @@ def test_devpost_repo_links_use_the_public_urls() -> None:
                 "https://mansilla13.github.io/forecasttrail/",
             )
         ), t
+
+
+DEMO_VIDEO = "https://youtu.be/DMrKH8nCiLk"
+
+
+def test_demo_video_link_in_devpost_and_readme_top() -> None:
+    assert f"Watch the 2-minute demo: {DEMO_VIDEO}" in DEVPOST.read_text(encoding="utf-8")
+    readme = (DEVPOST.parents[1] / "README.md").read_text(encoding="utf-8")
+    assert f"[Watch the 2-minute demo]({DEMO_VIDEO})" in readme
+    assert readme.index(DEMO_VIDEO) < readme.index("## Why Relate")

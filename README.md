@@ -18,6 +18,8 @@ forecast from.**
 **Technical report:** [PDF](docs/forecasttrail-technical-report.pdf) ·
 [Markdown](docs/technical-report.md) (method, results, limitations)
 
+**▶ [Watch the 2-minute demo](https://youtu.be/DMrKH8nCiLk)**
+
 **Live viewer:** https://mansilla13.github.io/forecasttrail/ (static, built from the committed data)
 
 <img src="docs/img/viewer_22139.gif" width="880" alt="SKU 22139: why the week-40 forecast changed between planning cycles">
