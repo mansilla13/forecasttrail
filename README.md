@@ -46,7 +46,21 @@ All planning events (data revisions, price changes, model bumps, planner overrid
 **simulated** by this project and labeled as such; sales, forecasts and drivers are real model
 output on the public dataset.
 
+## For judges
+
+| Criterion | Where to look |
+| --- | --- |
+| Relate and connected context | "Why Relate" and "How it uses Relate" below; "Explore the full graph in Neo4j Browser"; one Cypher query per file in `queries/` |
+| Functionality | `make setup && make demo` (first answer in about 46 s, no API key); the live viewer; MCP tools for any agent (`docs/mcp/agents.md`); CI tests |
+| Usefulness | "Use case" (forecast value added, a standard planning practice) and the 30-second tour: SKU 22139's forecast 82.7 → 160.2, traced to one change with a measured effect of ×1.37 |
+| Docs and reproducibility | "Setup and run", "What's in this repository", the technical report, `eval/report.md`, the ADRs in `docs/adr/` |
+| Creativity | Counterfactual `MOVED` edges on every explanation, planted decoy changes to test the explainer, pre-registered evaluations with negative results kept |
+
+Highlights: simulated late-data changes that moved a forecast are named as the cause in 96.5% of cases; 80% intervals cover 80.4% of actual sales; day-0 analogs beat vector-only search. What didn't work is reported in Results.
+
 ## Why Relate
+
+**Why a graph, not a table?** One question, *why did this forecast change?*, crosses forecasts, the drivers behind them, the data each driver reads, the logged changes to that data, the planners' edits, and the measured effect of each change. In Relate that is one path you can read and show: the same path the viewer draws, Neo4j Browser displays, and AI agents query through MCP. Cold-start analogs come from a vector search in the same store.
 
 - **One embedded `.rl` file:** the whole graph ships as a single committed file
   (`stores/forecasttrail.rl`) that opens read-only from the embedded Python library, no server.
@@ -124,9 +138,9 @@ make viewer    # static viewer on http://localhost:8000 (data exported from the 
 `make setup` ends with an environment table; "Raw dataset: todo" is expected until you run
 `make data` (only needed for a full rebuild, not for the demo, the viewer or MCP).
 
-****Any AI agent in one step:** `bash scripts/connect-ai.sh` connects Claude Code, OpenAI Codex, Grok Build and Gemini CLI (`--disconnect` to undo). Guide: [docs/mcp/agents.md](docs/mcp/agents.md). Roadmap: [docs/roadmap.md](docs/roadmap.md).
+**Any AI agent in one step:** `bash scripts/connect-ai.sh` connects Claude Code, OpenAI Codex, Grok Build and Gemini CLI (`--disconnect` to undo). Guide: [docs/mcp/agents.md](docs/mcp/agents.md). Roadmap: [docs/roadmap.md](docs/roadmap.md).
 
-Use it from an AI agent (MCP).** Claude Code, from the repo root:
+**Use it from an AI agent (MCP).** Claude Code, from the repo root:
 
 ```bash
 claude mcp add --scope user forecasttrail -- uv run --directory "$PWD" forecasttrail-mcp
