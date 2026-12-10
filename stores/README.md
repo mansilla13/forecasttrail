@@ -6,9 +6,10 @@ project README to open it in Neo4j Browser.
 
 | Path | Committed | What it is |
 | --- | --- | --- |
-| `forecasttrail.rl` | yes | The lean store written by `make export` from a clean build |
+| `forecasttrail.rl` | yes | `make export`: a clean build minus a few stored values nothing reads |
 | `planning/` | no (`.gitignore`) | Local working store from `make build`; `make clean` removes it |
-| `tmp/` | no (`.gitignore`) | Scratch stores (for example the `make writers` copy) |
+| `tmp/` | no (`.gitignore`) | Scratch stores, e.g. the two-writer demo's copy (`make writers`) |
 
 Paths come from `config/settings.toml` `[paths]` (`committed_store`, `working_store`,
-`tmp_stores`).
+`tmp_stores`); the values left out of the committed store are listed in its `[export]
+drop_properties`.

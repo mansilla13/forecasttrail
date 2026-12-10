@@ -1,6 +1,7 @@
-"""SIMULATED planning events: data revisions, price changes, model bumps and planner overrides.
+"""SIMULATED planning events: late data fixes, price changes, a new model version, manual edits.
 
-Their answers are known, so explanations and FVA can be checked. `step.py` writes them.
+Planners' manual edits are called overrides. Their answers are known, so explanations and FVA
+can be checked. `step.py` writes them.
 
 WP4 - Synthetic planning events: injected changes and planner personas (pure functions).
 

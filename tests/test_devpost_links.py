@@ -72,6 +72,7 @@ def test_video_script_paths_exist() -> None:
     root = DEVPOST.parents[1]
     text = VIDEO_SCRIPT.read_text(encoding="utf-8")
     assert _missing_repo_paths(text, VIDEO_SCRIPT.parent, root) == []
+    assert "owner to add" not in text.lower()
 
 
 def test_video_script_path_check_catches_a_missing_file() -> None:

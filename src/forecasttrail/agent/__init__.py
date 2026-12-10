@@ -1,6 +1,7 @@
 """The planner tools: the questions a demand planner can ask the graph, and every way to ask them.
 
-Open `tools.py` first. `make demo`, the MCP server and the optional LLM agent all call it.
+Open `tools.py` first. `make demo`, the MCP server (lets AI assistants such as Claude call the
+tools) and an optional chat assistant (needs an LLM, local by default) all call it.
 
 WP7 - Planner tools, MCP server, optional LLM agents, demo and the two-writer demo.
 

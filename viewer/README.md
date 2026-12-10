@@ -1,8 +1,8 @@
 # viewer/
 
-The browser viewer: open it to click through a forecast's trail, the FVA-by-planner table and
-cold-start launches without installing anything. It reads JSON exported from the graph into
-`data/`. Run `make viewer` and open http://localhost:8000; the details are below.
+The browser viewer: click through why a forecast changed, whether each planner's manual edits
+helped (FVA), and forecasts for new products, without installing anything. It reads JSON exported
+from the graph into `viewer/data/`. Run `make viewer` and open http://localhost:8000.
 
 Static, zero-install browser viewer (WP8, ADR-0019). relate-wasm 1.5.0 cannot open a `.rl` file,
 so the viewer uses the design doc's fallback: JSON subgraphs exported from the store and drawn with

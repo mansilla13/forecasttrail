@@ -1,6 +1,7 @@
-"""The weekly forecasts: each planning cycle's model, its p10-p90 ranges and SHAP drivers.
+"""Weekly forecasts with a likely low-high range and the factors that drove each one.
 
-Open `cycles.py` first (one planning cycle end to end); `model.py` holds the model itself.
+The model is LightGBM and the factors come from SHAP. Open `cycles.py` first (one planning cycle
+end to end); `model.py` holds the model itself.
 
 WP3 - Planning cycles: features, LightGBM, quantiles, SHAP, graph writes.
 
