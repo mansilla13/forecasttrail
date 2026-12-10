@@ -707,7 +707,9 @@ def fva_report(conn: relate.Connection, group_by: GroupBy = "planner") -> FvaRep
             f"override helped). fva_lo-fva_hi is its {level} bootstrap confidence interval over "
             "the overrides. Say it with verdict: 'helped' (fva_lo > 0), 'hurt' (fva_hi < 0), "
             "otherwise 'did not help (CI includes 0)'; a negative fva whose CI includes 0 did "
-            "not help, it is not shown to hurt. Planners are simulated personas."
+            "not help, it is not shown to hurt. Planners are simulated personas. "
+            "informed_planner reads realized actuals, so its gain is by construction, not "
+            "planner skill: say so whenever you report it as helped."
         ),
         rows=with_fva_cis(regroup_fva(rows, group_by), errors, group_by, ev),
     )

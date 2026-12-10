@@ -136,6 +136,7 @@ def test_fva_report_groups(ro_fixture: relate.Connection, group_by: str, groups:
         assert r.fva_lo <= r.fva + 1e-9 and r.fva - 1e-9 <= r.fva_hi
         assert r.verdict == tools.fva_verdict(r.fva_lo, r.fva_hi)
     assert "did not help (CI includes 0)" in out.meaning
+    assert "informed_planner reads realized actuals, so its gain is by construction" in out.meaning
 
 
 @pytest.mark.parametrize(

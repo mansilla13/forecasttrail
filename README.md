@@ -318,9 +318,7 @@ measured it.
 
 ## How this was built (AI use, rules §3-4)
 
-I own the problem framing, dataset choice, design decisions and evaluation protocol. I used
-Claude (Anthropic) as a design partner for brainstorming and drafting the technical design, and
-Claude Code as an AI coding agent to implement it, one work package at a time.
+I designed ForecastTrail and made every design and scope decision. I used Claude (Anthropic) as an AI assistant under my direction: in chat to discuss options, and through Claude Code to implement, test and document the code. Every result was checked against its source by automated tests and by my review.
 
 My role: defining scope and acceptance criteria, making the modeling and data decisions
 (recorded in `docs/adr/`), pre-registering the evaluation criteria before results, and gating
@@ -334,7 +332,8 @@ run named Cypher queries only. The optional planner agent defaults to a local mo
 `qwen3:8b`); judges with keys can choose Anthropic or OpenAI in `.env`. The primary AI-agent path
 is `forecasttrail-mcp` with any MCP client (Claude Code or Claude Desktop shown above).
 
-AI tools: Claude (design), Claude Code (implementation, tests, reviews).
+AI tools: Claude (chat, to discuss options), Claude Code (implementation, tests, documentation,
+automated review steps), both under my direction.
 Third-party: pandas, pyarrow, LightGBM, mlforecast, statsforecast, SHAP, fastembed
 (BAAI/bge-small-en-v1.5), PydanticAI, MCP SDK, neo4j Python driver, Rich, Typer.
 Vendored: Cytoscape.js 3.30.2 (MIT, `viewer/vendor/cytoscape.min.js`, license in

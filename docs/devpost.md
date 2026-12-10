@@ -56,8 +56,11 @@ answered by `make demo` with no LLM and no API key, and drawn by a static browse
 - Planning events (data revisions, price changes, a model bump, four planner personas) are
   simulated with known ground truth, so the explanations can be scored, and labeled simulated
   everywhere.
-- Built with Claude Code as the coding agent, one work package at a time, each gated by tests and
-  an independent review; decisions in ADRs, evaluation criteria pre-registered before results.
+- I designed ForecastTrail and made every design and scope decision. I used Claude (Anthropic)
+  as an AI assistant under my direction: in chat to discuss options, and through Claude Code to
+  implement, test and document the code, one work package at a time. Every result was checked
+  against its source by automated tests and by my review; decisions in ADRs, evaluation
+  criteria pre-registered before results.
 
 ## Challenges we ran into
 
