@@ -30,6 +30,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import relate
 
 from forecasttrail.analog.method import iso_week_plus
@@ -374,6 +375,25 @@ def pick_cold_launches(launches: list[dict[str, Any]], target: int, keep: list[s
     return first + [sku for _, sku in ordered[::k] if sku not in first]
 
 
+def fva_rows_with_cis(conn: relate.Connection, cfg: ProjectConfig) -> list[dict[str, Any]]:
+    """fva/by_planner rows plus fva_lo, fva_hi and verdict, from the same function as the MCP
+    fva_report (group_by="planner"), so the viewer and the tools show the same CI and verdict."""
+    from forecasttrail.agent.tools import regroup_fva, with_fva_cis  # noqa: PLC0415 - imports graph
+
+    rows = run_query(conn, "fva/by_planner")
+    errors = pd.DataFrame(run_query(conn, "fva/override_errors"))
+    cis = {
+        r.group: r for r in with_fva_cis(regroup_fva(rows, "planner"), errors, "planner", cfg.eval)
+    }
+    out = []
+    for row in rows:
+        ci = cis[str(row["planner"])]
+        if ci.n != int(row["n"]) or not math.isclose(ci.fva, float(row["fva"]), abs_tol=1e-9):
+            raise ViewerExportError(f"one fva/by_planner row per planner expected: {row}")
+        out.append({**row, "fva_lo": ci.fva_lo, "fva_hi": ci.fva_hi, "verdict": ci.verdict})
+    return out
+
+
 def build_viewer_data(
     conn: relate.Connection,
     cfg: ProjectConfig,
@@ -408,7 +428,7 @@ def build_viewer_data(
 
     planners = {p["name"]: p for p in run_query(conn, "sim/planners")}
     fva_rows = []
-    for row in run_query(conn, "fva/by_planner"):
+    for row in fva_rows_with_cis(conn, cfg):
         pl = planners.get(row.get("planner", ""), {})
         fva_rows.append(
             {"persona": pl.get("persona"), "simulated": bool(pl.get("simulated")), **row}

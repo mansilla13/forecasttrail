@@ -433,13 +433,31 @@ function showCold(sku) {
      <table><tr><th>wk</th><th>week</th><th>forecast</th><th title="Nominal 80% prediction interval for actual sales (not a confidence interval)">nominal 80% prediction interval (p10–p90)</th><th>actual</th></tr>${rows}</table>`;
 }
 
+// FVA tab: explicit columns (text left, numbers right); MAE 1 decimal, FVA and its CI 2.
+const fmtSigned = (x, digits) => {
+  const v = roundHalfAway(Number(x), digits);
+  return v < 0 ? `${MINUS}${fmtFixed(-v, digits)}` : fmtFixed(v, digits);
+};
+const FVA_COLUMNS = [
+  { head: "Planner", num: false, cell: (r) => `${r.planner}${r.simulated ? " (simulated)" : ""}` },
+  { head: "Reason", num: false, cell: (r) => r.reason },
+  { head: "n", num: true, cell: (r) => String(r.n) },
+  { head: "Error without override (MAE)", num: true, cell: (r) => fmtFixed(r.mae_model, 1) },
+  { head: "Error with override (MAE)", num: true, cell: (r) => fmtFixed(r.mae_final, 1) },
+  { head: "FVA [95% CI]", num: true,
+    cell: (r) => `${fmtSigned(r.fva, 2)} [${fmtSigned(r.fva_lo, 2)}, ${fmtSigned(r.fva_hi, 2)}]` },
+  { head: "Verdict", num: false, cell: (r) => r.verdict },
+];
+
 function showFva() {
   const rows = state.data.fva.rows;
-  const cols = rows.length ? Object.keys(rows[0]) : [];
+  const cls = (c) => (c.num ? "num" : "text");
   const table = document.getElementById("fva");
-  table.querySelector("thead").innerHTML = `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr>`;
+  table.querySelector("thead").innerHTML =
+    `<tr>${FVA_COLUMNS.map((c) => `<th class="${cls(c)}">${esc(c.head)}</th>`).join("")}</tr>`;
   table.querySelector("tbody").innerHTML = rows
-    .map((r) => `<tr>${cols.map((c) => `<td>${esc(r[c] ?? "")}</td>`).join("")}</tr>`).join("");
+    .map((r) => `<tr>${FVA_COLUMNS.map((c) => `<td class="${cls(c)}">${esc(c.cell(r) ?? "")}</td>`).join("")}</tr>`)
+    .join("");
 }
 
 function setView(view) {

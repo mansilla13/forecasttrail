@@ -20,8 +20,9 @@ main { display: flex; height: calc(100vh - 130px); }
 #selection td { overflow-wrap: anywhere; } /* long ids wrap instead of widening the panel */
 #fva-pane { flex: 1; padding: 16px 20px; overflow: auto; }
 #fva { border-collapse: collapse; font-size: 14px; }
-#fva th, #fva td { border-bottom: 1px solid #ddd; padding: 4px 10px; text-align: right; }
-#fva th:first-child, #fva td:first-child, #fva td:nth-child(2) { text-align: left; }
+#fva th, #fva td { border-bottom: 1px solid #ddd; padding: 4px 10px; }
+#fva .num { text-align: right; white-space: nowrap; }
+#fva .text { text-align: left; }
 .hint { color: #777; }
 .tag-sim { color: #8a4b00; font-weight: 600; }
 #error { color: #b00020; padding: 0 20px; }
