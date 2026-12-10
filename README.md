@@ -322,8 +322,9 @@ I designed ForecastTrail and made every design and scope decision. I used Claude
 
 My role: defining scope and acceptance criteria, making the modeling and data decisions
 (recorded in `docs/adr/`), pre-registering the evaluation criteria before results, and gating
-every package through automated tests and an independent review step before merging. Several
-issues caught in review changed the design: forecast-set leakage, a date-type mismatch that
+every package through automated tests and an independent automated (Claude Code) review step
+before merging. Several issues caught in review changed the design: forecast-set leakage,
+a date-type mismatch that
 silently broke vector search, week-2 information leaking into week-1 forecasts, and a
 validation/test overlap fixed with a purge gap.
 
