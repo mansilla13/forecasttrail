@@ -100,5 +100,5 @@ change feeds through `relate serve`.
 
 ## Built with
 
-relate (Relate by Neo4j), python, cypher, lightgbm, shap, statsforecast, mlforecast, fastembed,
+relate (Relate by Neo4j), python, cypher, lightgbm, statsforecast, fastembed,
 pydantic-ai, mcp, cytoscape.js, uv

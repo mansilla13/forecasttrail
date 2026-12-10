@@ -397,7 +397,7 @@ is `forecasttrail-mcp` with any MCP client (Claude Code or Claude Desktop shown 
 
 AI tools: Claude (chat, to discuss options), Claude Code (implementation, tests, documentation,
 automated review steps), both under my direction.
-Third-party: pandas, pyarrow, LightGBM, mlforecast, statsforecast, SHAP, fastembed
+Third-party: pandas, pyarrow, LightGBM (with its built-in TreeSHAP contributions), statsforecast, fastembed
 (BAAI/bge-small-en-v1.5), PydanticAI, MCP SDK, neo4j Python driver, Rich, Typer.
 Vendored: Cytoscape.js 3.30.2 (MIT, `viewer/vendor/cytoscape.min.js`, license in
 `viewer/vendor/cytoscape.LICENSE`), used by the static viewer.

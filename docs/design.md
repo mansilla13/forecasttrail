@@ -1,5 +1,7 @@
 # ForecastTrail + Analog — Design & Build Plan
 
+> **As built.** This document is the design as planned. In the final code, LightGBM is used directly (no `mlforecast`), SHAP values come from LightGBM's built-in TreeSHAP (`pred_contrib=True`, no `shap` library), and the dataset is downloaded with the standard library (no `ucimlrepo`).
+
 Dec 3, 2026 · @Jorge
 
 ## Summary
