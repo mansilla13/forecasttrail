@@ -206,7 +206,7 @@ Then: [docs/technical-report.md](docs/technical-report.md) for method and result
 | [Makefile](Makefile) | Every command; `make help` lists them | To find how to run something |
 | [pyproject.toml](pyproject.toml) | Package metadata, dependencies, tool settings | To add a dependency |
 | [.github/workflows/](.github/workflows/) | CI (lint, types, tests) and the manual viewer publish | When CI fails |
-| [runs/](runs/) | Place for agent run outputs worth keeping; only a README today | Rarely: `make demo` does not use it |
+| [runs/](runs/) | Reserved folder: planned, not implemented in this submission; only a README | Never: nothing uses it |
 
 ## Where the data lives
 

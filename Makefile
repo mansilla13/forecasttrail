@@ -80,7 +80,7 @@ eval: ## WP5-WP6: E1, E2, E3(a), E4, FVA -> eval/report.md (no key)
 	$(RUN) ft eval
 
 .PHONY: eval-llm
-eval-llm: ## WP8: LLM parts of E3 (needs a key in .env)
+eval-llm: ## (planned) LLM parts of E3: planned, not implemented in this submission
 	$(RUN) ft eval --llm
 
 # ---------------------------------------------------------------- demo and agents
